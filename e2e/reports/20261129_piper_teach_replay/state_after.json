@@ -1,0 +1,90 @@
+{
+  "health": {
+    "capabilities": [
+      "hardware"
+    ],
+    "contract": {
+      "contract_hash": "sha256:8bc92d18a503ec54db443596eec232b5117f4c6d510f7493d4e107b93a5d3358",
+      "major": 0,
+      "minor": 3,
+      "patch": 0
+    },
+    "safety": {
+      "config_hash": "sha256:cc532ea9145a76f0c059b61c495005968658038a9fbfb5230580392904a24e44",
+      "header": {
+        "frame_id": "base_link",
+        "stamp": "2026-11-29T09:53:02.772986+00:00"
+      },
+      "last_valid_state_at": "2026-11-29T09:53:02.772986+00:00",
+      "profile_hash": "sha256:65bc9254cc9804f7ccf1d2b1cc23b620fd1e2059842341416ed037d72090fc1e",
+      "seq": 6242,
+      "state": "DISARMED",
+      "stop_latched": false,
+      "violation_codes": [],
+      "violations": [
+        "disarmed by owner: merchandise teach replay complete"
+      ]
+    },
+    "status": "ok"
+  },
+  "safety": {
+    "config_hash": "sha256:cc532ea9145a76f0c059b61c495005968658038a9fbfb5230580392904a24e44",
+    "header": {
+      "frame_id": "base_link",
+      "stamp": "2026-11-29T09:53:02.671483+00:00"
+    },
+    "last_valid_state_at": "2026-11-29T09:53:02.671483+00:00",
+    "profile_hash": "sha256:65bc9254cc9804f7ccf1d2b1cc23b620fd1e2059842341416ed037d72090fc1e",
+    "seq": 6240,
+    "state": "DISARMED",
+    "stop_latched": false,
+    "violation_codes": [],
+    "violations": [
+      "disarmed by owner: merchandise teach replay complete"
+    ]
+  },
+  "state": {
+    "base_duty": [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "battery_voltage": 0.0,
+    "fresh": true,
+    "gripper_position": 0.0,
+    "header": {
+      "frame_id": "base_link",
+      "stamp": "2026-11-29T09:53:02.614662+00:00"
+    },
+    "joint_names": [
+      "joint1",
+      "joint2",
+      "joint3",
+      "joint4",
+      "joint5",
+      "joint6"
+    ],
+    "positions": [
+      0.21366320702914585,
+      0.03244567079457458,
+      -0.0064053583548191895,
+      0.5061803896633954,
+      0.20586158527273116,
+      0.2061931978306101
+    ],
+    "profile_hash": "sha256:65bc9254cc9804f7ccf1d2b1cc23b620fd1e2059842341416ed037d72090fc1e",
+    "seq": 0,
+    "source": "jcheng_hardware",
+    "truth": "measured",
+    "velocities": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "verification": "bus"
+  }
+}

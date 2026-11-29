@@ -1,0 +1,41 @@
+{
+  "approved": true,
+  "trajectory": {
+    "id": "merch_ep50_return",
+    "point_count": 20,
+    "duration_s": 23.998333384195966,
+    "points_sha256": "sha256:33690b73eb0b1ca9bb83d411076e41daf2aceb2a2ada0afa935550b39c75e9a0",
+    "source": {
+      "kind": "lerobot_episode",
+      "dataset": "/home/ckw/Areas/robotics-lab/piper_datasets/piper_20261129_085556",
+      "episode": 50,
+      "task": "商品整理",
+      "unit": "m100_100"
+    }
+  },
+  "validation": {
+    "approved": true,
+    "reason_code": "OK",
+    "violations": [],
+    "report": {
+      "schema_version": 1,
+      "approved": true,
+      "reason_code": "OK",
+      "check_ids": ["contract", "lease", "armed", "state_fresh", "limits", "rates"],
+      "violations": [],
+      "duration_s": 23.998333384195966,
+      "point_count": 20,
+      "workspace_checked": false,
+      "table_checked": false,
+      "max_velocity_rad_s": 2.0,
+      "max_acceleration_rad_s2": 5.0,
+      "checked_at": "2026-11-29T09:51:28.768833+00:00"
+    },
+    "validation_id": "val-1f2e70ed3937",
+    "expires_at": "2026-11-29T09:51:58.768833+00:00"
+  },
+  "preview_token": "<redacted-expired>",
+  "confirm_phrase": "RUN merch_ep50_return 20wp 24.0s",
+  "expires_at": "2026-11-29T09:56:28Z",
+  "contract_hash": "sha256:8bc92d18a503ec54db443596eec232b5117f4c6d510f7493d4e107b93a5d3358"
+}

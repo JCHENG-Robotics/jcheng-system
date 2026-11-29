@@ -1,0 +1,14 @@
+{
+  "codebase_version": "v3.0",
+  "fps": 30,
+  "total_episodes": 51,
+  "total_frames": 26127,
+  "total_tasks": 1,
+  "robot_type": "piper_follower_fb"
+}
+
+/home/ckw/Areas/robotics-lab/piper_datasets/piper_20261129_085556
+/home/ckw/Areas/robotics-lab/piper_datasets/piper_20261129_085556/../training/piper_20261129_085556_train_20261129_094233
+/home/ckw/Areas/robotics-lab/piper_datasets/piper_20261129_085556/../training/piper_20261129_085556_train_20261129_094300
+/home/ckw/Areas/robotics-lab/piper_datasets/piper_20261129_085556/../training/piper_20261129_085556_train_20261129_094327
+/home/ckw/Areas/robotics-lab/piper_datasets/piper_20261129_085556/../training/piper_20261129_085556_train_20261129_094353

@@ -1,0 +1,2 @@
+[INFO] [1795945691.399724778] [jcheng_piper_gateway]: PiPER gateway configured: DISARMED, follower can_follower1, HTTP 127.0.0.1:8768
+[INFO] [1795945691.403521149] [jcheng_piper_gateway]: PiPER gateway serving on http://127.0.0.1:8768; arm and lease are required before any motion
