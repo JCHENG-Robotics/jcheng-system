@@ -1,0 +1,6 @@
+2026-11-29T07:0xZ operator-authorized recovery (receive + one 0x150 resume frame)
+before: ctrl_mode=0 arm_status=1 err=0 deg [3.373, -2.391, 1.782, 34.443, -2.571, 16.571]
+frame:  CAN 0x150 emergency_stop=0x02 (resume; no joint target)
+after:  ctrl_mode=0 arm_status=0 err=0 deg [3.353, -2.397, 1.814, 34.516, -2.585, 16.483]
+note:   the pose remains outside the vendor envelope (j2<0, j3>0); the arm is in
+        standby and was handed to the operator for teach. No joint target was sent.

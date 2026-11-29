@@ -82,6 +82,23 @@ support/reposition the arm and clear the emergency stop per the vendor
 procedure (power cycle or the vendor tool) before another session. Do not send
 a CAN move while the pose is outside the envelope.
 
+## 4c. Recovery (operator-authorized)
+
+After the stop test, the owner asked for a recovery so the arm could be used for
+teach again. With no other writer running, the operator-side control bus sent
+**one** vendor resume frame (`0x150`, `emergency_stop=0x02`; no joint target):
+
+```text
+before: ctrl_mode=0 arm_status=1 err=0  j1 +3.373, j2 -2.391, j3 +1.782, j4 +34.443, j5 -2.571, j6 +16.571
+after : ctrl_mode=0 arm_status=0 err=0  j1 +3.353, j2 -2.397, j3 +1.814, j4 +34.516, j5 -2.585, j6 +16.483
+```
+
+The emergency stop is cleared and the firmware is normal/standby; the arm is
+hand-movable for teach. The pose is still outside the envelope (j2<0, j3>0);
+the capture service was restarted for teach and its `connect` parks/enables the
+follower (a motion; the operator was at the machine). No joint target was sent
+by the recovery.
+
 ## 5. Findings
 
 1. **Post-stop pose outside the envelope; the arm is in emergency-stop.**
@@ -129,4 +146,5 @@ a CAN move while the pose is outside the envelope.
 | `studio-events.json` | Studio audit events (`SYSTEM_STOP`, `PIPER_REPLAY_*`) |
 | `gateway.log`, `studio-backend.log` | process logs (tokens not recorded) |
 | `followup_passive_read.txt` | receive-only pose/status at 07:22Z (standby / emergency_stop) |
+| `recovery_resume.txt` | one-frame 0x150 resume; arm_status 1 -> 0; no joint target |
 | `tx_counters.txt` | follower/leader tx before and after |
