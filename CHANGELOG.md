@@ -8,6 +8,21 @@ All notable changes to this project are documented here. Format based on
 
 ### Added
 
+- P3 3c PiPER trajectory core (offline): new
+  `jcheng_vendor/piper_control.py` (big-endian protocol v2 encoders for
+  0x150/0x151/0x155-0x157/0x471 and a SocketCAN bus with a hard send
+  allowlist; no gripper frame) and `jcheng_vendor/piper_executor.py` (ROS-free
+  `JOINT_TRAJECTORY` executor with validation through `HardwareAuthority`,
+  per-frame contract/safety/lease gating, per-point CAN confirmation, ABORTED
+  stop and a `MOTION_OUTCOME_UNKNOWN` latch). `HardwareAuthority` gains
+  `piper_enable_joints`, `piper_enter_can_mode`, `piper_send_joint_targets`,
+  `piper_hold` and `piper_quick_stop`; the per-frame gate deliberately skips
+  trajectory geometry because `SafetySupervisor.validate`'s start-distance
+  check would reject a moving arm. `docs/PIPER-EXECUTOR.md` records the
+  authority path, outcome table, safety case and integration plan. Tests:
+  `test_piper_control.py`, `test_piper_executor.py`. Offline only: no node,
+  DDS, deploy or hardware change; profile limits remain simulation-only and
+  R38 (vendor zero vs URDF envelope) is still open.
 - R11 authority hardening (offline): `jcheng_system_core/hardware_authority.py`
   is the single logical hardware exit. It owns the bridge and checks
   contract, lease/holder/scope, deadman, stop latch, guard and limits before

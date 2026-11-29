@@ -1,0 +1,462 @@
+"""Offline PiPER joint-trajectory executor core (P3 3c).
+
+This is the system-layer counterpart of the operator-side adapter's
+``trajectory`` command. It is ROS-free and not wired into the runtime yet: the
+first increment keeps the frame protocol, the per-point CAN confirmation and
+the outcome semantics testable with a mock bridge.
+
+Authority model:
+
+* one full ``HardwareAuthority.validate_arm`` before any frame;
+* enable/mode writes go through ``HardwareAuthority``;
+* every joint frame goes through ``HardwareAuthority.piper_send_joint_targets``,
+  which re-checks contract, safety state/latch and the lease (but not the
+  trajectory geometry, whose start-distance check would fail once the arm has
+  moved);
+* the stop path calls ``piper_quick_stop``/``piper_hold`` without a lease, so a
+  stop never becomes unreachable.
+
+Outcome semantics mirror the M5.2 executor: a confirmed final pose is
+``COMPLETED``; a stop is ``ABORTED``; a missing bus read, a joint deviation or
+a settle miss after enable latches ``MOTION_OUTCOME_UNKNOWN``.
+"""
+
+from __future__ import annotations
+
+from collections import defaultdict, deque
+import math
+import threading
+import time
+
+from jcheng_system_core.config import RobotProfile
+from jcheng_system_core.errors import ErrorCode, MotionRejected
+from jcheng_system_core.hardware_authority import HardwareAuthority
+from jcheng_system_core.models import (
+    ContractVersion,
+    MotionCommand,
+    MotionResult,
+    RobotState,
+)
+from jcheng_system_core.safety import SafetySupervisor
+from jcheng_system_core.timebase import Clock
+
+from .piper_readonly import (
+    CTRL_MODE_CAN,
+    CTRL_MODE_STANDBY,
+    PiperChannelState,
+)
+
+TRAJECTORY_KIND = "JOINT_TRAJECTORY"
+TRAJECTORY_PROFILES = {"moveit", "fast"}
+
+
+class PiperBridge:
+    """Bridge interface used by the executor; a fake implements the same API."""
+
+    publishers: set[str] = {"jcheng_hardware"}
+
+    def enable_joints(self) -> int:
+        raise NotImplementedError
+
+    def enter_can_mode(self, speed_pct: int) -> int:
+        raise NotImplementedError
+
+    def send_joint_targets(self, joints_mdeg: tuple[int, ...]) -> int:
+        raise NotImplementedError
+
+    def read_state(self, timeout_s: float = 0.2) -> PiperChannelState:
+        raise NotImplementedError
+
+    def hold(self) -> int:
+        raise NotImplementedError
+
+    def quick_stop(self) -> int:
+        raise NotImplementedError
+
+
+class PiperTrajectoryExecutor:
+    def __init__(
+        self,
+        profile: RobotProfile,
+        contract: ContractVersion,
+        clock: Clock,
+        safety: SafetySupervisor,
+        authority: HardwareAuthority,
+        bridge: PiperBridge | None = None,
+        rate_hz: int = 20,
+        speed_pct: int = 10,
+        tolerance_deg: float = 0.5,
+        settle_s: float = 0.5,
+        max_commands_per_second: int = 5,
+    ) -> None:
+        self.profile = profile
+        self.contract = contract
+        self.clock = clock
+        self.safety = safety
+        self.authority = authority
+        self.bridge = bridge or authority.bridge
+        self.rate_hz = max(5, int(rate_hz))
+        self.speed_pct = max(1, min(20, int(speed_pct)))
+        self.tolerance_deg = float(tolerance_deg)
+        self.settle_s = float(settle_s)
+        self.max_commands_per_second = max(1, int(max_commands_per_second))
+        self._active_lock = threading.Lock()
+        self._active: MotionCommand | None = None
+        self._stop_event = threading.Event()
+        self._idempotency: dict[str, tuple[str, MotionResult]] = {}
+        self._rates: dict[str, deque[float]] = defaultdict(deque)
+        self.last_stop_latency_ms: float | None = None
+
+    # ---- helpers ---------------------------------------------------------
+
+    def _now(self, now: float | None = None) -> float:
+        return self.clock.now() if now is None else float(now)
+
+    def _rate_limit(self, source: str, now: float) -> None:
+        window = self._rates[source]
+        while window and now - window[0] > 1.0:
+            window.popleft()
+        if len(window) >= self.max_commands_per_second:
+            raise MotionRejected(ErrorCode.RATE_LIMITED, "command rate limit exceeded")
+        window.append(now)
+
+    def _joint_mdeg(self, state: PiperChannelState) -> tuple[int, ...]:
+        values = []
+        for name in self.profile.joint_names:
+            degree = state.joints_deg.get(name)
+            if degree is None:
+                raise MotionRejected(
+                    ErrorCode.STATE_STALE, f"feedback is missing {name}"
+                )
+            values.append(int(round(degree * 1000.0)))
+        return tuple(values)
+
+    def _positions_rad(self, state: PiperChannelState | None) -> list[float]:
+        if state is None:
+            return [0.0] * len(self.profile.joint_names)
+        return [
+            math.radians(state.joints_deg[name])
+            for name in self.profile.joint_names
+            if name in state.joints_deg
+        ]
+
+    def _robot_state(self, state: PiperChannelState, now: float) -> RobotState:
+        return RobotState(
+            joint_names=list(self.profile.joint_names),
+            positions=[
+                math.radians(state.joints_deg[name])
+                for name in self.profile.joint_names
+            ],
+            velocities=[0.0] * len(self.profile.joint_names),
+            gripper_position=0.0,
+            base_duty=[0.0, 0.0, 0.0, 0.0],
+            battery_voltage=0.0,
+            profile_hash=self.profile.profile_hash,
+            truth="measured",
+            verification="bus",
+            fresh=True,
+            stamp=now,
+        )
+
+    def _update_safety(self, state: PiperChannelState, now: float) -> None:
+        self.safety.update_state(self._robot_state(state, now), now)
+
+    def _read(self, timeout_s: float = 0.2) -> PiperChannelState:
+        try:
+            state = self.bridge.read_state(timeout_s)
+        except MotionRejected:
+            raise
+        except Exception as exc:  # noqa: BLE001 - bridge boundary
+            raise MotionRejected(
+                ErrorCode.STATE_STALE, f"bus read failed: {exc}"
+            ) from exc
+        if not state.complete or state.status is None:
+            raise MotionRejected(ErrorCode.STATE_STALE, "incomplete PiPER feedback")
+        if state.status.is_fault:
+            raise MotionRejected(
+                ErrorCode.SAFETY_FAULT,
+                f"PiPER fault {state.status.arm_status_name} "
+                f"err_code=0x{state.status.err_code:04X}",
+            )
+        return state
+
+    @staticmethod
+    def _rad_to_mdeg(value: float) -> int:
+        return int(round(math.degrees(float(value)) * 1000.0))
+
+    # ---- results ---------------------------------------------------------
+
+    def _result(
+        self,
+        command: MotionCommand,
+        now: float,
+        *,
+        outcome: str,
+        code: str,
+        message: str,
+        bus_verified: bool,
+        state: PiperChannelState | None,
+        cache: bool = True,
+    ) -> MotionResult:
+        result = MotionResult(
+            intent_id=command.intent_id,
+            outcome=outcome,
+            reason_code=code,
+            message=message,
+            safety=self.safety.current_state(),
+            measured_positions=self._positions_rad(state),
+            bus_verified=bus_verified,
+            calibration_invalidated=False,
+            completed_at=now,
+        )
+        if cache:
+            self._idempotency[command.idempotency_key] = (
+                command.payload_hash(),
+                result,
+            )
+        return result
+
+    def _rejected(
+        self, command: MotionCommand, code: str, message: str, now: float
+    ) -> MotionResult:
+        return self._result(
+            command,
+            now,
+            outcome="REJECTED",
+            code=code,
+            message=message,
+            bus_verified=False,
+            state=None,
+            cache=False,
+        )
+
+    def _aborted(
+        self, command: MotionCommand, now: float, message: str
+    ) -> MotionResult:
+        self.authority.piper_quick_stop()
+        self.authority.piper_hold()
+        self.safety.end_motion()
+        return self._result(
+            command,
+            now,
+            outcome="ABORTED",
+            code=ErrorCode.SAFETY_STOP_LATCHED.value,
+            message=message,
+            bus_verified=False,
+            state=None,
+        )
+
+    def _unknown(
+        self,
+        command: MotionCommand,
+        now: float,
+        message: str,
+        state: PiperChannelState | None,
+    ) -> MotionResult:
+        self.safety.latch(ErrorCode.MOTION_OUTCOME_UNKNOWN, message)
+        self.authority.piper_quick_stop()
+        self.authority.piper_hold()
+        self.safety.end_motion()
+        return self._result(
+            command,
+            now,
+            outcome="UNKNOWN",
+            code=ErrorCode.MOTION_OUTCOME_UNKNOWN.value,
+            message=message,
+            bus_verified=False,
+            state=state,
+        )
+
+    # ---- validation ------------------------------------------------------
+
+    def _check_command(self, command: MotionCommand) -> None:
+        if command.kind != TRAJECTORY_KIND:
+            raise MotionRejected(
+                ErrorCode.UNKNOWN_KIND,
+                f"PiPER executor supports {TRAJECTORY_KIND} only",
+            )
+        if command.profile not in TRAJECTORY_PROFILES:
+            raise MotionRejected(
+                ErrorCode.UNKNOWN_PROFILE,
+                f"profile {command.profile!r} is not a trajectory profile",
+            )
+        trajectory = command.trajectory
+        if trajectory is None or len(trajectory.points) < 2:
+            raise MotionRejected(
+                ErrorCode.INVALID_COMMAND, "trajectory needs at least two points"
+            )
+        if trajectory.joint_names != self.profile.joint_names:
+            raise MotionRejected(
+                ErrorCode.INVALID_COMMAND, "joint order must match the robot profile"
+            )
+
+    # ---- execution -------------------------------------------------------
+
+    def execute(
+        self, command: MotionCommand, now: float | None = None
+    ) -> MotionResult:
+        now = self._now(now)
+        cached = self._idempotency.get(command.idempotency_key)
+        if cached is not None:
+            cached_hash, result = cached
+            if cached_hash != command.payload_hash():
+                return self._rejected(
+                    command,
+                    ErrorCode.IDEMPOTENCY_CONFLICT.value,
+                    "idempotency key reused with a different payload",
+                    now,
+                )
+            return result
+        with self._active_lock:
+            if self._active is not None:
+                return self._rejected(
+                    command,
+                    ErrorCode.MOTION_BUSY.value,
+                    "another motion is active",
+                    now,
+                )
+            try:
+                self._rate_limit(command.source, now)
+            except MotionRejected as exc:
+                return self._rejected(command, exc.code, exc.message, now)
+            report = self.authority.validate_arm(command, now)
+            if not report.approved:
+                message = (
+                    report.violations[0]
+                    if report.violations
+                    else "trajectory rejected"
+                )
+                return self._rejected(command, report.reason_code, message, now)
+            try:
+                self._check_command(command)
+            except MotionRejected as exc:
+                return self._rejected(command, exc.code, exc.message, now)
+            try:
+                self.safety.begin_motion()
+            except MotionRejected as exc:
+                return self._rejected(command, exc.code, exc.message, now)
+            self._active = command
+            self._stop_event.clear()
+        try:
+            return self._run(command, now)
+        except MotionRejected as exc:
+            # A mid-run authority rejection (lease, guard, safety) aborts the
+            # motion; the outcome is unknown only if frames were already sent.
+            return self._aborted(command, self._now(), str(exc))
+        finally:
+            with self._active_lock:
+                self._active = None
+
+    def _run(self, command: MotionCommand, now: float) -> MotionResult:
+        self.authority.piper_enable_joints(command, self._now(now))
+        self.authority.piper_enter_can_mode(command, self.speed_pct, self._now(now))
+        try:
+            state = self._read()
+        except MotionRejected as exc:
+            return self._unknown(command, self._now(), str(exc), None)
+        self._update_safety(state, self._now())
+        if state.status is None or state.status.ctrl_mode not in (
+            CTRL_MODE_STANDBY,
+            CTRL_MODE_CAN,
+        ):
+            return self._unknown(
+                command,
+                self._now(),
+                f"unexpected ctrl_mode {state.status.ctrl_mode if state.status else None}",
+                state,
+            )
+        previous = self._joint_mdeg(state)
+        try:
+            self.authority.piper_send_joint_targets(command, previous, self._now())
+        except MotionRejected as exc:
+            return self._unknown(command, self._now(), str(exc), state)
+
+        previous_time = 0.0
+        period = 1.0 / self.rate_hz
+        for point in command.trajectory.points[1:]:  # type: ignore[union-attr]
+            target = tuple(self._rad_to_mdeg(value) for value in point.positions)
+            duration = max(0.05, float(point.time_from_start) - previous_time)
+            ticks = max(1, int(math.ceil(duration * self.rate_hz)))
+            next_tick = time.monotonic()
+            for tick in range(1, ticks + 1):
+                if self._stop_event.is_set() or self.safety.current_state().stop_latched:
+                    return self._aborted(command, self._now(), "software stop")
+                fraction = tick / ticks
+                target_now = tuple(
+                    int(round(start + (goal - start) * fraction))
+                    for start, goal in zip(previous, target)
+                )
+                try:
+                    self.authority.piper_send_joint_targets(
+                        command, target_now, self._now()
+                    )
+                    state = self._read()
+                except MotionRejected as exc:
+                    return self._unknown(command, self._now(), str(exc), None)
+                self._update_safety(state, self._now())
+                measured = self._joint_mdeg(state)
+                deviation = max(
+                    abs(value - goal) / 1000.0
+                    for value, goal in zip(measured, target_now)
+                )
+                if deviation > self.tolerance_deg:
+                    return self._unknown(
+                        command,
+                        self._now(),
+                        f"joint deviation {deviation:.2f} deg exceeds "
+                        f"{self.tolerance_deg:.1f} deg",
+                        state,
+                    )
+                next_tick += period
+                delay = next_tick - time.monotonic()
+                if delay > 0:
+                    time.sleep(delay)
+            previous = target
+            previous_time = float(point.time_from_start)
+
+        # Final bus-confirmed settle.
+        deadline = time.monotonic() + self.settle_s + 0.5
+        state = self._read()
+        deviation = max(
+            abs(measured - goal) / 1000.0
+            for measured, goal in zip(self._joint_mdeg(state), previous)
+        )
+        while deviation > self.tolerance_deg and time.monotonic() < deadline:
+            try:
+                self.authority.piper_send_joint_targets(command, previous, self._now())
+                state = self._read()
+            except MotionRejected as exc:
+                return self._unknown(command, self._now(), str(exc), state)
+            deviation = max(
+                abs(measured - goal) / 1000.0
+                for measured, goal in zip(self._joint_mdeg(state), previous)
+            )
+        if deviation > self.tolerance_deg:
+            return self._unknown(
+                command,
+                self._now(),
+                f"final settle deviation {deviation:.2f} deg",
+                state,
+            )
+        self.authority.piper_hold()
+        self.safety.end_motion()
+        return self._result(
+            command,
+            self._now(),
+            outcome="COMPLETED",
+            code=ErrorCode.OK.value,
+            message="bus verified final target",
+            bus_verified=True,
+            state=state,
+        )
+
+    # ---- stop ------------------------------------------------------------
+
+    def request_stop(self) -> bool:
+        """Abort the active trajectory; never requires a lease."""
+        started = time.monotonic()
+        self._stop_event.set()
+        stopped = self.authority.piper_quick_stop()
+        self.authority.piper_hold()
+        self.last_stop_latency_ms = (time.monotonic() - started) * 1000.0
+        return stopped
