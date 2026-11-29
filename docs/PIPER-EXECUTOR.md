@@ -1,9 +1,10 @@
 # PiPER X trajectory executor — offline core (P3 3c)
 
-> Status: **offline core + mock tests**, 2026-11-29. Not wired to a node,
-> gateway, DDS domain, device or deploy unit. No hardware motion is authorized
-> by this document. The operator-side adapter has a separate, already-run
-> hardware prototype (`~/Projects/orin-ecosystem-deploy-2026-11/piper/piper_adapter`).
+> Status: **offline core + follower bridge + mock tests**, 2026-11-29. Not
+> wired to a node, gateway, DDS domain, device or deploy unit. No hardware
+> motion is authorized by this document. The operator-side adapter has a
+> separate, already-run hardware prototype
+> (`~/Projects/orin-ecosystem-deploy-2026-11/piper/piper_adapter`).
 
 ## 1. What this change adds
 
@@ -11,8 +12,9 @@
 |---|---|
 | `ros2_ws/src/jcheng_vendor/jcheng_vendor/piper_control.py` | Write-side protocol: frame encoders and a SocketCAN send/receive bus with a hard CAN-ID allowlist |
 | `ros2_ws/src/jcheng_vendor/jcheng_vendor/piper_executor.py` | ROS-free `JOINT_TRAJECTORY` executor with per-point CAN confirmation and outcome semantics |
+| `ros2_ws/src/jcheng_vendor/jcheng_vendor/piper_bridge.py` | Follower-only `PiperCanBridge`: adapts `PiperControlBus` to the executor protocol and caches the last feedback state |
 | `jcheng_system_core/hardware_authority.py` | PiPER write helpers; the bridge stays reachable only through the authority |
-| `tests/test_piper_control.py`, `tests/test_piper_executor.py` | Golden-frame, allowlist, completion, stop, deviation and missing-lease tests |
+| `tests/test_piper_control.py`, `tests/test_piper_executor.py`, `tests/test_piper_bridge.py` | Golden-frame, allowlist, completion, stop, deviation, missing-lease and bridge tests |
 
 `piper_readonly.py` stays receive-only. The gripper (0x159) is deliberately
 absent from the allowlist: this increment controls the six arm joints only.
@@ -116,9 +118,12 @@ actual pose; this core does not auto-clear.
 
 ## 8. Integration plan
 
-1. Add a thin `PiperCanBridge` that wraps `PiperControlBus` and implements
-   `enable_joints`, `enter_can_mode`, `send_joint_targets`, `read_state`,
-   `hold`, `quick_stop`; keep it follower-channel only.
+1. **Done in this change:** `PiperCanBridge` wraps `PiperControlBus` and
+   implements `enable_joints`, `enter_can_mode`, `send_joint_targets`,
+   `read_state`, `hold`, `quick_stop`; it refuses any channel whose pinned role
+   is not `follower`. `PiperTrajectoryExecutor` also exposes `validate`,
+   `tick` and `stop` for the HTTP gateway surface; `stop` latches safety and
+   returns `request_accepted` / `physical_stop=unverified`.
 2. Route `JOINT_TRAJECTORY` in the vendor node/gateway on domain 41; keep the
    read-only `/v1` gateway unchanged.
 3. Wire the operator stop to `piper_quick_stop` and publish the stop
@@ -140,3 +145,7 @@ actual pose; this core does not auto-clear.
   `MOTION_OUTCOME_UNKNOWN`.
 - `test_missing_lease_rejects_before_any_frame`: no bridge write without a
   lease.
+- `test_piper_bridge.py`: leader channel refused, follower frames delegated,
+  last feedback cached, close idempotent.
+- `test_validate_exposes_the_authority_report` and
+  `test_operator_stop_latches_safety_and_reports_unverified`: gateway surface.

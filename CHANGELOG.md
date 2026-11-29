@@ -8,6 +8,16 @@ All notable changes to this project are documented here. Format based on
 
 ### Added
 
+- P3 3c PiPER follower bridge (offline): new
+  `jcheng_vendor/piper_bridge.py` with `PiperCanBridge`, a follower-only
+  adapter from `PiperControlBus` to the executor protocol. It refuses any
+  channel whose pinned role is not `follower`, delegates enable/mode/targets/
+  hold/quick-stop under a send lock and caches the last complete feedback
+  state. `PiperTrajectoryExecutor` gains `validate`, `tick` and `stop` for the
+  HTTP gateway surface; `stop` latches safety and returns
+  `request_accepted` / `physical_stop=unverified`. Tests:
+  `test_piper_bridge.py` plus two executor tests. Still no node, DDS, deploy
+  or hardware change.
 - P3 3c PiPER trajectory core (offline): new
   `jcheng_vendor/piper_control.py` (big-endian protocol v2 encoders for
   0x150/0x151/0x155-0x157/0x471 and a SocketCAN bus with a hard send

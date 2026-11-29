@@ -1,0 +1,86 @@
+"""Follower-only bridge from ``PiperControlBus`` to the trajectory executor.
+
+The bridge is the object the PiPER executor and a future vendor stack hold. It
+refuses any channel whose pinned role is not ``follower``, so the leader channel
+cannot reach a write path even if it is passed by mistake.
+
+It owns no policy: the authority gates every frame, the executor decides the
+trajectory, and the bus enforces the CAN-ID allowlist. This class only adapts
+the bus to the executor's bridge protocol and caches the last feedback state
+for status reads.
+"""
+
+from __future__ import annotations
+
+import threading
+
+from .piper_control import PiperControlBus
+from .piper_executor import PiperBridge
+from .piper_readonly import PiperChannel, PiperChannelState
+
+
+class PiperCanBridge(PiperBridge):
+    publishers = {"jcheng_hardware"}
+
+    def __init__(
+        self,
+        channel: PiperChannel,
+        bus: PiperControlBus | None = None,
+    ) -> None:
+        if channel.role != "follower":
+            raise ValueError(
+                f"{channel.interface} is {channel.role!r}; the PiPER bridge is follower-only"
+            )
+        if not channel.interface.startswith("can"):
+            raise ValueError(f"interface must be a can name, got {channel.interface!r}")
+        self.channel = channel
+        self._bus = bus or PiperControlBus(channel.interface)
+        self._send_lock = threading.Lock()
+        self._last_state: PiperChannelState | None = None
+        self._closed = False
+
+    # -- lifecycle ---------------------------------------------------------
+
+    def close(self) -> None:
+        if not self._closed:
+            self._bus.close()
+            self._closed = True
+
+    def __enter__(self) -> "PiperCanBridge":
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self.close()
+
+    # -- bridge protocol ---------------------------------------------------
+
+    def enable_joints(self) -> int:
+        with self._send_lock:
+            return self._bus.enable_joints()
+
+    def enter_can_mode(self, speed_pct: int) -> int:
+        with self._send_lock:
+            return self._bus.enter_can_mode(int(speed_pct))
+
+    def send_joint_targets(self, joints_mdeg: tuple[int, ...]) -> int:
+        with self._send_lock:
+            return self._bus.send_joint_targets(tuple(int(v) for v in joints_mdeg))
+
+    def read_state(self, timeout_s: float = 0.2) -> PiperChannelState:
+        state = self._bus.read_state(timeout_s)
+        self._last_state = state
+        return state
+
+    def hold(self) -> int:
+        with self._send_lock:
+            return self._bus.hold()
+
+    def quick_stop(self) -> int:
+        with self._send_lock:
+            return self._bus.quick_stop()
+
+    # -- status ------------------------------------------------------------
+
+    def state(self) -> PiperChannelState | None:
+        """Last complete feedback state, or None before the first read."""
+        return self._last_state

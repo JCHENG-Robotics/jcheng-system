@@ -1,6 +1,7 @@
 """M5.2 supervised vendor hardware execution and P3 PiPER trajectory core."""
 
 from .executor import BusSample, HardwareBridge, HardwareExecutor
+from .piper_bridge import PiperCanBridge
 from .piper_control import (
     PiperControlBus,
     PiperControlError,
@@ -17,6 +18,7 @@ __all__ = [
     "HardwareBridge",
     "HardwareExecutor",
     "PiperBridge",
+    "PiperCanBridge",
     "PiperControlBus",
     "PiperControlError",
     "PiperTrajectoryExecutor",

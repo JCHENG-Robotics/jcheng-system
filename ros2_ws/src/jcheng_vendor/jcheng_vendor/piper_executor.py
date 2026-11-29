@@ -36,6 +36,7 @@ from jcheng_system_core.models import (
     MotionCommand,
     MotionResult,
     RobotState,
+    StopResult,
 )
 from jcheng_system_core.safety import SafetySupervisor
 from jcheng_system_core.timebase import Clock
@@ -451,6 +452,53 @@ class PiperTrajectoryExecutor:
         )
 
     # ---- stop ------------------------------------------------------------
+
+    # ---- gateway surface ------------------------------------------------
+
+    def validate(self, command: MotionCommand, now: float | None = None):
+        """Expose the authority's validation report to the HTTP gateway."""
+        return self.authority.validate_arm(command, now)
+
+    def tick(self, now: float | None = None) -> None:
+        """The executor is synchronous; the gateway tick has no work here."""
+        return None
+
+    def stop(
+        self, operator_id: str, reason: str, now: float | None = None
+    ) -> StopResult:
+        """Operator stop: latch safety, quick-stop the vendor bus and hold.
+
+        This is the gateway-facing stop. It is deliberately stronger than the
+        in-process :meth:`request_stop`: a software stop latches the safety
+        supervisor, so the next motion needs an explicit reset. It does not
+        claim a physical stop.
+        """
+        if not operator_id.strip():
+            raise MotionRejected(
+                ErrorCode.INVALID_COMMAND, "operator_id is required"
+            )
+        requested_at = self._now(now)
+        self._stop_event.set()
+        self.safety.latch(
+            ErrorCode.SAFETY_STOP_LATCHED,
+            f"software stop by {operator_id}: {reason}",
+        )
+        quick_stopped = self.authority.piper_quick_stop()
+        held = self.authority.piper_hold()
+        self.safety.end_motion()
+        message = (
+            "quick stop sent; hold sent"
+            if quick_stopped and held
+            else f"quick_stop={quick_stopped} hold={held}"
+        )
+        return StopResult(
+            accepted=True,
+            safety=self.safety.current_state(),
+            message=message,
+            requested_at=requested_at,
+            confirmation="request_accepted",
+            physical_stop="unverified",
+        )
 
     def request_stop(self) -> bool:
         """Abort the active trajectory; never requires a lease."""
