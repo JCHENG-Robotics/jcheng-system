@@ -1,0 +1,16 @@
+INFO:     Started server process [1550660]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://127.0.0.1:8123 (Press CTRL+C to quit)
+INFO:     127.0.0.1:41570 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41578 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41590 - "GET /api/piper/replay/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41604 - "POST /api/piper/replay/smoke HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41606 - "GET /api/piper/replay/trajectories HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57088 - "POST /api/piper/replay/validate HTTP/1.1" 409 Conflict
+INFO:     127.0.0.1:40030 - "POST /api/piper/replay/validate HTTP/1.1" 200 OK
+INFO:     127.0.0.1:34100 - "POST /api/piper/replay/execute HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55058 - "GET /api/events?limit=20 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55068 - "POST /api/piper/replay/validate HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60330 - "POST /api/teleop/stop HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60322 - "POST /api/piper/replay/execute HTTP/1.1" 200 OK

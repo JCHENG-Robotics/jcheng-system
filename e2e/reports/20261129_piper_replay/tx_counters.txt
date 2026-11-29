@@ -1,0 +1,2 @@
+can_follower1 before=56513 after=57006 (smoke) after_stop_test=57333
+can_leader1   before=125   after=125  after_stop_test=125
