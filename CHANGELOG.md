@@ -21,6 +21,14 @@ All notable changes to this project are documented here. Format based on
 
 ### Added
 
+- First system-layer supervised PiPER trajectory on hardware (2026-11-29):
+  through the HTTP gateway, after `arm` + lease, `POST /v1/motion/execute`
+  ran `joint2` 0 → +0.02 rad → 0 over 2.0 s. Result `COMPLETED`,
+  `bus_verified=true`, measured back to start; `can_follower1` tx
+  56380 → 56513, `can_leader1` 125 unchanged; disarmed and stopped afterwards.
+  This is partially verified P3 3c evidence, not the exit: no pick-and-place,
+  no stop-latency test, no gripper and no domain-41 runtime. Evidence:
+  `deploy/piper-cell/evidence/20261129_system_trajectory/`.
 - R38 small-range calibration evidence (2026-11-29): operator-side follower
   runs at `j2 ±2°`, `j3 ∓2°` and `j4 ±2°` tracked 1:1 with settle errors
   0.003–0.084°, returning to a shared zero. This **revises** the earlier

@@ -1,0 +1,1 @@
+{"status": 200, "outcome": "COMPLETED", "reason_code": "OK", "message": "bus verified final target", "bus_verified": true, "measured_positions": [0.092031211457661, 0.0, 0.0, 0.6021560452305635, 0.03366740127097062, 0.23500858378103648], "safety_state": "ARMED_IDLE", "stop_latched": false}
