@@ -18,6 +18,16 @@ from .piper_control import PiperControlBus
 from .piper_executor import PiperBridge
 from .piper_readonly import PiperChannel, PiperChannelState
 
+# Fixed cell: right arm is the leader on can_leader1, left arm is the follower
+# on can_follower1. Every write path uses this pinned follower channel; a raw
+# interface string is never accepted from a caller.
+FIXED_CELL_FOLLOWER = PiperChannel(
+    interface="can_follower1",
+    role="follower",
+    serial="0042001F4648571220363032",
+    usb_path="1-4.4.4",
+)
+
 
 class PiperCanBridge(PiperBridge):
     publishers = {"jcheng_hardware"}

@@ -8,6 +8,18 @@ All notable changes to this project are documented here. Format based on
 
 ### Added
 
+- P3 3c PiPER HTTP gateway process and manual-start deploy (offline): new
+  `jcheng_vendor/piper_gateway_node.py` (`jcheng_piper_gateway` console
+  script) serves the merged `PiperStack` on `127.0.0.1:8768`. It refuses to
+  start without `enable_motion:=true` and a token, starts `DISARMED`, and
+  fails closed if the first bus read fails. `deploy/piper-cell/` gains
+  `piper-gateway.service`, `piper-gateway-run.sh` and
+  `install-piper-gateway.sh`; the installer writes a root-only token file,
+  never enables the unit at boot, and requires `--start` for an
+  operator-authorized session. `deploy/piper-cell/README.md` records the
+  read-only/gateway split and the 2026-11-29 command-envelope evidence.
+  Tests: `tests_ros/test_piper_gateway_node.py` (4). No hardware run; the
+  stop is a software quick stop plus hold, not an e-stop.
 - P3 3c PiPER domain-41 DDS runtime (offline): new
   `jcheng_vendor/piper_runtime_node.py` (`jcheng_piper_runtime` console
   script). It serves the `ExecuteMotion` action and the authority/safety

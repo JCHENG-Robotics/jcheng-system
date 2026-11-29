@@ -1,9 +1,10 @@
 # PiPER X trajectory executor — offline core (P3 3c)
 
 > Status: **offline core + bridge + HTTP gateway stack + domain-41 runtime
-> node + mock/ROS tests**, 2026-11-29. Not deployed and not run on hardware. No
-> hardware motion is authorized by this document. The operator-side adapter has
-> a separate, already-run hardware prototype
+> node + executable HTTP gateway + manual-start deploy unit + mock/ROS tests**,
+> 2026-11-29. Not installed, not started and not run on hardware. No hardware
+> motion is authorized by this document. The operator-side adapter has a
+> separate, already-run hardware prototype
 > (`~/Projects/orin-ecosystem-deploy-2026-11/piper/piper_adapter`).
 
 ## 1. What this change adds
@@ -14,9 +15,11 @@
 | `ros2_ws/src/jcheng_vendor/jcheng_vendor/piper_executor.py` | ROS-free `JOINT_TRAJECTORY` executor with per-point CAN confirmation and outcome semantics |
 | `ros2_ws/src/jcheng_vendor/jcheng_vendor/piper_bridge.py` | Follower-only `PiperCanBridge`: adapts `PiperControlBus` to the executor protocol and caches the last feedback state |
 | `ros2_ws/src/jcheng_vendor/jcheng_vendor/piper_stack.py` | HTTP gateway composition root: `PiperStack` / `PiperGatewayHardware` over `GatewayApp` |
+| `ros2_ws/src/jcheng_vendor/jcheng_vendor/piper_gateway_node.py` | Executable HTTP gateway process (`jcheng_piper_gateway`): token + `enable_motion` gate, loopback only, `DISARMED` at start |
 | `ros2_ws/src/jcheng_vendor/jcheng_vendor/piper_runtime_node.py` | Domain-41 DDS runtime: `ExecuteMotion` action + authority/safety services over `PiperStack`, gated by `vendor_gate` |
+| `deploy/piper-cell/piper-gateway*.{service,sh}` | Manual-start unit, run script and installer; never enabled at boot |
 | `jcheng_system_core/hardware_authority.py` | PiPER write helpers; the bridge stays reachable only through the authority |
-| `tests/test_piper_*.py`, `tests_ros/test_piper_runtime.py` | Golden-frame, allowlist, execution, stop, deviation, bridge, HTTP-route and DDS-node tests |
+| `tests/test_piper_*.py`, `tests_ros/test_piper_runtime.py`, `tests_ros/test_piper_gateway_node.py` | Golden-frame, allowlist, execution, stop, deviation, bridge, HTTP-route, DDS-node and gateway-process tests |
 
 `piper_readonly.py` stays receive-only. The gripper (0x159) is deliberately
 absent from the allowlist: this increment controls the six arm joints only.
@@ -140,8 +143,13 @@ actual pose; this core does not auto-clear.
    holder from `lease_id` before validation, keeping `require_holder=True`.
    `JOINT_STEP`/`GRIPPER` goals are rejected; `validate` returns
    `UNKNOWN_KIND`.
-4. **Next:** deployment binding (launch/unit, domain 41, SROS2 keystore) and
-   the operator stop surface. No deploy or hardware run is included here.
+4. **Done in this change (HTTP process/deploy):** `PiperGatewayNode`
+   (`jcheng_piper_gateway`) serves the stack on loopback and refuses to start
+   without `enable_motion:=true` and a token. `deploy/piper-cell/` gains a
+   manual-start unit, run script and installer; the installer never enables
+   the unit at boot, and the stack starts `DISARMED`. Still missing: a
+   systemd/SROS2 binding for the domain-41 `PiperRuntimeNode`, and the
+   operator-console stop surface.
 5. Calibrate the vendor zero against the URDF envelope (R38) and record the
    per-unit calibration before any supervised hardware trajectory.
 6. Run a supervised single-arm trajectory with a cleared cell and per-session
@@ -168,5 +176,8 @@ actual pose; this core does not auto-clear.
 - `tests_ros/test_piper_runtime.py`: goal accepts a trajectory and rejects a
   joint step, validate/execute a trajectory, `UNKNOWN_KIND` for a step,
   `/safety_stop` latches, capabilities do not claim `/servo_controller`.
+- `tests_ros/test_piper_gateway_node.py`: refuses to start without the motion
+  flag or token, serves `/v1/health` on loopback, and executes a trajectory
+  through the node's `GatewayApp`.
 - `test_validate_exposes_the_authority_report` and
   `test_operator_stop_latches_safety_and_reports_unverified`: gateway surface.

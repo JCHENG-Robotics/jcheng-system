@@ -1,9 +1,14 @@
-# Fixed-cell PiPER X deployment profile (P2, read-only)
+# Fixed-cell PiPER X deployment profile (P2 read-only + P3 3c gateway)
 
-Status: **P2 in progress**. This profile brings up the two USB-CAN channels and
-nothing else. It grants no motion authority, sends no CAN frame and does not
-join DDS. The read-only backend is
-[`jcheng_vendor.piper_readonly`](../../ros2_ws/src/jcheng_vendor/jcheng_vendor/piper_readonly.py).
+Status: **P2 read-only verified; P3 3c HTTP gateway added as a manual-start
+unit, not run on hardware.** The CAN profile brings up the two USB-CAN
+channels. The P2 read-only backend sends no CAN frame and joins no DDS. The
+P3 3c gateway is a separate, manual-start unit that can command the follower
+only after an operator arm + lease; it starts `DISARMED` and is never enabled
+at boot. The leader never receives a command frame. The read-only backend is
+[`jcheng_vendor.piper_readonly`](../../ros2_ws/src/jcheng_vendor/jcheng_vendor/piper_readonly.py);
+the gateway is
+[`jcheng_vendor.piper_gateway_node`](../../ros2_ws/src/jcheng_vendor/jcheng_vendor/piper_gateway_node.py).
 
 Platform record: `jcheng-design` checkout, `docs/ecosystem/17-platform-pivot.md`
 and ADR-0007 (fixed cell, PiPER X production execution arm, leader read-only).
@@ -64,17 +69,18 @@ ip -details -s link show can_follower1
 
 Expected: `state ERROR-ACTIVE`, `bitrate 1000000`, `sample-point 0.750`.
 
-## 4. Read-only invariants
+## 4. Read-only invariants (P2 profile)
 
 - No enable, no torque, no motion command, no parameter write is sent by this
-  profile or by `piper_readonly`.
+  profile or by `piper_readonly`. The P3 3c gateway below is a separate
+  manual-start unit, not part of the CAN profile.
 - The dynamic name is pinned by serial, so a swapped cable cannot silently
   turn the leader into the commanded arm.
-- The follower is the only arm a later motion backend may command. The leader
-  must never receive a command frame; `piper_readonly` treats both channels as
-  input.
+- The follower is the only arm a motion backend may command. The leader must
+  never receive a command frame; `piper_readonly` treats both channels as
+  input, and `PiperCanBridge` refuses a channel whose role is not `follower`.
 - Passive reading does not move either arm. `tx_packets` on both interfaces
-  stays `0`; see the evidence report.
+  stays unchanged; see the evidence report.
 
 ## 5. Feedback frames
 
@@ -97,13 +103,58 @@ read `j2=-1.891 deg`, `j3=2.516 deg` while the simulation profile expects
 feedback until a per-unit calibration record exists; the simulation profile
 stays simulation-only. This is risk R38 in the pivot record.
 
-## 7. Rollback
+**2026-11-29, command-side evidence:** the firmware also clamps CAN targets to
+the URDF envelope. The follower rested at `j2=-2.397`, `j3=+1.836`; a
+`j1 +2 deg` step sent "hold" values for j2/j3, but the firmware pulled them to
+0 (2.4/1.8 deg of collateral motion). Any CAN move therefore needs the whole
+measured pose inside the envelope (`j2 >= 0`, `j3 <= 0`, 0.25 deg tolerance at
+a limit); otherwise reposition by hand with torque off first. The executor
+refuses an out-of-envelope pose. Evidence:
+`piper_adapter/evidence/20261129_first_motion/` in the operator-side deploy
+tree.
+
+## 7. P3 3c HTTP gateway (manual start)
+
+`piper-gateway.service` serves `/v1/motion/*` on `127.0.0.1:8768` over the
+follower-only PiPER stack. It is **not** part of the read-only CAN profile and
+is never enabled at boot.
+
+- Starts `DISARMED`; a motion needs an explicit arm, a lease and an
+  `Idempotency-Key`. `/v1/motion/execute` accepts `JOINT_TRAJECTORY` only.
+- The token is generated into `/etc/jcheng-piper/gateway.env` (0600). The
+  process runs on domain 41 but joins no capability/vendor motion graph; the
+  HTTP server is loopback-only.
+- The stop is a software quick stop (`0x150`) plus hold; it is not a physical
+  e-stop. R38 calibration is still required before a supervised hardware run.
+- The installer does **not** start or enable the unit by default.
 
 ```bash
+# install only
+sudo ./install-piper-gateway.sh
+
+# install + start in an operator-authorized session
+sudo ./install-piper-gateway.sh --start
+
+# health / state through an SSH tunnel
+curl -s http://127.0.0.1:8768/v1/health
+sudo systemctl status jcheng-piper-gateway.service
+```
+
+Build the workspace before installing:
+`colcon build --base-paths ros2_ws/src --packages-select jcheng_vendor jcheng_runtime`.
+The default workspace path is `/home/ckw/jcheng-system`; override with
+`JCHENG_WS` when installing.
+
+## 8. Rollback
+
+```bash
+sudo systemctl disable --now jcheng-piper-gateway.service
 sudo systemctl disable --now piper-can-up.service
 sudo ip link set can_leader1 down
 sudo ip link set can_follower1 down
 ```
 
-Rollback stops the host-side readers only. It does not change the arm firmware
-state and does not touch any vendor container.
+Rollback stops the host-side gateway and readers only. It does not change the
+arm firmware state and does not touch any vendor container. A stopped gateway
+does not disable torque on a held arm; use the vendor controls if the arm must
+be released.
