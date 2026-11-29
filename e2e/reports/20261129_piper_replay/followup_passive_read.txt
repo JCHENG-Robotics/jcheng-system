@@ -1,0 +1,5 @@
+2026-11-29T07:22Z passive read (receive-only, 1.5 s, 3477 samples)
+ctrl_mode=0 (standby) arm_status=1 (emergency_stop) err_code=0
+first +2.588, -2.461, +1.868, +34.248, -8.931, +1.484 deg
+last  +2.588, -2.461, +1.868, +34.248, -8.931, +1.484 deg
+span   0.000, 0.000, 0.000, 0.000, 0.000, 0.000 deg

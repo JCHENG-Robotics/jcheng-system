@@ -64,12 +64,32 @@ in-flight replay and aborted it.
   sag. The next CAN move would clamp j2/j3 to 0 and pull the arm; the arm must
   be physically supported and repositioned first.
 
+## 4b. Follow-up passive read (07:22Z)
+
+A receive-only CAN capture (1.5 s, 3477 samples, no socket write) shows the
+firmware in **`ctrl_mode=0` (standby), `arm_status=1` (emergency_stop)**,
+`err_code=0`, with a stable pose:
+
+```text
+j1 +2.588, j2 -2.461, j3 +1.868, j4 +34.248, j5 -8.931, j6 +1.484 deg
+span 0.000 deg over the window
+```
+
+The quick stop left the arm in emergency-stop/standby; the unbraked arm sagged
+further from the 07:18:44 pose (j5 +2.77 -> -8.93, j6 +13.42 -> +1.48) and is
+now stable at rest, **not holding** the last target. Recovery is operator-side:
+support/reposition the arm and clear the emergency stop per the vendor
+procedure (power cycle or the vendor tool) before another session. Do not send
+a CAN move while the pose is outside the envelope.
+
 ## 5. Findings
 
-1. **Post-stop pose outside the envelope.** The quick stop (`0x150`) and hold
-   did not keep j2/j3 inside the firmware envelope. This is the documented
-   no-brake/damping risk, now observed. Recovery is operator-side; no CAN
-   reset/replay until the pose is legal.
+1. **Post-stop pose outside the envelope; the arm is in emergency-stop.**
+   The quick stop (`0x150`) left `ctrl_mode=standby`, `arm_status=emergency_stop`;
+   the unbraked arm sagged (j5 to -8.93 deg) and is stable at rest, not
+   holding. This is the documented no-brake/damping risk, now observed.
+   Recovery is operator-side; no CAN reset/replay until the pose is legal and
+   the emergency stop is cleared.
 2. **`measured_positions` is all zeros on ABORTED.** The system executor's
    abort result reports `[0,0,0,0,0,0]`; the live `/v1/state` is the truth.
    This is a reporting defect in the merged executor; an operator must not
@@ -108,4 +128,5 @@ in-flight replay and aborted it.
 | `status_after_stop.json` | Studio replay status (STOP_LATCHED) |
 | `studio-events.json` | Studio audit events (`SYSTEM_STOP`, `PIPER_REPLAY_*`) |
 | `gateway.log`, `studio-backend.log` | process logs (tokens not recorded) |
+| `followup_passive_read.txt` | receive-only pose/status at 07:22Z (standby / emergency_stop) |
 | `tx_counters.txt` | follower/leader tx before and after |
