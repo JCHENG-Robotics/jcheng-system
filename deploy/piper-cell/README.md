@@ -121,14 +121,26 @@ is never enabled at boot.
 
 - Starts `DISARMED`; a motion needs an explicit arm, a lease and an
   `Idempotency-Key`. `/v1/motion/execute` accepts `JOINT_TRAJECTORY` only.
-- The token is generated into `/etc/jcheng-piper/gateway.env` (0600). The
-  process runs on domain 41 but joins no capability/vendor motion graph; the
+- The token is generated into `/etc/jcheng-piper/gateway.env` (0600). The unit
+  runs as `ckw` with `HOME=/home/ckw` (rclpy needs a real log directory); the
+  process is on domain 41 but joins no capability/vendor motion graph, and the
   HTTP server is loopback-only.
 - The stop is a software quick stop (`0x150`) plus hold; it is not a physical
   e-stop. R38 calibration is still required before a supervised hardware run.
 - The installer does **not** start or enable the unit by default.
+- **Second-writer warning:** stop the `piper_web` / `piper-capture` tmux
+  process before an armed session. It opens the follower channel too; the
+  gateway has no way to detect another CAN writer, and the `tx_packets` counter
+  is the only tell.
 
 ```bash
+# build interfaces and the runtime packages (jcheng_vendor runs from source)
+source /opt/ros/jazzy/setup.bash
+(cd ~/jcheng-interfaces && colcon build --base-paths ros2_ws/src --packages-select jcheng_interfaces)
+cd ~/jcheng-system
+source ~/jcheng-interfaces/install/setup.bash
+colcon build --base-paths ros2_ws/src --packages-select jcheng_system_core jcheng_runtime
+
 # install only
 sudo ./install-piper-gateway.sh
 
@@ -140,10 +152,18 @@ curl -s http://127.0.0.1:8768/v1/health
 sudo systemctl status jcheng-piper-gateway.service
 ```
 
-Build the workspace before installing:
-`colcon build --base-paths ros2_ws/src --packages-select jcheng_vendor jcheng_runtime`.
-The default workspace path is `/home/ckw/jcheng-system`; override with
-`JCHENG_WS` when installing.
+`jcheng_vendor` is deliberately run from source
+(`python3 -m jcheng_vendor.piper_gateway_node`) because its colcon metadata
+depends on the ArmPi-only `jcheng_hardware` package; the PiPER gateway never
+imports it. The run script adds `$JCHENG_WS/ros2_ws/src/jcheng_vendor` to
+`PYTHONPATH` and sources the interfaces install from `JCHENG_INTERFACES_WS`
+(default `/home/ckw/jcheng-interfaces/install`). The default workspace path is
+`/home/ckw/jcheng-system`; override with `JCHENG_WS` when installing.
+
+Verified on the Orin 2026-11-29: unit `active` with `DISARMED`, `/v1/health`
+200, `/v1/state` fresh measured joints, and `tx_packets` unchanged on both
+channels. Evidence:
+[`evidence/20261129_gateway_start/`](evidence/20261129_gateway_start/).
 
 ## 8. Rollback
 

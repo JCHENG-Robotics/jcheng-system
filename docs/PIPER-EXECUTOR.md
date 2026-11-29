@@ -147,7 +147,12 @@ actual pose; this core does not auto-clear.
    (`jcheng_piper_gateway`) serves the stack on loopback and refuses to start
    without `enable_motion:=true` and a token. `deploy/piper-cell/` gains a
    manual-start unit, run script and installer; the installer never enables
-   the unit at boot, and the stack starts `DISARMED`. Still missing: a
+   the unit at boot, and the stack starts `DISARMED`. On the Orin the unit
+   runs `python3 -m jcheng_vendor.piper_gateway_node` from source because the
+   package's colcon metadata pulls the ArmPi-only `jcheng_hardware`; the unit
+   runs as `ckw` with `HOME` set for rclpy logging. Verified 2026-11-29:
+   active unit, `/v1/health` 200, `DISARMED`, both `tx_packets` unchanged
+   (`deploy/piper-cell/evidence/20261129_gateway_start/`). Still missing: a
    systemd/SROS2 binding for the domain-41 `PiperRuntimeNode`, and the
    operator-console stop surface.
 5. Calibrate the vendor zero against the URDF envelope (R38) and record the

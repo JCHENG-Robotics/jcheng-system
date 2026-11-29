@@ -6,6 +6,19 @@ All notable changes to this project are documented here. Format based on
 
 ## [Unreleased]
 
+### Fixed
+
+- PiPER HTTP gateway deployment on the Orin (2026-11-29): the run script now
+  executes `python3 -m jcheng_vendor.piper_gateway_node` from source with
+  `jcheng_vendor` on `PYTHONPATH` instead of `ros2 run`, because the package's
+  colcon metadata depends on the ArmPi-only `jcheng_hardware` that the PiPER
+  gateway never imports. The unit runs as `ckw` with `HOME=/home/ckw` (rclpy
+  logging failed as root without HOME), and the installer checks the separate
+  `jcheng-interfaces` install (`JCHENG_INTERFACES_WS`). Verified on the Orin:
+  unit `active` and `disabled`, `/v1/health` 200, `DISARMED`, `/v1/state`
+  fresh measured joints, both `tx_packets` unchanged; evidence in
+  `deploy/piper-cell/evidence/20261129_gateway_start/`. No motion.
+
 ### Added
 
 - P3 3c PiPER HTTP gateway process and manual-start deploy (offline): new

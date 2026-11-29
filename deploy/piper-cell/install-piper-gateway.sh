@@ -34,12 +34,13 @@ for arg in "$@"; do
 done
 
 if [[ "${EUID}" -ne 0 ]]; then
-    exec sudo --preserve-env=PATH,JCHENG_WS,JCHENG_ROOT,JCHENG_PIPER_PORT,JCHENG_EVIDENCE,JCHENG_DOMAIN_ID,JCHENG_PIPER_GATEWAY_TOKEN \
+    exec sudo --preserve-env=PATH,JCHENG_WS,JCHENG_ROOT,JCHENG_INTERFACES_WS,JCHENG_PIPER_PORT,JCHENG_EVIDENCE,JCHENG_DOMAIN_ID,JCHENG_PIPER_GATEWAY_TOKEN \
         bash "$0" "$@"
 fi
 
 WS="${JCHENG_WS:-/home/ckw/jcheng-system}"
 ROOT="${JCHENG_ROOT:-${WS}}"
+INTERFACES_WS="${JCHENG_INTERFACES_WS:-/home/ckw/jcheng-interfaces/install}"
 PORT="${JCHENG_PIPER_PORT:-8768}"
 EVIDENCE="${JCHENG_EVIDENCE:-/home/ckw/jcheng-piper-gateway.jsonl}"
 DOMAIN="${JCHENG_DOMAIN_ID:-41}"
@@ -61,11 +62,21 @@ if ss -ltn 2>/dev/null | grep -q ":${PORT} "; then
     echo "ERROR: port ${PORT} is already in use." >&2
     exit 1
 fi
+if [[ ! -f "${INTERFACES_WS}/setup.bash" ]]; then
+    echo "ERROR: ${INTERFACES_WS}/setup.bash is missing." >&2
+    echo "       Build jcheng-interfaces first:" >&2
+    echo "         source /opt/ros/jazzy/setup.bash" >&2
+    echo "         (cd ~/jcheng-interfaces && colcon build --base-paths ros2_ws/src --packages-select jcheng_interfaces)" >&2
+    exit 1
+fi
 if [[ ! -f "${WS}/install/setup.bash" ]]; then
     echo "ERROR: ${WS}/install/setup.bash is missing." >&2
-    echo "       Build the workspace first:" >&2
+    echo "       Build the runtime packages first:" >&2
     echo "         source /opt/ros/jazzy/setup.bash" >&2
-    echo "         colcon build --base-paths ros2_ws/src --packages-select jcheng_vendor jcheng_runtime" >&2
+    echo "         source ${INTERFACES_WS}/setup.bash" >&2
+    echo "         (cd ${WS} && colcon build --base-paths ros2_ws/src --packages-select jcheng_system_core jcheng_runtime)" >&2
+    echo "       jcheng_vendor is run from source; do not build it (its" >&2
+    echo "       colcon metadata pulls the ArmPi-only jcheng_hardware package)." >&2
     exit 1
 fi
 
@@ -83,6 +94,7 @@ cat > "${ENV_FILE}" <<EOF
 JCHENG_PIPER_GATEWAY_TOKEN=${TOKEN}
 JCHENG_WS=${WS}
 JCHENG_ROOT=${ROOT}
+JCHENG_INTERFACES_WS=${INTERFACES_WS}
 JCHENG_PIPER_PORT=${PORT}
 JCHENG_EVIDENCE=${EVIDENCE}
 JCHENG_DOMAIN_ID=${DOMAIN}
