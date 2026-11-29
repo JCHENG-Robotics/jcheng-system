@@ -1,0 +1,17 @@
+[Unit]
+Description=JCHENG PiPER HTTP gateway (loopback 8768, token + lease, DISARMED)
+Documentation=file:/usr/local/lib/jcheng-system/piper-gateway-run.sh
+Wants=piper-can-up.service
+After=network-online.target piper-can-up.service
+ConditionPathExists=/etc/jcheng-piper/gateway.env
+
+[Service]
+Type=simple
+EnvironmentFile=/etc/jcheng-piper/gateway.env
+ExecStart=/usr/local/lib/jcheng-system/piper-gateway-run.sh
+Restart=on-failure
+RestartSec=10
+TimeoutStopSec=15
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,106 @@
+#!/usr/bin/env bash
+# Install the PiPER HTTP gateway on the Orin host.
+#
+# Run as root (or through sudo). The installer writes a root-only environment
+# file, installs the run script and the systemd unit, and reloads systemd. It
+# does not build the workspace, does not start the unit unless --start is
+# given, and never enables it at boot.
+#
+#   ./install-piper-gateway.sh           # install only (default)
+#   ./install-piper-gateway.sh --start   # install + start (operator-authorized)
+#
+# Starting this unit opens the motion-capable HTTP path. The stack starts
+# DISARMED and needs an arm + lease before any execution; the operator remains
+# responsible for per-session authorization. It is not an e-stop.
+set -euo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ENV_DIR=/etc/jcheng-piper
+ENV_FILE="${ENV_DIR}/gateway.env"
+LIB_DIR=/usr/local/lib/jcheng-system
+UNIT=jcheng-piper-gateway.service
+START=0
+
+for arg in "$@"; do
+    case "$arg" in
+        --start) START=1 ;;
+        --no-start) START=0 ;;
+        -h|--help)
+            sed -n '2,15p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+            exit 0
+            ;;
+        *) echo "unknown argument: $arg" >&2; exit 2 ;;
+    esac
+done
+
+if [[ "${EUID}" -ne 0 ]]; then
+    exec sudo --preserve-env=PATH,JCHENG_WS,JCHENG_ROOT,JCHENG_PIPER_PORT,JCHENG_EVIDENCE,JCHENG_DOMAIN_ID,JCHENG_PIPER_GATEWAY_TOKEN \
+        bash "$0" "$@"
+fi
+
+WS="${JCHENG_WS:-/home/ckw/jcheng-system}"
+ROOT="${JCHENG_ROOT:-${WS}}"
+PORT="${JCHENG_PIPER_PORT:-8768}"
+EVIDENCE="${JCHENG_EVIDENCE:-/home/ckw/jcheng-piper-gateway.jsonl}"
+DOMAIN="${JCHENG_DOMAIN_ID:-41}"
+
+echo "== preflight"
+if systemctl is-active --quiet "${UNIT}"; then
+    echo "ERROR: ${UNIT} is already active; stop it before reinstalling." >&2
+    exit 1
+fi
+if ! ip link show can_follower1 >/dev/null 2>&1; then
+    echo "ERROR: can_follower1 is missing; install and start piper-can-up.service first." >&2
+    exit 1
+fi
+if ! ip -brief link show can_follower1 2>/dev/null | grep -q "UP"; then
+    echo "ERROR: can_follower1 is not UP; start piper-can-up.service first." >&2
+    exit 1
+fi
+if ss -ltn 2>/dev/null | grep -q ":${PORT} "; then
+    echo "ERROR: port ${PORT} is already in use." >&2
+    exit 1
+fi
+if [[ ! -f "${WS}/install/setup.bash" ]]; then
+    echo "ERROR: ${WS}/install/setup.bash is missing." >&2
+    echo "       Build the workspace first:" >&2
+    echo "         source /opt/ros/jazzy/setup.bash" >&2
+    echo "         colcon build --base-paths ros2_ws/src --packages-select jcheng_vendor jcheng_runtime" >&2
+    exit 1
+fi
+
+echo "== token env"
+install -d -m 0750 "${ENV_DIR}"
+TOKEN="${JCHENG_PIPER_GATEWAY_TOKEN:-}"
+if [[ -z "${TOKEN}" && -r "${ENV_FILE}" ]]; then
+    TOKEN="$(sed -n 's/^JCHENG_PIPER_GATEWAY_TOKEN=//p' "${ENV_FILE}" | head -1)"
+fi
+if [[ -z "${TOKEN}" ]]; then
+    TOKEN="$(openssl rand -hex 24)"
+fi
+umask 077
+cat > "${ENV_FILE}" <<EOF
+JCHENG_PIPER_GATEWAY_TOKEN=${TOKEN}
+JCHENG_WS=${WS}
+JCHENG_ROOT=${ROOT}
+JCHENG_PIPER_PORT=${PORT}
+JCHENG_EVIDENCE=${EVIDENCE}
+JCHENG_DOMAIN_ID=${DOMAIN}
+EOF
+
+echo "== install"
+install -d -m 0755 "${LIB_DIR}"
+install -m 0755 "${HERE}/piper-gateway-run.sh" "${LIB_DIR}/piper-gateway-run.sh"
+install -m 0644 "${HERE}/piper-gateway.service" "/etc/systemd/system/${UNIT}"
+systemctl daemon-reload
+
+if [[ "${START}" -eq 1 ]]; then
+    echo "== start (operator-authorized session)"
+    systemctl start "${UNIT}"
+    systemctl --no-pager --lines=10 status "${UNIT}" || true
+else
+    echo "installed; NOT started and NOT enabled at boot."
+    echo "start only in an authorized session:"
+    echo "  sudo systemctl start ${UNIT}"
+fi
+echo "token: ${ENV_FILE} (root-only); loopback: http://127.0.0.1:${PORT}"

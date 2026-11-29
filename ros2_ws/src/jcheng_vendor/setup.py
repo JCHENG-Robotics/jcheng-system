@@ -22,6 +22,7 @@ setup(
             "jcheng_vendor_runtime = jcheng_vendor.node:main",
             "jcheng_gateway_vendor = jcheng_vendor.gateway_node:main",
             "jcheng_piper_runtime = jcheng_vendor.piper_runtime_node:main",
+            "jcheng_piper_gateway = jcheng_vendor.piper_gateway_node:main",
         ]
     },
 )

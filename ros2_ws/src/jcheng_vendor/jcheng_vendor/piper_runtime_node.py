@@ -59,19 +59,9 @@ from jcheng_system_core.vendor_gate import (
     evaluate_dds_execute_gate,
 )
 
-from .piper_bridge import PiperCanBridge
+from .piper_bridge import FIXED_CELL_FOLLOWER, PiperCanBridge
 from .piper_executor import PiperBridge
-from .piper_readonly import PiperChannel
 from .piper_stack import PiperStack
-
-# Fixed cell: right arm is the leader on can_leader1, left arm is the follower
-# on can_follower1. The runtime is follower-only; the serial pins the channel.
-FIXED_CELL_FOLLOWER = PiperChannel(
-    interface="can_follower1",
-    role="follower",
-    serial="0042001F4648571220363032",
-    usb_path="1-4.4.4",
-)
 
 TRAJECTORY_KIND = "JOINT_TRAJECTORY"
 
