@@ -1,9 +1,9 @@
 # PiPER X trajectory executor — offline core (P3 3c)
 
-> Status: **offline core + follower bridge + mock tests**, 2026-11-29. Not
-> wired to a node, gateway, DDS domain, device or deploy unit. No hardware
-> motion is authorized by this document. The operator-side adapter has a
-> separate, already-run hardware prototype
+> Status: **offline core + follower bridge + HTTP gateway stack + mock tests**,
+> 2026-11-29. Not wired to a ROS node, DDS domain, deploy unit or hardware. No
+> hardware motion is authorized by this document. The operator-side adapter has
+> a separate, already-run hardware prototype
 > (`~/Projects/orin-ecosystem-deploy-2026-11/piper/piper_adapter`).
 
 ## 1. What this change adds
@@ -13,8 +13,9 @@
 | `ros2_ws/src/jcheng_vendor/jcheng_vendor/piper_control.py` | Write-side protocol: frame encoders and a SocketCAN send/receive bus with a hard CAN-ID allowlist |
 | `ros2_ws/src/jcheng_vendor/jcheng_vendor/piper_executor.py` | ROS-free `JOINT_TRAJECTORY` executor with per-point CAN confirmation and outcome semantics |
 | `ros2_ws/src/jcheng_vendor/jcheng_vendor/piper_bridge.py` | Follower-only `PiperCanBridge`: adapts `PiperControlBus` to the executor protocol and caches the last feedback state |
+| `ros2_ws/src/jcheng_vendor/jcheng_vendor/piper_stack.py` | HTTP gateway composition root: `PiperStack` / `PiperGatewayHardware` over `GatewayApp` |
 | `jcheng_system_core/hardware_authority.py` | PiPER write helpers; the bridge stays reachable only through the authority |
-| `tests/test_piper_control.py`, `tests/test_piper_executor.py`, `tests/test_piper_bridge.py` | Golden-frame, allowlist, completion, stop, deviation, missing-lease and bridge tests |
+| `tests/test_piper_control.py`, `test_piper_executor.py`, `test_piper_bridge.py`, `test_piper_gateway_stack.py` | Golden-frame, allowlist, execution, stop, deviation, bridge and HTTP-route tests |
 
 `piper_readonly.py` stays receive-only. The gripper (0x159) is deliberately
 absent from the allowlist: this increment controls the six arm joints only.
@@ -124,13 +125,23 @@ actual pose; this core does not auto-clear.
    is not `follower`. `PiperTrajectoryExecutor` also exposes `validate`,
    `tick` and `stop` for the HTTP gateway surface; `stop` latches safety and
    returns `request_accepted` / `physical_stop=unverified`.
-2. Route `JOINT_TRAJECTORY` in the vendor node/gateway on domain 41; keep the
-   read-only `/v1` gateway unchanged.
-3. Wire the operator stop to `piper_quick_stop` and publish the stop
-   confirmation level; do not claim a physical stop.
-4. Calibrate the vendor zero against the URDF envelope (R38) and record the
+2. **Done in this change (HTTP gateway):** `PiperStack.build` composes the
+   profile, contract, safety, lease manager, `PiperGatewayHardware` and the
+   executor into the object surface `GatewayApp` consumes. The existing
+   `/v1/motion/validate` and `/v1/motion/execute` now accept a
+   `JOINT_TRAJECTORY` without a new HTTP shape; the read-only `/v1` gateway is
+   untouched. Still missing: the ROS node binding.
+3. **Next:** a `PiperRuntimeNode` on domain 41 serving the `ExecuteMotion`
+   action and the lease/safety services. The IDL and
+   `jcheng_runtime.conversions.command_to_core` already carry
+   `JointTrajectory`, so this is a node/composition change, not a contract
+   change. It must reuse `PiperStack` and keep the DDS gate fail-closed.
+4. Wire the operator stop to `piper_quick_stop` and publish the stop
+   confirmation level; the HTTP route already returns
+   `request_accepted` / `unverified`.
+5. Calibrate the vendor zero against the URDF envelope (R38) and record the
    per-unit calibration before any supervised hardware trajectory.
-5. Run a supervised single-arm trajectory with a cleared cell and per-session
+6. Run a supervised single-arm trajectory with a cleared cell and per-session
    authorization; record bus-verified evidence and stop latency.
 
 ## 9. Tests
@@ -147,5 +158,9 @@ actual pose; this core does not auto-clear.
   lease.
 - `test_piper_bridge.py`: leader channel refused, follower frames delegated,
   last feedback cached, close idempotent.
+- `test_piper_gateway_stack.py`: health advertises hardware, validate approves
+  a trajectory, execute reaches the executor over the HTTP handler, stop
+  returns `request_accepted` / `unverified`, `/v1/state` reports measured
+  joints.
 - `test_validate_exposes_the_authority_report` and
   `test_operator_stop_latches_safety_and_reports_unverified`: gateway surface.

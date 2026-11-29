@@ -1,0 +1,97 @@
+"""HTTP composition over the PiPER trajectory executor (offline fake bridge)."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+from jcheng_system_core.config import RobotProfile
+from jcheng_system_core.gateway import GatewayApp
+from jcheng_vendor.piper_stack import PiperStack
+
+from test_piper_executor import FakePiperBridge
+
+ROOT = Path(__file__).resolve().parents[1]
+TOKEN = "piper-stack-token"
+
+
+def _headers() -> dict[str, str]:
+    return {"authorization": f"Bearer {TOKEN}", "content-type": "application/json"}
+
+
+def _stack() -> tuple[PiperStack, FakePiperBridge, GatewayApp]:
+    profile = RobotProfile.from_file(
+        ROOT / "configs" / "robots" / "piper_x" / "profile.yaml"
+    )
+    bridge = FakePiperBridge(profile)
+    stack = PiperStack.build(ROOT, bridge)
+    return stack, bridge, GatewayApp(stack, TOKEN)
+
+
+def test_health_advertises_hardware() -> None:
+    _, _, app = _stack()
+    status, payload = app.handle("GET", "/v1/health", {})
+    assert status == 200
+    assert payload["capabilities"] == ["hardware"]
+    assert app.ws_hello()["mode"] == "hardware"
+
+
+def test_validate_accepts_a_joint_trajectory() -> None:
+    stack, _, app = _stack()
+    stack.arm()
+    lease = stack.lease()
+    command = stack.command(lease.lease_id)
+    status, payload = app.handle(
+        "POST",
+        "/v1/motion/validate",
+        _headers(),
+        json.dumps(command.to_dict()).encode(),
+    )
+    assert status == 200, payload
+    assert payload["approved"] is True
+    assert payload["report"]["point_count"] == 2
+
+
+def test_execute_over_http_reaches_the_piper_executor() -> None:
+    stack, bridge, app = _stack()
+    stack.arm()
+    lease = stack.lease()
+    command = stack.command(lease.lease_id)
+    status, payload = app.handle(
+        "POST",
+        "/v1/motion/execute",
+        _headers(),
+        json.dumps(command.to_dict()).encode(),
+    )
+    assert status == 200, payload
+    assert payload["outcome"] == "COMPLETED"
+    assert payload["bus_verified"] is True
+    assert bridge.sent
+    assert bridge.joints["joint1"] > 0.0
+
+
+def test_stop_reports_request_accepted_unverified() -> None:
+    stack, bridge, app = _stack()
+    stack.arm()
+    status, payload = app.handle(
+        "POST",
+        "/v1/motion/stop",
+        _headers(),
+        json.dumps({"operator_id": "operator", "reason": "test stop"}).encode(),
+    )
+    assert status == 200, payload
+    assert payload["accepted"] is True
+    assert payload["confirmation"] == "request_accepted"
+    assert payload["physical_stop"] == "unverified"
+    assert bridge.quick_stops >= 1
+
+
+def test_state_route_reports_measured_piper_joints() -> None:
+    stack, _, app = _stack()
+    stack.arm()
+    status, payload = app.handle("GET", "/v1/state", _headers())
+    assert status == 200, payload
+    assert payload["joint_names"] == stack.profile.joint_names
+    assert payload["truth"] == "measured"
+    assert payload["verification"] == "bus"
+    assert len(payload["positions"]) == len(stack.profile.joint_names)

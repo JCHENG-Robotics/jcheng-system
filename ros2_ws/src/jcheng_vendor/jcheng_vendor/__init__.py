@@ -12,6 +12,7 @@ from .piper_control import (
     encode_quick_stop,
 )
 from .piper_executor import PiperBridge, PiperTrajectoryExecutor
+from .piper_stack import PiperGatewayHardware, PiperStack
 
 __all__ = [
     "BusSample",
@@ -21,6 +22,8 @@ __all__ = [
     "PiperCanBridge",
     "PiperControlBus",
     "PiperControlError",
+    "PiperGatewayHardware",
+    "PiperStack",
     "PiperTrajectoryExecutor",
     "encode_joint_targets",
     "encode_motion_ctrl_1",
