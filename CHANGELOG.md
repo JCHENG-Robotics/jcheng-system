@@ -8,6 +8,17 @@ All notable changes to this project are documented here. Format based on
 
 ### Added
 
+- P3 3c PiPER HTTP gateway stack (offline): new
+  `jcheng_vendor/piper_stack.py` with `PiperStack` and
+  `PiperGatewayHardware`, composing `PiperCanBridge`, the trajectory executor,
+  safety, leases, guard and evidence into the object surface `GatewayApp`
+  already consumes. `/v1/motion/validate` and `/v1/motion/execute` now accept
+  a `JOINT_TRAJECTORY` over the existing HTTP shape; `/v1/motion/stop` returns
+  `request_accepted` / `physical_stop=unverified`. `PiperStack.arm/lease/
+  command` mirror `VendorStack`, and a revoked lease calls the PiPER stop hook.
+  Tests: `test_piper_gateway_stack.py` (health, validate, execute, stop,
+  state). Still no ROS node, DDS domain, deploy unit or hardware run; the
+  domain-41 `ExecuteMotion` node binding is the next increment.
 - P3 3c PiPER follower bridge (offline): new
   `jcheng_vendor/piper_bridge.py` with `PiperCanBridge`, a follower-only
   adapter from `PiperControlBus` to the executor protocol. It refuses any

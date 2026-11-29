@@ -1,0 +1,278 @@
+"""Composition root for the PiPER HTTP gateway (offline).
+
+This is the PiPER counterpart of :mod:`jcheng_vendor.gateway_stack`. It wires
+the follower bridge, the trajectory executor, the safety supervisor and the
+lease manager into the same object surface ``GatewayApp`` already consumes, so
+``/v1/motion/validate`` and ``/v1/motion/execute`` accept a
+``JOINT_TRAJECTORY`` without a new HTTP shape.
+
+No ROS node or deploy unit is changed here. The stack is ROS-free and is
+exercised with a fake bridge in the tests; a thin node/launch binding is the
+next increment.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+import math
+from pathlib import Path
+import uuid
+from typing import Any
+
+from jcheng_system_core.authority import LeaseManager
+from jcheng_system_core.config import ContractConfig, RobotProfile, load_contract
+from jcheng_system_core.evidence import EvidenceStore
+from jcheng_system_core.guard import PublisherGuard
+from jcheng_system_core.hardware_authority import HardwareAuthority
+from jcheng_system_core.models import ContractVersion, MotionCommand, RobotState
+from jcheng_system_core.safety import SafetyLimits, SafetySupervisor
+from jcheng_system_core.timebase import Clock
+
+from .piper_executor import PiperBridge, PiperTrajectoryExecutor
+from .piper_readonly import PiperChannelState
+
+
+class PiperGatewayHardware:
+    """Adapt a PiPER bridge to the executor and ``GatewayApp`` surfaces."""
+
+    def __init__(
+        self,
+        bridge: PiperBridge,
+        profile: RobotProfile,
+        clock: Clock,
+    ) -> None:
+        self._bridge = bridge
+        self.profile = profile
+        self.clock = clock
+        self.publishers = set(getattr(bridge, "publishers", {"jcheng_hardware"}))
+        self._last_state: PiperChannelState | None = None
+        self._bus_failed = False
+
+    @property
+    def bus_failed(self) -> bool:
+        return self._bus_failed
+
+    # -- bridge protocol ---------------------------------------------------
+
+    def enable_joints(self) -> int:
+        return self._bridge.enable_joints()
+
+    def enter_can_mode(self, speed_pct: int) -> int:
+        return self._bridge.enter_can_mode(speed_pct)
+
+    def send_joint_targets(self, joints_mdeg: tuple[int, ...]) -> int:
+        return self._bridge.send_joint_targets(joints_mdeg)
+
+    def read_state(self, timeout_s: float = 0.2) -> PiperChannelState:
+        try:
+            state = self._bridge.read_state(timeout_s)
+        except Exception:
+            self._bus_failed = True
+            raise
+        self._bus_failed = False
+        self._last_state = state
+        return state
+
+    def hold(self) -> int:
+        return self._bridge.hold()
+
+    def quick_stop(self) -> int:
+        return self._bridge.quick_stop()
+
+    # -- gateway surface ---------------------------------------------------
+
+    def state(self, now: float | None = None) -> RobotState:
+        stamp = self.clock.now() if now is None else float(now)
+        if self._last_state is None:
+            return RobotState(
+                joint_names=list(self.profile.joint_names),
+                positions=[0.0] * len(self.profile.joint_names),
+                velocities=[0.0] * len(self.profile.joint_names),
+                gripper_position=0.0,
+                base_duty=[0.0, 0.0, 0.0, 0.0],
+                battery_voltage=0.0,
+                profile_hash=self.profile.profile_hash,
+                truth="measured",
+                verification="none",
+                fresh=False,
+                stamp=stamp,
+            )
+        state = self._last_state
+        return RobotState(
+            joint_names=list(self.profile.joint_names),
+            positions=[
+                math.radians(state.joints_deg[name])
+                for name in self.profile.joint_names
+            ],
+            velocities=[0.0] * len(self.profile.joint_names),
+            gripper_position=0.0,
+            base_duty=[0.0, 0.0, 0.0, 0.0],
+            battery_voltage=0.0,
+            profile_hash=self.profile.profile_hash,
+            truth="measured",
+            verification="bus",
+            fresh=True,
+            stamp=stamp,
+        )
+
+    def zero_base(self, now: float | None = None) -> None:
+        """A fixed-cell PiPER has no chassis write path."""
+        return None
+
+
+@dataclass
+class PiperStack:
+    profile: RobotProfile
+    contract: ContractConfig
+    clock: object
+    safety: SafetySupervisor
+    authority: LeaseManager
+    hardware: PiperGatewayHardware
+    guard: PublisherGuard
+    evidence: EvidenceStore
+    arbiter: PiperTrajectoryExecutor
+    mode: str = "hardware"
+    capabilities: tuple[str, ...] = ("hardware",)
+    hardware_authority: HardwareAuthority | None = None
+
+    @property
+    def version(self) -> ContractVersion:
+        return self.contract.version
+
+    @classmethod
+    def build(
+        cls,
+        root: str | Path,
+        bridge: PiperBridge,
+        clock: Clock | None = None,
+        evidence_path: str | Path | None = None,
+        settle_s: float = 0.5,
+        allow_deadman_opt_out: bool = False,
+        require_holder: bool = True,
+    ) -> "PiperStack":
+        root = Path(root)
+        clock = clock or Clock()
+        profile = RobotProfile.from_file(
+            root / "configs" / "robots" / "piper_x" / "profile.yaml"
+        )
+        contract = load_contract(root / "configs" / "contract.yaml")
+        safety = SafetySupervisor(profile, contract.version, clock, SafetyLimits())
+        authority = LeaseManager(
+            contract.version,
+            clock,
+            allow_deadman_opt_out=allow_deadman_opt_out,
+            require_holder=require_holder,
+        )
+        guard = PublisherGuard()
+        evidence = EvidenceStore(clock, evidence_path)
+        hardware = PiperGatewayHardware(bridge, profile, clock)
+        hardware_authority = HardwareAuthority(
+            contract=contract.version,
+            authority=authority,
+            safety=safety,
+            clock=clock,
+            bridge=hardware,
+            guard=guard,
+            max_base_duty=0.0,
+        )
+        arbiter = PiperTrajectoryExecutor(
+            profile=profile,
+            contract=contract.version,
+            clock=clock,
+            safety=safety,
+            authority=hardware_authority,
+            bridge=hardware,
+            settle_s=settle_s,
+        )
+        authority.set_stop_hook(
+            lambda lease_id, reason: arbiter.stop(
+                "lease_revoke", f"{lease_id}: {reason}"
+            )
+        )
+        return cls(
+            profile=profile,
+            contract=contract,
+            clock=clock,
+            safety=safety,
+            authority=authority,
+            hardware=hardware,
+            guard=guard,
+            evidence=evidence,
+            arbiter=arbiter,
+            hardware_authority=hardware_authority,
+        )
+
+    # -- lifecycle ---------------------------------------------------------
+
+    def sync_state(self) -> None:
+        self.hardware.read_state(0.2)
+        self.safety.update_state(self.hardware.state(self.clock.now()), self.clock.now())
+
+    def arm(self, operator: str = "operator") -> object:
+        self.sync_state()
+        return self.safety.arm(
+            operator_id=operator,
+            checklist_hash="piper-gateway-test-checklist",
+            confirm_phrase=self.safety.limits.arm_confirm_phrase,
+            contract=self.version,
+            profile_hash=self.profile.profile_hash,
+        )
+
+    def lease(
+        self,
+        holder: str = "operator",
+        scope: str = "arm",
+        priority: int = 100,
+        ttl_ms: int = 30_000,
+        deadman_required: bool | None = True,
+    ):
+        return self.authority.acquire(
+            holder=holder,
+            scope=scope,
+            mode="exclusive",
+            priority=priority,
+            ttl_ms=ttl_ms,
+            deadman_required=deadman_required,
+            contract=self.version,
+        )
+
+    def command(
+        self,
+        lease_id: str | None = None,
+        *,
+        duration_s: float = 0.2,
+        joint: str = "joint1",
+        delta_rad: float = 0.05,
+        **overrides: Any,
+    ) -> MotionCommand:
+        holder = overrides.pop("holder", None)
+        if holder is None and lease_id:
+            holder = self.authority.holder_for(lease_id) or ""
+        state = self.hardware.state(self.clock.now())
+        start = list(state.positions)
+        target = list(start)
+        target[self.profile.joint_names.index(joint)] += float(delta_rad)
+        base = {
+            "intent_id": f"intent-{uuid.uuid4().hex[:8]}",
+            "idempotency_key": f"idem-{uuid.uuid4().hex[:8]}",
+            "lease_id": lease_id or "",
+            "holder": holder or "",
+            "source": "jcheng_piper_gateway",
+            "kind": "JOINT_TRAJECTORY",
+            "profile": "moveit",
+            "contract": self.version.to_dict(),
+            "trajectory": {
+                "joint_names": list(self.profile.joint_names),
+                "points": [
+                    {"positions": start, "time_from_start": 0.0},
+                    {"positions": target, "time_from_start": duration_s},
+                ],
+            },
+            "duration_s": duration_s,
+            "max_velocity_rad_s": 1.5,
+            "max_acceleration_rad_s2": 1.0,
+            "verify_bus": True,
+            "require_measured_state": True,
+        }
+        base.update(overrides)
+        return MotionCommand.from_dict(base)
