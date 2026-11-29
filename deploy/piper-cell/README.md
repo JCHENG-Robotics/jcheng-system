@@ -95,13 +95,16 @@ Vendor protocol v2, big-endian (matches `piper_sdk` 0.6.2):
 The follower channel additionally emits `0x1C0`-`0x1C3` all-zero frames at
 about 5 Hz. They originate from the arm itself, not from the host.
 
-## 6. Calibration caveat
+## 6. Calibration caveat (R38, partially resolved)
 
-The vendor feedback zero is **not** the URDF zero. On 2026-11-28 the leader
-read `j2=-1.891 deg`, `j3=2.516 deg` while the simulation profile expects
-`j2 0..180 deg` and `j3 -170..0 deg`. Do not enforce URDF joint limits on
-feedback until a per-unit calibration record exists; the simulation profile
-stays simulation-only. This is risk R38 in the pivot record.
+The earlier P2 note inferred a vendor-zero offset from a rest pose
+(`j2=-1.891`, `j3=+2.516`). The 2026-11-29 small-range calibration **does not
+support a zero offset**: commanding j2/j3/j4 by ±2° tracked 1:1 and returned
+to the same zero, with settle errors 0.003–0.084°. The rest pose was outside
+the URDF command envelope, so the firmware clamp explains the earlier
+reading. Do not use URDF limits as proven physical bounds until the extremes
+are measured; the simulation profile stays simulation-only. This is risk R38
+in the pivot record.
 
 **2026-11-29, command-side evidence:** the firmware also clamps CAN targets to
 the URDF envelope. The follower rested at `j2=-2.397`, `j3=+1.836`; a
@@ -109,9 +112,14 @@ the URDF envelope. The follower rested at `j2=-2.397`, `j3=+1.836`; a
 0 (2.4/1.8 deg of collateral motion). Any CAN move therefore needs the whole
 measured pose inside the envelope (`j2 >= 0`, `j3 <= 0`, 0.25 deg tolerance at
 a limit); otherwise reposition by hand with torque off first. The executor
-refuses an out-of-envelope pose. Evidence:
-`piper_adapter/evidence/20261129_first_motion/` in the operator-side deploy
-tree.
+refuses an out-of-envelope pose.
+
+Small-range calibration evidence:
+[`evidence/20261129_r38_calibration/`](evidence/20261129_r38_calibration/)
+(operator-side first-motion evidence:
+`piper_adapter/evidence/20261129_first_motion/` in the operator deploy tree).
+Still unmeasured: joint extremes, velocity/acceleration at speed, and the
+gripper direction/stroke/effort.
 
 ## 7. P3 3c HTTP gateway (manual start)
 

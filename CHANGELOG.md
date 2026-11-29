@@ -21,6 +21,15 @@ All notable changes to this project are documented here. Format based on
 
 ### Added
 
+- R38 small-range calibration evidence (2026-11-29): operator-side follower
+  runs at `j2 ±2°`, `j3 ∓2°` and `j4 ±2°` tracked 1:1 with settle errors
+  0.003–0.084°, returning to a shared zero. This **revises** the earlier
+  vendor-zero-offset inference: the `j2=-2.397`/`j3=+1.836` rest pose was
+  outside the URDF command envelope, so the firmware clamp moved it to 0. The
+  envelope and confirmation-token guards both refused the malformed steps
+  without sending frames. Joint extremes, velocity/acceleration at speed and
+  the gripper remain unmeasured; R38 is partially resolved. Evidence:
+  `deploy/piper-cell/evidence/20261129_r38_calibration/`.
 - P3 3c PiPER HTTP gateway process and manual-start deploy (offline): new
   `jcheng_vendor/piper_gateway_node.py` (`jcheng_piper_gateway` console
   script) serves the merged `PiperStack` on `127.0.0.1:8768`. It refuses to

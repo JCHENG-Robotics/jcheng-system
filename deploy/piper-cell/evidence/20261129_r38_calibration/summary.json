@@ -1,0 +1,29 @@
+{
+  "date": "2026-11-29",
+  "host": "192.168.10.101",
+  "operator": "ckw",
+  "adapter": "piper_adapter 0.1.0",
+  "channel": "can_follower1",
+  "piper_init": false,
+  "start_pose_mdeg": [5273, 0, 0, 34614, 1929, 13465],
+  "end_pose_mdeg": [5273, 0, 0, 34501, 1929, 13465],
+  "tx_before": 54860,
+  "tx_after": 56380,
+  "leader_tx": 125,
+  "steps": [
+    {"joint": "j2", "move": "+2.0 deg", "start_mdeg": -28, "target_mdeg": 1972, "settled_mdeg": 1982, "error_deg": 0.084, "tx_delta": 190},
+    {"joint": "j2", "move": "-2.0 deg", "start_mdeg": 1982, "target_mdeg": -18, "settled_mdeg": -11, "error_deg": 0.018, "tx_delta": 190},
+    {"joint": "j3", "move": "-2.0 deg", "start_mdeg": 0, "target_mdeg": -2000, "settled_mdeg": -1967, "error_deg": 0.033, "tx_delta": 190},
+    {"joint": "j3", "move": "+2.0 deg", "start_mdeg": -1967, "target_mdeg": 33, "settled_mdeg": 14, "error_deg": 0.003, "tx_delta": 190},
+    {"joint": "j4", "move": "-2.0 deg", "start_mdeg": 34614, "target_mdeg": 32614, "settled_mdeg": 32564, "error_deg": 0.062, "tx_delta": 190},
+    {"joint": "j4", "move": "+2.0 deg", "start_mdeg": 32564, "target_mdeg": 34564, "settled_mdeg": 34501, "error_deg": 0.063, "tx_delta": 190}
+  ],
+  "findings": {
+    "zero_mapping": "Command and feedback share the same zero within 0.1 deg for j1-j6 small-range moves; no per-joint offset was observed.",
+    "earlier_rest_pose": "The 2026-11-28/29 rest pose j2=-2.397, j3=+1.836 was outside the URDF command envelope; the firmware clamp moved those joints to 0. It was not a zero offset.",
+    "envelope_guard": "The adapter refused j2=-2.0 when j2 was still 0 (target outside [0,180]); no frame was sent.",
+    "token_guard": "Positive moves in the first batch were refused because the confirm token omitted the '+' sign; no frame was sent. The corrected batch executed.",
+    "final_pose": "j4 ended 0.113 deg below the start; j2/j3 returned to 0."
+  },
+  "r38_status": "partially resolved: small-range 1:1 tracking and shared zero measured; extremes, velocity/acceleration limits and the gripper remain unmeasured."
+}
