@@ -108,10 +108,14 @@ actual pose; this core does not auto-clear.
 - The software stop is **not** a physical e-stop. The platform has no brake,
   encoder or self-collision model; stop latency is not measured on hardware in
   this change.
-- The profile limits are the URDF values and remain simulation-only. R38
-  (vendor zero vs URDF zero, and the firmware target clamp) must be resolved by
-  calibration before a hardware run: a measured pose outside the command
-  envelope is pulled to the limit by the first `JointCtrl`.
+- The profile limits are the URDF values and remain simulation-only. R38 is
+  **partially resolved**: the 2026-11-29 small-range calibration measured a
+  shared command/feedback zero and 1:1 tracking on j2/j3/j4 (errors
+  0.003–0.084°), so the earlier `j2=-2.397`/`j3=+1.836` rest pose was an
+  out-of-envelope pose pulled to 0 by the firmware, not a zero offset. Joint
+  extremes, velocity/acceleration at speed and the gripper remain unmeasured;
+  a pose outside the command envelope is still pulled to the limit by the
+  first `JointCtrl`.
 
 ## 7. Not in this change
 
@@ -155,8 +159,11 @@ actual pose; this core does not auto-clear.
    (`deploy/piper-cell/evidence/20261129_gateway_start/`). Still missing: a
    systemd/SROS2 binding for the domain-41 `PiperRuntimeNode`, and the
    operator-console stop surface.
-5. Calibrate the vendor zero against the URDF envelope (R38) and record the
-   per-unit calibration before any supervised hardware trajectory.
+5. **Partially done (2026-11-29):** small-range j2/j3/j4 ±2° calibration
+   measured a shared zero and 1:1 tracking (errors 0.003–0.084°); evidence in
+   `deploy/piper-cell/evidence/20261129_r38_calibration/`. Still needed before
+   a supervised hardware trajectory: joint extremes, velocity/acceleration at
+   speed, the gripper, and a per-unit calibration record.
 6. Run a supervised single-arm trajectory with a cleared cell and per-session
    authorization; record bus-verified evidence and stop latency.
 
