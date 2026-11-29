@@ -1,0 +1,232 @@
+"""Mock tests for the PiPER trajectory executor core (no hardware)."""
+
+from __future__ import annotations
+
+import math
+from pathlib import Path
+import threading
+import time
+
+from jcheng_system_core.authority import LeaseManager
+from jcheng_system_core.config import RobotProfile, load_contract
+from jcheng_system_core.guard import PublisherGuard
+from jcheng_system_core.hardware_authority import HardwareAuthority
+from jcheng_system_core.models import MotionCommand, RobotState
+from jcheng_system_core.safety import SafetyLimits, SafetySupervisor
+from jcheng_system_core.timebase import Clock
+from jcheng_vendor.piper_executor import PiperTrajectoryExecutor
+from jcheng_vendor.piper_readonly import (
+    ARM_STATUS_NORMAL,
+    CTRL_MODE_CAN,
+    PiperChannelState,
+    PiperStatus,
+)
+
+ROOT = Path(__file__).resolve().parents[1]
+START_DEG = {
+    "joint1": 0.0,
+    "joint2": 0.0,
+    "joint3": 0.0,
+    "joint4": 34.577,
+    "joint5": 1.937,
+    "joint6": 13.447,
+}
+
+
+def _status() -> PiperStatus:
+    return PiperStatus(
+        ctrl_mode=CTRL_MODE_CAN,
+        arm_status=ARM_STATUS_NORMAL,
+        mode_feed=0x01,
+        teach_status=0x00,
+        motion_status=0x00,
+        trajectory_num=0x00,
+        err_code=0x0000,
+    )
+
+
+class FakePiperBridge:
+    publishers = {"jcheng_hardware"}
+
+    def __init__(self, profile: RobotProfile, ignore_targets: bool = False) -> None:
+        self.profile = profile
+        self.ignore_targets = ignore_targets
+        self.joints = dict(START_DEG)
+        self.sent: list[tuple[int, ...]] = []
+        self.enable_calls = 0
+        self.mode_calls = 0
+        self.quick_stops = 0
+        self.holds = 0
+
+    def enable_joints(self) -> int:
+        self.enable_calls += 1
+        return 6
+
+    def enter_can_mode(self, speed_pct: int) -> int:
+        self.mode_calls += 1
+        return 1
+
+    def send_joint_targets(self, joints_mdeg: tuple[int, ...]) -> int:
+        self.sent.append(tuple(joints_mdeg))
+        if not self.ignore_targets:
+            self.joints = {
+                name: joints_mdeg[index] / 1000.0
+                for index, name in enumerate(self.profile.joint_names)
+            }
+        return 6
+
+    def read_state(self, timeout_s: float = 0.2) -> PiperChannelState:
+        return PiperChannelState(
+            joints_deg=dict(self.joints),
+            status=_status(),
+            gripper=None,
+            frames=1,
+        )
+
+    def hold(self) -> int:
+        self.holds += 1
+        return 6
+
+    def quick_stop(self) -> int:
+        self.quick_stops += 1
+        return 1
+
+
+def _robot_state(profile: RobotProfile, clock: Clock) -> RobotState:
+    return RobotState(
+        joint_names=list(profile.joint_names),
+        positions=[math.radians(START_DEG[name]) for name in profile.joint_names],
+        velocities=[0.0] * len(profile.joint_names),
+        gripper_position=0.0,
+        base_duty=[0.0, 0.0, 0.0, 0.0],
+        battery_voltage=0.0,
+        profile_hash=profile.profile_hash,
+        truth="measured",
+        verification="bus",
+        fresh=True,
+        stamp=clock.now(),
+    )
+
+
+def _setup(ignore_targets: bool = False):
+    profile = RobotProfile.from_file(ROOT / "configs" / "robots" / "piper_x" / "profile.yaml")
+    contract = load_contract(ROOT / "configs" / "contract.yaml")
+    clock = Clock()
+    safety = SafetySupervisor(profile, contract.version, clock, SafetyLimits())
+    leases = LeaseManager(contract.version, clock)
+    bridge = FakePiperBridge(profile, ignore_targets=ignore_targets)
+    safety.update_state(_robot_state(profile, clock), clock.now())
+    safety.arm(
+        operator_id="operator",
+        checklist_hash="piper-executor-test",
+        confirm_phrase=safety.limits.arm_confirm_phrase,
+        contract=contract.version,
+        profile_hash=profile.profile_hash,
+    )
+    lease = leases.acquire(
+        holder="operator",
+        scope="arm",
+        mode="exclusive",
+        priority=100,
+        ttl_ms=30_000,
+        deadman_required=True,
+        contract=contract.version,
+    )
+    authority = HardwareAuthority(
+        contract=contract.version,
+        authority=leases,
+        safety=safety,
+        clock=clock,
+        bridge=bridge,
+        guard=PublisherGuard(),
+        max_base_duty=0.1,
+    )
+    executor = PiperTrajectoryExecutor(
+        profile=profile,
+        contract=contract.version,
+        clock=clock,
+        safety=safety,
+        authority=authority,
+        bridge=bridge,
+        rate_hz=50,
+        tolerance_deg=1.0,
+        settle_s=0.2,
+    )
+    return profile, contract, executor, bridge, lease
+
+
+def _command(profile, contract, lease, *, duration_s=0.2, target_rad=0.05):
+    start = [math.radians(START_DEG[name]) for name in profile.joint_names]
+    target = list(start)
+    target[0] = target_rad
+    return MotionCommand.from_dict(
+        {
+            "intent_id": "piper-trajectory",
+            "idempotency_key": "piper-trajectory",
+            "lease_id": lease.lease_id,
+            "holder": "operator",
+            "source": "test",
+            "kind": "JOINT_TRAJECTORY",
+            "profile": "moveit",
+            "contract": contract.version.to_dict(),
+            "trajectory": {
+                "joint_names": list(profile.joint_names),
+                "points": [
+                    {"positions": start, "time_from_start": 0.0},
+                    {"positions": target, "time_from_start": duration_s},
+                ],
+            },
+            "duration_s": duration_s,
+            "max_velocity_rad_s": 1.5,
+            "max_acceleration_rad_s2": 1.0,
+            "verify_bus": True,
+            "require_measured_state": True,
+        }
+    )
+
+
+def test_trajectory_completes_with_bus_verification() -> None:
+    profile, contract, executor, bridge, lease = _setup()
+    result = executor.execute(_command(profile, contract, lease))
+    assert result.outcome == "COMPLETED", result
+    assert result.bus_verified is True
+    assert bridge.enable_calls == 1
+    assert bridge.mode_calls == 1
+    assert bridge.sent
+    assert bridge.quick_stops == 0
+    assert abs(bridge.joints["joint1"] - math.degrees(0.05)) < 0.2
+
+
+def test_stop_after_frames_aborts() -> None:
+    profile, contract, executor, bridge, lease = _setup()
+    command = _command(profile, contract, lease, duration_s=0.6, target_rad=0.1)
+    results = []
+    worker = threading.Thread(target=lambda: results.append(executor.execute(command)))
+    worker.start()
+    deadline = time.monotonic() + 2.0
+    while not bridge.sent and time.monotonic() < deadline:
+        time.sleep(0.001)
+    executor.request_stop()
+    worker.join(3.0)
+    assert not worker.is_alive()
+    assert results[0].outcome == "ABORTED", results[0]
+    assert bridge.quick_stops >= 1
+
+
+def test_joint_deviation_latches_unknown() -> None:
+    profile, contract, executor, bridge, lease = _setup(ignore_targets=True)
+    result = executor.execute(_command(profile, contract, lease, duration_s=0.2, target_rad=0.1))
+    assert result.outcome == "UNKNOWN", result
+    assert result.reason_code == "MOTION_OUTCOME_UNKNOWN"
+    assert bridge.quick_stops >= 1
+    assert executor.safety.current_state().stop_latched is True
+
+
+def test_missing_lease_rejects_before_any_frame() -> None:
+    profile, contract, executor, bridge, lease = _setup()
+    command = _command(profile, contract, lease)
+    command.lease_id = "missing"
+    result = executor.execute(command)
+    assert result.outcome == "REJECTED", result
+    assert bridge.sent == []
+    assert bridge.enable_calls == 0

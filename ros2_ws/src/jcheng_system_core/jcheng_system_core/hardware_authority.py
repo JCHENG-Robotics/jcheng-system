@@ -219,6 +219,139 @@ class HardwareAuthority:
                 f"{command.kind!r} is not an arm hardware command",
             )
 
+    # ---- PiPER trajectory writes (P3 3c, offline core) ----
+    #
+    # A JOINT_TRAJECTORY is validated by SafetySupervisor like any other
+    # trajectory. These helpers keep the bridge reachable only after the same
+    # contract/lease/deadman/stop/guard/limit checks as execute_arm.
+
+    def _piper_write(
+        self,
+        command: MotionCommand,
+        method_name: str,
+        now: float | None,
+        *args: Any,
+    ) -> int:
+        with self._lock:
+            report = self.validate_arm(command, now)
+            if not report.approved:
+                message = (
+                    report.violations[0]
+                    if report.violations
+                    else "PiPER command rejected before the bridge write"
+                )
+                raise MotionRejected(report.reason_code, message)
+            method = getattr(self.bridge, method_name, None)
+            if not callable(method):
+                raise MotionRejected(
+                    ErrorCode.HARDWARE_UNAVAILABLE,
+                    f"bridge has no {method_name} output",
+                )
+            try:
+                return int(method(*args))
+            except MotionRejected:
+                raise
+            except Exception as exc:  # noqa: BLE001 - bridge boundary
+                self.safety.latch(
+                    ErrorCode.SAFETY_FAULT, f"piper {method_name} failed: {exc}"
+                )
+                raise MotionRejected(
+                    ErrorCode.HARDWARE_UNAVAILABLE,
+                    f"piper {method_name} failed: {exc}",
+                ) from exc
+
+    def piper_enable_joints(
+        self, command: MotionCommand, now: float | None = None
+    ) -> int:
+        return self._piper_write(command, "enable_joints", now)
+
+    def piper_enter_can_mode(
+        self, command: MotionCommand, speed_pct: int, now: float | None = None
+    ) -> int:
+        return self._piper_write(command, "enter_can_mode", now, int(speed_pct))
+
+    def _piper_tick_gate(self, command: MotionCommand, now: float | None) -> None:
+        """Cheap per-frame gate for a trajectory already validated at start.
+
+        Re-running the full trajectory validation every frame would compare the
+        command's first point with the moving measured pose and reject the
+        motion as a start-state mismatch. The per-frame gate therefore checks
+        only the things that can change during a motion: contract, safety
+        state/latch and the lease.
+        """
+        self._check_contract(command.contract)
+        self._check_safety_state()
+        if self.safety.stop_latched:
+            raise MotionRejected(
+                ErrorCode.SAFETY_STOP_LATCHED, "safety stop is latched"
+            )
+        if getattr(self.safety, "state", "") != "MOTION_ACTIVE":
+            raise MotionRejected(
+                ErrorCode.SYSTEM_DISARMED, "motion is not active"
+            )
+        lease = self.authority.check(
+            command.lease_id,
+            "arm",
+            self._now(now),
+            holder=command.holder or None,
+            touch=True,
+        )
+        if not lease.ok:
+            raise MotionRejected(
+                lease.code, lease.message or "arm lease is not valid"
+            )
+
+    def piper_send_joint_targets(
+        self,
+        command: MotionCommand,
+        joints_mdeg: tuple[int, ...],
+        now: float | None = None,
+    ) -> int:
+        with self._lock:
+            self._piper_tick_gate(command, now)
+            send = getattr(self.bridge, "send_joint_targets", None)
+            if not callable(send):
+                raise MotionRejected(
+                    ErrorCode.HARDWARE_UNAVAILABLE,
+                    "bridge has no send_joint_targets output",
+                )
+            try:
+                return int(send(tuple(int(value) for value in joints_mdeg)))
+            except MotionRejected:
+                raise
+            except Exception as exc:  # noqa: BLE001 - bridge boundary
+                self.safety.latch(
+                    ErrorCode.SAFETY_FAULT, f"piper joint write failed: {exc}"
+                )
+                raise MotionRejected(
+                    ErrorCode.HARDWARE_UNAVAILABLE,
+                    f"piper joint write failed: {exc}",
+                ) from exc
+
+    def piper_hold(self) -> bool:
+        """Re-send the last PiPER target. Never requires a lease."""
+        with self._lock:
+            hold = getattr(self.bridge, "hold", None)
+            if not callable(hold):
+                return False
+            try:
+                hold()
+                return True
+            except Exception:  # noqa: BLE001 - stop path must continue
+                return False
+
+    def piper_quick_stop(self) -> bool:
+        """Send the vendor 0x150 quick stop. Never requires a lease."""
+        with self._lock:
+            stop = getattr(self.bridge, "quick_stop", None)
+            if not callable(stop):
+                return False
+            try:
+                stop()
+                return True
+            except Exception:  # noqa: BLE001 - stop path must continue
+                return False
+
     # ---- base ----
 
     def submit_base(
