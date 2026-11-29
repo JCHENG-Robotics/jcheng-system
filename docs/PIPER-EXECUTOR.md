@@ -48,8 +48,11 @@ against the current measured pose; once the arm has moved beyond
 The per-frame gate therefore re-checks only what can change during motion:
 contract, stop latch/safety state and the lease.
 
-The stop path calls `piper_quick_stop` (0x150 `emergency_stop=0x01`) and
-`piper_hold` without a lease, so a stop never becomes unreachable.
+The stop path holds at the **measured** pose: `piper_hold_pose` streams
+`JointCtrl` for 0.5 s without a lease. The vendor quick stop
+(`0x150 emergency_stop=0x01`) is only a fallback when feedback is
+unavailable; the 2026-11-29 hardware test proved it is not a hold and can let
+the arm sag.
 
 ## 3. Wire protocol
 
@@ -104,10 +107,11 @@ actual pose; this core does not auto-clear.
 - The leader channel is never referenced; the executor is follower-only.
 - Enabling is per-motor 1-6; motor 7 (gripper) is never enabled or commanded.
 - Every frame is followed by a feedback read; completion is not based on time.
-- A stop does not require a lease and sends the vendor quick stop plus hold.
+- A stop does not require a lease and holds at the measured pose; the vendor
+  quick stop is a feedback-loss fallback only.
 - The software stop is **not** a physical e-stop. The platform has no brake,
-  encoder or self-collision model; stop latency is not measured on hardware in
-  this change.
+  encoder or self-collision model; the hold-at-measured fix is mock-tested
+  but not yet hardware-verified.
 - The profile limits are the URDF values and remain simulation-only. R38 is
   **partially resolved**: the 2026-11-29 small-range calibration measured a
   shared command/feedback zero and 1:1 tracking on j2/j3/j4 (errors
@@ -117,13 +121,37 @@ actual pose; this core does not auto-clear.
   a pose outside the command envelope is still pulled to the limit by the
   first `JointCtrl`.
 
+### 6.1 Stop path revision (2026-11-29, hardware-failed, fix offline)
+
+The in-flight stop test sent `0x150 emergency_stop=0x01` plus a `JointCtrl`
+hold. The controller entered `arm_status=1` EMERGENCY_STOP / `ctrl_mode=0`
+STANDBY and the arm sagged about 34° on j4/j5; `bus_stable_ms=None`. A later
+`emergency_stop=0x02` cleared the e-stop but replayed the pending target
+(34.455° in 0.6 s), and a raw `JointCtrl` from an out-of-envelope pose
+disabled all motors. The HTTP stop response was 1.27 ms, but that is only the
+software path, not a controlled stop.
+
+The fix:
+
+- `stop` holds at the **measured** pose (`piper_hold_pose`, 0.5 s of
+  `JointCtrl`) before latching safety;
+- the vendor quick stop is a fallback only when feedback is unavailable;
+- `PiperStack.sync_state` latches `SAFETY_FAULT` on a non-normal `arm_status`
+  or an unexpected `ctrl_mode`;
+- mock tests cover hold-at-measured, the feedback-loss fallback, the
+  non-trajectory kind gate and the arm-fault latch.
+
+Hardware validation is pending arm recovery. Evidence:
+`deploy/piper-cell/evidence/20261129_stop_path_failure/`.
+
 ## 7. Not in this change
 
-- No ROS node, gateway route, DDS domain, deploy unit or service change.
-- No `PiperCanBridge` binding of `PiperControlBus`; only the protocol and the
-  executor core are here.
-- No hardware run, no calibration record, no evidence beyond unit tests.
-- No gripper trajectory, no multi-chain addressing, no MoveIt execution.
+- No hardware validation of the hold-at-measured stop; the arm is in
+  e-stop/disabled after the failed test.
+- The vendor `emergency_stop=0x02` resume is never used by the executor;
+  clearing a still-pending target before a resume remains a manual recovery
+  step.
+- No gripper trajectory, multi-chain addressing or MoveIt execution.
 
 ## 8. Integration plan
 
@@ -168,9 +196,11 @@ actual pose; this core does not auto-clear.
    trajectory on hardware ran through the HTTP gateway: `joint2`
    0 → +0.02 rad → 0 over 2.0 s, `COMPLETED`, `bus_verified=true`, measured
    back to the start; evidence in
-   `deploy/piper-cell/evidence/20261129_system_trajectory/`. Still missing:
-   a pick-and-place, an in-flight stop with measured latency, the gripper and
-   the domain-41 runtime node.
+   `deploy/piper-cell/evidence/20261129_system_trajectory/`. The in-flight stop
+   test **failed** and is under repair; see section 6.1 and
+   `deploy/piper-cell/evidence/20261129_stop_path_failure/`. Still missing:
+   a pick-and-place, a hardware-verified stop, the gripper and the domain-41
+   runtime node.
 
 ## 9. Tests
 

@@ -183,6 +183,15 @@ stopped afterwards. Evidence:
 This is **partially verified** P3 3c evidence: no pick-and-place, no
 stop-latency test, no gripper and no DDS runtime.
 
+> **Stop path under repair (2026-11-29).** The in-flight stop test sent
+> `0x150 emergency_stop=0x01`; the controller entered EMERGENCY_STOP/STANDBY
+> and the arm sagged about 34° on j4/j5. A later `emergency_stop=0x02`
+> cleared the e-stop but replayed the pending target, and a raw
+> `JointCtrl` from an out-of-envelope pose disabled all motors. Do **not**
+> use the gateway for motion until the hold-at-measured fix is
+> hardware-verified. Evidence:
+> [`evidence/20261129_stop_path_failure/`](evidence/20261129_stop_path_failure/).
+
 ## 8. Rollback
 
 ```bash

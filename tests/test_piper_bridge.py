@@ -100,6 +100,7 @@ def test_bridge_delegates_follower_frames() -> None:
     assert bridge.enter_can_mode(10) == 1
     assert bridge.send_joint_targets((5271, 0, 0, 34577, 1962, 13438)) == 6
     assert bridge.hold() == 6
+    assert bridge.hold_pose((5273, 0, 0, 34501, 1929, 13465)) == 6
     assert bridge.quick_stop() == 1
     assert bus.calls[0] == "enable"
     assert bus.calls[1] == ("mode", 10)

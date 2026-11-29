@@ -1,0 +1,128 @@
+{
+  "arm": [
+    200,
+    {
+      "armed": true,
+      "safety": {
+        "header": {
+          "stamp": "2026-11-29T07:55:16.825296+00:00",
+          "frame_id": "base_link"
+        },
+        "seq": 363,
+        "state": "ARMED_IDLE",
+        "stop_latched": false,
+        "violation_codes": [],
+        "violations": [],
+        "config_hash": "sha256:cc532ea9145a76f0c059b61c495005968658038a9fbfb5230580392904a24e44",
+        "profile_hash": "sha256:65bc9254cc9804f7ccf1d2b1cc23b620fd1e2059842341416ed037d72090fc1e",
+        "last_valid_state_at": "2026-11-29T07:55:16.825296+00:00"
+      }
+    }
+  ],
+  "lease_status": 200,
+  "lease_id": "lease-49f7ce2cb851",
+  "validate": {
+    "status": 200,
+    "approved": true
+  },
+  "start_j2": 0.0,
+  "target_j2": 0.1,
+  "stop_request_to_response_ms": 1.2667279952438548,
+  "bus_last_motion_ms": -143.78150999255013,
+  "bus_stable_ms": null,
+  "execute": [
+    200,
+    {
+      "intent_id": "piper-stop-latency-20261129",
+      "outcome": "ABORTED",
+      "reason_code": "SAFETY_STOP_LATCHED",
+      "message": "software stop",
+      "safety": {
+        "header": {
+          "stamp": "2026-11-29T07:55:17.835482+00:00",
+          "frame_id": "base_link"
+        },
+        "seq": 408,
+        "state": "STOP_LATCHED",
+        "stop_latched": true,
+        "violation_codes": [
+          "SAFETY_STOP_LATCHED"
+        ],
+        "violations": [
+          "software stop by owner: in-flight stop latency test"
+        ],
+        "config_hash": "sha256:cc532ea9145a76f0c059b61c495005968658038a9fbfb5230580392904a24e44",
+        "profile_hash": "sha256:65bc9254cc9804f7ccf1d2b1cc23b620fd1e2059842341416ed037d72090fc1e",
+        "last_valid_state_at": "2026-11-29T07:55:17.835482+00:00"
+      },
+      "measured_positions": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "bus_verified": false,
+      "calibration_invalidated": false,
+      "completed_at": "2026-11-29T07:55:17.846599+00:00",
+      "evidence_id": ""
+    }
+  ],
+  "execute_elapsed_s": 0.0023889750009402633,
+  "stop": [
+    200,
+    {
+      "accepted": true,
+      "safety": {
+        "header": {
+          "stamp": "2026-11-29T07:55:17.835482+00:00",
+          "frame_id": "base_link"
+        },
+        "seq": 407,
+        "state": "STOP_LATCHED",
+        "stop_latched": true,
+        "violation_codes": [
+          "SAFETY_STOP_LATCHED"
+        ],
+        "violations": [
+          "software stop by owner: in-flight stop latency test"
+        ],
+        "config_hash": "sha256:cc532ea9145a76f0c059b61c495005968658038a9fbfb5230580392904a24e44",
+        "profile_hash": "sha256:65bc9254cc9804f7ccf1d2b1cc23b620fd1e2059842341416ed037d72090fc1e",
+        "last_valid_state_at": "2026-11-29T07:55:17.835482+00:00"
+      },
+      "message": "quick stop sent; hold sent",
+      "requested_at": "2026-11-29T07:55:17.845513+00:00",
+      "confirmation": "request_accepted",
+      "physical_stop": "unverified"
+    }
+  ],
+  "safety_after_stop": "STOP_LATCHED",
+  "stop_latched": true,
+  "reset": [
+    200,
+    {
+      "accepted": true,
+      "safety": {
+        "header": {
+          "stamp": "2026-11-29T07:55:17.835482+00:00",
+          "frame_id": "base_link"
+        },
+        "seq": 409,
+        "state": "DISARMED",
+        "stop_latched": false,
+        "violation_codes": [],
+        "violations": [
+          "reset by owner: stop latency test complete; bus verified"
+        ],
+        "config_hash": "sha256:cc532ea9145a76f0c059b61c495005968658038a9fbfb5230580392904a24e44",
+        "profile_hash": "sha256:65bc9254cc9804f7ccf1d2b1cc23b620fd1e2059842341416ed037d72090fc1e",
+        "last_valid_state_at": "2026-11-29T07:55:17.835482+00:00"
+      }
+    }
+  ],
+  "samples": 15,
+  "j2_min": -0.0005759586531581288,
+  "j2_max": 0.01699950691442477
+}

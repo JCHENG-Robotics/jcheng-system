@@ -33,10 +33,10 @@ START_DEG = {
 }
 
 
-def _status() -> PiperStatus:
+def _status(arm_status: int = ARM_STATUS_NORMAL) -> PiperStatus:
     return PiperStatus(
         ctrl_mode=CTRL_MODE_CAN,
-        arm_status=ARM_STATUS_NORMAL,
+        arm_status=arm_status,
         mode_feed=0x01,
         teach_status=0x00,
         motion_status=0x00,
@@ -48,15 +48,23 @@ def _status() -> PiperStatus:
 class FakePiperBridge:
     publishers = {"jcheng_hardware"}
 
-    def __init__(self, profile: RobotProfile, ignore_targets: bool = False) -> None:
+    def __init__(
+        self,
+        profile: RobotProfile,
+        ignore_targets: bool = False,
+        arm_status: int = ARM_STATUS_NORMAL,
+    ) -> None:
         self.profile = profile
         self.ignore_targets = ignore_targets
+        self.arm_status = arm_status
+        self.fail_reads = False
         self.joints = dict(START_DEG)
         self.sent: list[tuple[int, ...]] = []
         self.enable_calls = 0
         self.mode_calls = 0
         self.quick_stops = 0
         self.holds = 0
+        self.hold_poses = 0
 
     def enable_joints(self) -> int:
         self.enable_calls += 1
@@ -75,10 +83,16 @@ class FakePiperBridge:
             }
         return 6
 
+    def hold_pose(self, joints_mdeg: tuple[int, ...]) -> int:
+        self.hold_poses += 1
+        return self.send_joint_targets(joints_mdeg)
+
     def read_state(self, timeout_s: float = 0.2) -> PiperChannelState:
+        if self.fail_reads:
+            raise RuntimeError("feedback unavailable")
         return PiperChannelState(
             joints_deg=dict(self.joints),
-            status=_status(),
+            status=_status(self.arm_status),
             gripper=None,
             frames=1,
         )
@@ -108,13 +122,15 @@ def _robot_state(profile: RobotProfile, clock: Clock) -> RobotState:
     )
 
 
-def _setup(ignore_targets: bool = False):
+def _setup(ignore_targets: bool = False, arm_status: int = ARM_STATUS_NORMAL):
     profile = RobotProfile.from_file(ROOT / "configs" / "robots" / "piper_x" / "profile.yaml")
     contract = load_contract(ROOT / "configs" / "contract.yaml")
     clock = Clock()
     safety = SafetySupervisor(profile, contract.version, clock, SafetyLimits())
     leases = LeaseManager(contract.version, clock)
-    bridge = FakePiperBridge(profile, ignore_targets=ignore_targets)
+    bridge = FakePiperBridge(
+        profile, ignore_targets=ignore_targets, arm_status=arm_status
+    )
     safety.update_state(_robot_state(profile, clock), clock.now())
     safety.arm(
         operator_id="operator",
@@ -210,7 +226,8 @@ def test_stop_after_frames_aborts() -> None:
     worker.join(3.0)
     assert not worker.is_alive()
     assert results[0].outcome == "ABORTED", results[0]
-    assert bridge.quick_stops >= 1
+    assert bridge.quick_stops == 0
+    assert bridge.hold_poses >= 1
 
 
 def test_joint_deviation_latches_unknown() -> None:
@@ -218,7 +235,8 @@ def test_joint_deviation_latches_unknown() -> None:
     result = executor.execute(_command(profile, contract, lease, duration_s=0.2, target_rad=0.1))
     assert result.outcome == "UNKNOWN", result
     assert result.reason_code == "MOTION_OUTCOME_UNKNOWN"
-    assert bridge.quick_stops >= 1
+    assert bridge.quick_stops == 0
+    assert bridge.hold_poses >= 1
     assert executor.safety.current_state().stop_latched is True
 
 
@@ -257,5 +275,33 @@ def test_operator_stop_latches_safety_and_reports_unverified() -> None:
     assert result.confirmation == "request_accepted"
     assert result.physical_stop == "unverified"
     assert result.safety.stop_latched is True
+    assert bridge.quick_stops == 0
+    assert bridge.hold_poses >= 1
+
+
+def test_stop_holds_the_measured_pose_not_the_pending_target() -> None:
+    profile, contract, executor, bridge, lease = _setup(ignore_targets=True)
+    command = _command(profile, contract, lease, duration_s=0.6, target_rad=0.1)
+    results = []
+    worker = threading.Thread(target=lambda: results.append(executor.execute(command)))
+    worker.start()
+    deadline = time.monotonic() + 2.0
+    while not bridge.sent and time.monotonic() < deadline:
+        time.sleep(0.001)
+    executor.request_stop()
+    worker.join(3.0)
+    assert results[0].outcome == "ABORTED"
+    measured = tuple(
+        int(round(bridge.joints[name] * 1000.0)) for name in profile.joint_names
+    )
+    assert bridge.sent[-1] == measured
+    assert bridge.quick_stops == 0
+
+
+def test_stop_falls_back_to_quick_stop_without_feedback() -> None:
+    profile, contract, executor, bridge, lease = _setup()
+    bridge.fail_reads = True
+    result = executor.stop("operator", "test stop")
+    assert result.accepted is True
+    assert "fallback" in result.message
     assert bridge.quick_stops >= 1
-    assert bridge.holds >= 1

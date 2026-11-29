@@ -64,6 +64,7 @@ class FakeBridge:
         self.sent: list[tuple[int, ...]] = []
         self.quick_stops = 0
         self.holds = 0
+        self.hold_poses = 0
 
     def enable_joints(self) -> int:
         return 6
@@ -78,6 +79,10 @@ class FakeBridge:
             for index, name in enumerate(JOINT_ORDER)
         }
         return 6
+
+    def hold_pose(self, joints_mdeg: tuple[int, ...]) -> int:
+        self.hold_poses += 1
+        return self.send_joint_targets(joints_mdeg)
 
     def read_state(self, timeout_s: float = 0.2) -> PiperChannelState:
         return PiperChannelState(
@@ -235,7 +240,8 @@ def test_safety_stop_latches_and_reports(runtime) -> None:
     state = node._get_safety(GetSafetyState.Request(), GetSafetyState.Response())
     assert state.state.stop_latched is True
     assert state.state.state == "STOP_LATCHED"
-    assert bridge.quick_stops >= 1
+    assert bridge.quick_stops == 0
+    assert bridge.hold_poses >= 1
 
 
 def test_capabilities_do_not_claim_the_servo_publisher(runtime) -> None:
