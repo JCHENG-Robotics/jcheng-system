@@ -8,6 +8,7 @@ from types import SimpleNamespace
 
 import pytest
 import rclpy
+from builtin_interfaces.msg import Duration
 from jcheng_interfaces.msg import (
     JointTrajectory,
     JointTrajectoryPoint,
@@ -161,10 +162,10 @@ def _command(node: PiperRuntimeNode, lease_id: str) -> MotionCommandMsg:
     trajectory.joint_names = list(node.profile.joint_names)
     first = JointTrajectoryPoint()
     first.positions = start
-    first.time_from_start = 0.0
+    first.time_from_start = Duration(sec=0, nanosec=0)
     second = JointTrajectoryPoint()
     second.positions = target
-    second.time_from_start = 0.2
+    second.time_from_start = Duration(sec=0, nanosec=200_000_000)
     trajectory.points = [first, second]
     command = MotionCommandMsg()
     command.intent_id = "intent-piper-runtime"

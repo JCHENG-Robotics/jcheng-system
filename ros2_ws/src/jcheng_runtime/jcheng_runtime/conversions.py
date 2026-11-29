@@ -125,6 +125,13 @@ def lease_to_msg(value: Lease, clock: Any) -> ControlLease:
     return msg
 
 
+def _duration_seconds(value) -> float:
+    """The IDL carries ``builtin_interfaces/Duration``; accept floats too."""
+    if hasattr(value, "sec") or hasattr(value, "nanosec"):
+        return float(value.sec) + float(value.nanosec) * 1e-9
+    return float(value)
+
+
 def command_to_core(msg: MotionCommandMsg) -> MotionCommand:
     trajectory = None
     if msg.trajectory.joint_names or msg.trajectory.points:
@@ -135,7 +142,7 @@ def command_to_core(msg: MotionCommandMsg) -> MotionCommand:
                     positions=[float(value) for value in point.positions],
                     velocities=[float(value) for value in point.velocities],
                     accelerations=[float(value) for value in point.accelerations],
-                    time_from_start=float(point.time_from_start),
+                    time_from_start=_duration_seconds(point.time_from_start),
                 )
                 for point in msg.trajectory.points
             ],
