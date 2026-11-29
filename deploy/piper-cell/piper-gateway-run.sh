@@ -6,21 +6,32 @@
 # an operator-authorized session; the installer never enables it at boot. It
 # binds 127.0.0.1, so the operator console reaches it through an SSH tunnel.
 #
-# Build the workspace first:
+# Build first (the gateway runs from source, see below):
 #   source /opt/ros/jazzy/setup.bash
-#   colcon build --base-paths ros2_ws/src --packages-select jcheng_vendor jcheng_runtime
+#   (cd ~/jcheng-interfaces && colcon build --base-paths ros2_ws/src --packages-select jcheng_interfaces)
+#   cd ~/jcheng-system
+#   source ~/jcheng-interfaces/install/setup.bash
+#   colcon build --base-paths ros2_ws/src --packages-select jcheng_system_core jcheng_runtime
+#
+# jcheng_vendor is deliberately run from source: its colcon metadata depends on
+# jcheng_hardware (ArmPi vendor msgs), which the PiPER gateway never imports.
+# The source tree only needs the interfaces/runtime/system_core installs.
 set -euo pipefail
 
 : "${JCHENG_PIPER_GATEWAY_TOKEN:?JCHENG_PIPER_GATEWAY_TOKEN must be set (see /etc/jcheng-piper/gateway.env)}"
 
 WS="${JCHENG_WS:-/home/ckw/jcheng-system}"
 ROOT="${JCHENG_ROOT:-${WS}}"
+INTERFACES_WS="${JCHENG_INTERFACES_WS:-/home/ckw/jcheng-interfaces/install}"
 PORT="${JCHENG_PIPER_PORT:-8768}"
 EVIDENCE="${JCHENG_EVIDENCE:-/home/ckw/jcheng-piper-gateway.jsonl}"
 DOMAIN="${JCHENG_DOMAIN_ID:-41}"
 
 set +u
 source /opt/ros/jazzy/setup.bash
+if [[ -f "${INTERFACES_WS}/setup.bash" ]]; then
+    source "${INTERFACES_WS}/setup.bash"
+fi
 if [[ -f "${WS}/install/setup.bash" ]]; then
     source "${WS}/install/setup.bash"
 fi
@@ -28,7 +39,8 @@ set -u
 
 export ROS_DOMAIN_ID="${DOMAIN}"
 export JCHENG_ROOT="${ROOT}"
-exec ros2 run jcheng_vendor jcheng_piper_gateway --ros-args \
+export PYTHONPATH="${ROOT}/ros2_ws/src/jcheng_vendor:${PYTHONPATH:-}"
+exec python3 -m jcheng_vendor.piper_gateway_node --ros-args \
     -p root:="${ROOT}" \
     -p host:=127.0.0.1 \
     -p port:="${PORT}" \

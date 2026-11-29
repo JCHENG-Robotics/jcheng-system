@@ -7,6 +7,11 @@ ConditionPathExists=/etc/jcheng-piper/gateway.env
 
 [Service]
 Type=simple
+# The gateway needs a real HOME for rclpy's log directory; ckw also owns the
+# source tree and has CAN access on the Orin. Override for a different host.
+User=ckw
+Group=ckw
+Environment=HOME=/home/ckw
 EnvironmentFile=/etc/jcheng-piper/gateway.env
 ExecStart=/usr/local/lib/jcheng-system/piper-gateway-run.sh
 Restart=on-failure
