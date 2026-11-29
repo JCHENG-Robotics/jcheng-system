@@ -9,6 +9,7 @@ from pathlib import Path
 import urllib.error
 import urllib.request
 
+from .config import RobotProfile
 from .errors import ErrorCode, MotionRejected
 from .gateway import GatewayApp, GatewayServer
 from .models import MotionResult
@@ -41,8 +42,15 @@ def _assert(condition: bool, message: str) -> None:
         raise AssertionError(message)
 
 
-def _armed(root: Path) -> MockStack:
-    stack = MockStack.build(root, clock=ManualClock())
+DEFAULT_ROBOT = "armpi_ultra"
+
+
+def _build(root: Path, robot: str = DEFAULT_ROBOT) -> MockStack:
+    return MockStack.build(root, clock=ManualClock(), robot=robot)
+
+
+def _armed(root: Path, robot: str = DEFAULT_ROBOT) -> MockStack:
+    stack = _build(root, robot)
     stack.arm()
     return stack
 
@@ -101,8 +109,8 @@ def _gripper(stack: MockStack, lease_id: str):
 # ---- scenarios ----
 
 
-def s1_contract_and_step(root: Path) -> ScenarioResult:
-    stack = _armed(root)
+def s1_contract_and_step(root: Path, robot: str = DEFAULT_ROBOT) -> ScenarioResult:
+    stack = _armed(root, robot)
     lease = stack.lease()
     command = _step(stack, lease.lease_id)
     report = stack.arbiter.validate(command)
@@ -114,8 +122,8 @@ def s1_contract_and_step(root: Path) -> ScenarioResult:
     return ScenarioResult("S1", "contract handshake and step", "pass", "approved and bus-verified", [result.evidence_id])
 
 
-def s2_contract_mismatch(root: Path) -> ScenarioResult:
-    stack = _armed(root)
+def s2_contract_mismatch(root: Path, robot: str = DEFAULT_ROBOT) -> ScenarioResult:
+    stack = _armed(root, robot)
     lease = stack.lease()
     command = _step(
         stack,
@@ -135,8 +143,8 @@ def s2_contract_mismatch(root: Path) -> ScenarioResult:
     return ScenarioResult("S2", "contract mismatch", "pass", "hash mismatch rejected before motion")
 
 
-def s3_lease_lifecycle(root: Path) -> ScenarioResult:
-    stack = MockStack.build(root, clock=ManualClock())
+def s3_lease_lifecycle(root: Path, robot: str = DEFAULT_ROBOT) -> ScenarioResult:
+    stack = _build(root, robot)
     lease = stack.lease(holder="alice", scope="arm", priority=60, ttl_ms=1000)
     renewed = stack.authority.renew(lease.lease_id, 2000, stack.version)
     _assert(renewed.expires_at > lease.expires_at, "renew did not extend the lease")
@@ -156,8 +164,8 @@ def s3_lease_lifecycle(root: Path) -> ScenarioResult:
     return ScenarioResult("S3", "lease lifecycle", "pass", "acquire, renew, release audited")
 
 
-def s4_lease_contention(root: Path) -> ScenarioResult:
-    stack = MockStack.build(root, clock=ManualClock())
+def s4_lease_contention(root: Path, robot: str = DEFAULT_ROBOT) -> ScenarioResult:
+    stack = _build(root, robot)
     low = stack.lease(holder="low", scope="arm", priority=40, ttl_ms=5000)
     _assert(
         stack.authority.check(
@@ -183,8 +191,8 @@ def s4_lease_contention(root: Path) -> ScenarioResult:
     return ScenarioResult("S4", "lease contention and preemption", "pass", "higher priority preempted lower")
 
 
-def s5_lease_expiry_in_flight(root: Path) -> ScenarioResult:
-    stack = _armed(root)
+def s5_lease_expiry_in_flight(root: Path, robot: str = DEFAULT_ROBOT) -> ScenarioResult:
+    stack = _armed(root, robot)
     lease = stack.lease(holder="short", scope="arm", priority=60, ttl_ms=100)
     command = _step(stack, lease.lease_id)
     _assert(stack.arbiter.start(command) is None, "motion should start")
@@ -197,8 +205,8 @@ def s5_lease_expiry_in_flight(root: Path) -> ScenarioResult:
     return ScenarioResult("S5", "lease expiry in flight", "pass", "active motion aborted and latched", [results[0].evidence_id])
 
 
-def s6_safety_stop_and_reset(root: Path) -> ScenarioResult:
-    stack = _armed(root)
+def s6_safety_stop_and_reset(root: Path, robot: str = DEFAULT_ROBOT) -> ScenarioResult:
+    stack = _armed(root, robot)
     lease = stack.lease()
     command = _step(stack, lease.lease_id)
     stop = stack.arbiter.stop("operator", "test stop")
@@ -219,8 +227,8 @@ def s6_safety_stop_and_reset(root: Path) -> ScenarioResult:
     return ScenarioResult("S6", "safety stop and reset", "pass", "stop latched, reset required re-arm")
 
 
-def s7_stale_state(root: Path) -> ScenarioResult:
-    stack = _armed(root)
+def s7_stale_state(root: Path, robot: str = DEFAULT_ROBOT) -> ScenarioResult:
+    stack = _armed(root, robot)
     lease = stack.lease()
     command = _step(stack, lease.lease_id)
     now = stack.clock.now()
@@ -234,11 +242,17 @@ def s7_stale_state(root: Path) -> ScenarioResult:
     return ScenarioResult("S7", "stale state", "pass", "stale measured state rejected and latched")
 
 
-def s8_limits_workspace_table(root: Path) -> ScenarioResult:
-    stack = _armed(root)
+def s8_limits_workspace_table(root: Path, robot: str = DEFAULT_ROBOT) -> ScenarioResult:
+    stack = _armed(root, robot)
     lease = stack.lease()
 
-    joint = _step(stack, lease.lease_id, joint_names=["joint2"], target_positions=[2.0])
+    joint_limit = stack.profile.joint("joint2")
+    joint = _step(
+        stack,
+        lease.lease_id,
+        joint_names=["joint2"],
+        target_positions=[joint_limit.upper_rad + 0.5],
+    )
     joint_report = stack.arbiter.validate(joint)
     _assert(joint_report.reason_code == ErrorCode.JOINT_LIMIT.value, joint_report.reason_code)
 
@@ -248,13 +262,17 @@ def s8_limits_workspace_table(root: Path) -> ScenarioResult:
 
     table = _pose(stack, lease.lease_id, 0.2, 0.0, -0.09)
     table_report = stack.arbiter.validate(table)
-    _assert(table_report.reason_code == ErrorCode.TABLE_CLEARANCE.value, table_report.reason_code)
+    if stack.profile.table_plane is None:
+        # A profile without a table plane fails closed before the clearance check.
+        _assert(table_report.reason_code == ErrorCode.WORKSPACE.value, table_report.reason_code)
+    else:
+        _assert(table_report.reason_code == ErrorCode.TABLE_CLEARANCE.value, table_report.reason_code)
 
     return ScenarioResult("S8", "limits, workspace and table", "pass", "joint limit, workspace and table vetoes")
 
 
-def s9_guard_violation(root: Path) -> ScenarioResult:
-    stack = _armed(root)
+def s9_guard_violation(root: Path, robot: str = DEFAULT_ROBOT) -> ScenarioResult:
+    stack = _armed(root, robot)
     lease = stack.lease()
     command = _step(stack, lease.lease_id)
     stack.hardware.add_publisher("rogue")
@@ -268,8 +286,8 @@ def s9_guard_violation(root: Path) -> ScenarioResult:
     return ScenarioResult("S9", "unauthorized publisher", "pass", "guard latched on rogue publisher")
 
 
-def s10_no_lease(root: Path) -> ScenarioResult:
-    stack = _armed(root)
+def s10_no_lease(root: Path, robot: str = DEFAULT_ROBOT) -> ScenarioResult:
+    stack = _armed(root, robot)
     command = _step(stack, "lease-missing")
     report = stack.arbiter.validate(command)
     _assert(report.reason_code == ErrorCode.NO_LEASE.value, report.reason_code)
@@ -280,8 +298,8 @@ def s10_no_lease(root: Path) -> ScenarioResult:
     return ScenarioResult("S10", "no lease", "pass", "no lease rejected before hardware")
 
 
-def s11_idempotency(root: Path) -> ScenarioResult:
-    stack = _armed(root)
+def s11_idempotency(root: Path, robot: str = DEFAULT_ROBOT) -> ScenarioResult:
+    stack = _armed(root, robot)
     lease = stack.lease()
     command = _step(stack, lease.lease_id)
     command.idempotency_key = "idem-fixed"
@@ -296,8 +314,8 @@ def s11_idempotency(root: Path) -> ScenarioResult:
     return ScenarioResult("S11", "idempotency", "pass", "same key returns same result; payload conflict rejected", [first.evidence_id])
 
 
-def s12_bus_failure_unknown(root: Path) -> ScenarioResult:
-    stack = _armed(root)
+def s12_bus_failure_unknown(root: Path, robot: str = DEFAULT_ROBOT) -> ScenarioResult:
+    stack = _armed(root, robot)
     lease = stack.lease()
     command = _step(stack, lease.lease_id)
     stack.hardware.set_bus_failure(True)
@@ -329,12 +347,15 @@ def s12_bus_failure_unknown(root: Path) -> ScenarioResult:
     return ScenarioResult("S12", "bus failure unknown", "pass", "unknown latched until bus check", [result.evidence_id])
 
 
-def s13_replay(root: Path) -> ScenarioResult:
+def s13_replay(root: Path, robot: str = DEFAULT_ROBOT) -> ScenarioResult:
     return ScenarioResult("S13", "v1.0.0 trajectory replay", "skipped", "baseline replay is M6; not part of M3")
 
 
-def s14_base_pulse(root: Path) -> ScenarioResult:
-    stack = _armed(root)
+def s14_base_pulse(root: Path, robot: str = DEFAULT_ROBOT) -> ScenarioResult:
+    stack = _armed(root, robot)
+    if "base" not in stack.profile.profiles:
+        # Fixed-cell profiles have no chassis; the base lane is Armpi-specific.
+        return ScenarioResult("S14", "base pulse and calibration", "skipped", "profile has no base")
     lease = stack.lease()
     result = stack.arbiter.execute(_base(stack, lease.lease_id))
     _assert(result.outcome == "COMPLETED", result.outcome)
@@ -356,8 +377,8 @@ def _http(port: int, path: str, token: str | None = None, method: str = "GET") -
         return exc.code, json.loads(exc.read() or b"{}")
 
 
-def s15_gateway_auth_rate_reconnect(root: Path) -> ScenarioResult:
-    stack = MockStack.build(root, clock=ManualClock())
+def s15_gateway_auth_rate_reconnect(root: Path, robot: str = DEFAULT_ROBOT) -> ScenarioResult:
+    stack = _build(root, robot)
     token = "m3-test-token"
     app = GatewayApp(stack, token, max_requests_per_second=3)
     server = GatewayServer(app)
@@ -383,8 +404,8 @@ def s15_gateway_auth_rate_reconnect(root: Path) -> ScenarioResult:
     return ScenarioResult("S15", "gateway auth, rate limit and reconnect", "pass", "401/429 enforced; reconnect read-only")
 
 
-def s16_profile_mismatch(root: Path) -> ScenarioResult:
-    stack = MockStack.build(root, clock=ManualClock())
+def s16_profile_mismatch(root: Path, robot: str = DEFAULT_ROBOT) -> ScenarioResult:
+    stack = _build(root, robot)
     stack.sync_state()
     try:
         stack.safety.arm(
@@ -402,7 +423,7 @@ def s16_profile_mismatch(root: Path) -> ScenarioResult:
     return ScenarioResult("S16", "profile hash mismatch", "pass", "arming rejected on profile hash mismatch")
 
 
-def s17_moveit_plan_only(root: Path) -> ScenarioResult:
+def s17_moveit_plan_only(root: Path, robot: str = DEFAULT_ROBOT) -> ScenarioResult:
     return ScenarioResult("S17", "MoveIt plan-only", "skipped", "MoveIt integration is M4/M6; mock core has no MoveIt")
 
 
@@ -427,12 +448,26 @@ SCENARIOS = {
 }
 
 
-def run_all(root: str | Path) -> dict[str, object]:
+def required_for(root: str | Path, robot: str = DEFAULT_ROBOT) -> set[str]:
+    """Return the required scenario ids for a profile.
+
+    S1-S12, S15 and S16 are robot-agnostic. S14 only applies to profiles with a
+    base; a fixed-cell arm has no chassis lane.
+    """
+    required = {f"S{index}" for index in range(1, 13)} | {"S15", "S16"}
+    profile = RobotProfile.from_file(Path(root) / "configs" / "robots" / robot / "profile.yaml")
+    if "base" in profile.profiles:
+        required.add("S14")
+    return required
+
+
+def run_all(root: str | Path, robot: str = DEFAULT_ROBOT) -> dict[str, object]:
     root = Path(root)
+    required_ids = required_for(root, robot)
     results: list[ScenarioResult] = []
     for scenario_id, function in SCENARIOS.items():
         try:
-            results.append(function(root))
+            results.append(function(root, robot))
         except Exception as exc:  # noqa: BLE001 - scenario runner reports failures
             results.append(
                 ScenarioResult(
@@ -442,12 +477,13 @@ def run_all(root: str | Path) -> dict[str, object]:
                     f"{type(exc).__name__}: {exc}",
                 )
             )
-    required = [item for item in results if item.id in REQUIRED]
+    required = [item for item in results if item.id in required_ids]
     failed = [item for item in required if item.status != "pass"]
     report = {
         "schema_version": 1,
         "generated_at": datetime.now(timezone.utc).isoformat(),
-        "required": sorted(REQUIRED),
+        "robot": robot,
+        "required": sorted(required_ids),
         "scenarios": [item.to_dict() for item in results],
         "summary": {
             "total": len(results),
@@ -460,11 +496,13 @@ def run_all(root: str | Path) -> dict[str, object]:
     return report
 
 
-def write_report(root: str | Path, output: str | Path | None = None) -> Path:
+def write_report(
+    root: str | Path, output: str | Path | None = None, robot: str = DEFAULT_ROBOT
+) -> Path:
     root = Path(root)
     path = Path(output) if output else root / "e2e" / "reports" / "m3-mock.json"
     path.parent.mkdir(parents=True, exist_ok=True)
-    report = run_all(root)
+    report = run_all(root, robot)
     path.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return path
 
@@ -475,11 +513,17 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Run M3 mock scenarios")
     parser.add_argument("--root", default=None)
     parser.add_argument("--out", default=None)
+    parser.add_argument(
+        "--robot",
+        default=DEFAULT_ROBOT,
+        help="robot profile directory under configs/robots (default: armpi_ultra)",
+    )
     args = parser.parse_args()
     from .config import find_repo_root
 
     root = Path(args.root) if args.root else find_repo_root()
-    report = run_all(root)
+    report = run_all(root, args.robot)
+    print(f"robot: {report['robot']}")
     for item in report["scenarios"]:
         print(f"{item['id']:>3} {item['status']:<7} {item['name']}: {item['detail']}")
     summary = report["summary"]

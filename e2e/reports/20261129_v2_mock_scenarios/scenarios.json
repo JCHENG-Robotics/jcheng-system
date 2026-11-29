@@ -1,0 +1,157 @@
+{
+  "schema_version": 1,
+  "generated_at": "2026-11-29T04:54:06.305137+00:00",
+  "robot": "piper_x",
+  "required": [
+    "S1",
+    "S10",
+    "S11",
+    "S12",
+    "S15",
+    "S16",
+    "S2",
+    "S3",
+    "S4",
+    "S5",
+    "S6",
+    "S7",
+    "S8",
+    "S9"
+  ],
+  "scenarios": [
+    {
+      "id": "S1",
+      "name": "contract handshake and step",
+      "status": "pass",
+      "detail": "approved and bus-verified",
+      "evidence_ids": [
+        "ev-426750c6e72b"
+      ]
+    },
+    {
+      "id": "S2",
+      "name": "contract mismatch",
+      "status": "pass",
+      "detail": "hash mismatch rejected before motion",
+      "evidence_ids": []
+    },
+    {
+      "id": "S3",
+      "name": "lease lifecycle",
+      "status": "pass",
+      "detail": "acquire, renew, release audited",
+      "evidence_ids": []
+    },
+    {
+      "id": "S4",
+      "name": "lease contention and preemption",
+      "status": "pass",
+      "detail": "higher priority preempted lower",
+      "evidence_ids": []
+    },
+    {
+      "id": "S5",
+      "name": "lease expiry in flight",
+      "status": "pass",
+      "detail": "active motion aborted and latched",
+      "evidence_ids": [
+        "ev-f2feaa3e78bf"
+      ]
+    },
+    {
+      "id": "S6",
+      "name": "safety stop and reset",
+      "status": "pass",
+      "detail": "stop latched, reset required re-arm",
+      "evidence_ids": []
+    },
+    {
+      "id": "S7",
+      "name": "stale state",
+      "status": "pass",
+      "detail": "stale measured state rejected and latched",
+      "evidence_ids": []
+    },
+    {
+      "id": "S8",
+      "name": "limits, workspace and table",
+      "status": "pass",
+      "detail": "joint limit, workspace and table vetoes",
+      "evidence_ids": []
+    },
+    {
+      "id": "S9",
+      "name": "unauthorized publisher",
+      "status": "pass",
+      "detail": "guard latched on rogue publisher",
+      "evidence_ids": []
+    },
+    {
+      "id": "S10",
+      "name": "no lease",
+      "status": "pass",
+      "detail": "no lease rejected before hardware",
+      "evidence_ids": []
+    },
+    {
+      "id": "S11",
+      "name": "idempotency",
+      "status": "pass",
+      "detail": "same key returns same result; payload conflict rejected",
+      "evidence_ids": [
+        "ev-dfa37dcbedde"
+      ]
+    },
+    {
+      "id": "S12",
+      "name": "bus failure unknown",
+      "status": "pass",
+      "detail": "unknown latched until bus check",
+      "evidence_ids": [
+        "ev-6fbad0be7231"
+      ]
+    },
+    {
+      "id": "S13",
+      "name": "v1.0.0 trajectory replay",
+      "status": "skipped",
+      "detail": "baseline replay is M6; not part of M3",
+      "evidence_ids": []
+    },
+    {
+      "id": "S14",
+      "name": "base pulse and calibration",
+      "status": "skipped",
+      "detail": "profile has no base",
+      "evidence_ids": []
+    },
+    {
+      "id": "S15",
+      "name": "gateway auth, rate limit and reconnect",
+      "status": "pass",
+      "detail": "401/429 enforced; reconnect read-only",
+      "evidence_ids": []
+    },
+    {
+      "id": "S16",
+      "name": "profile hash mismatch",
+      "status": "pass",
+      "detail": "arming rejected on profile hash mismatch",
+      "evidence_ids": []
+    },
+    {
+      "id": "S17",
+      "name": "MoveIt plan-only",
+      "status": "skipped",
+      "detail": "MoveIt integration is M4/M6; mock core has no MoveIt",
+      "evidence_ids": []
+    }
+  ],
+  "summary": {
+    "total": 17,
+    "passed": 14,
+    "skipped": 3,
+    "failed": 0,
+    "required_failed": 0
+  }
+}

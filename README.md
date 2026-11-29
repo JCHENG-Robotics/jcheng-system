@@ -131,6 +131,11 @@ ros2 launch jcheng_bringup motion_mock.launch.py root:="$PWD"
 ros2 run jcheng_testkit jcheng_scenarios --root . \
   --out e2e/reports/m3-mock.json
 
+# S1–S17 on another robot profile (piper_x: 14 pass / 3 skipped;
+# S14 is base-only and skipped for a fixed-cell profile)
+ros2 run jcheng_testkit jcheng_scenarios --root . --robot piper_x \
+  --out e2e/reports/20261129_v2_mock_scenarios/scenarios.json
+
 # Short read-only probe (mock; no robot)
 ros2 run jcheng_telemetry jcheng_readonly_probe \
   --root . --duration-s 3 --interval-s 0.2 \
