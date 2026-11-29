@@ -173,6 +173,16 @@ Verified on the Orin 2026-11-29: unit `active` with `DISARMED`, `/v1/health`
 channels. Evidence:
 [`evidence/20261129_gateway_start/`](evidence/20261129_gateway_start/).
 
+First system-layer supervised trajectory (2026-11-29): after an explicit
+`arm` + lease, `POST /v1/motion/execute` ran a 3-point `joint2`
+0 → +0.02 rad → 0 trajectory over 2.0 s. Result `COMPLETED`,
+`bus_verified=true`, measured `j2` back to 0; `can_follower1` tx
+56380 → 56513, `can_leader1` 125 unchanged. The unit was disarmed and
+stopped afterwards. Evidence:
+[`evidence/20261129_system_trajectory/`](evidence/20261129_system_trajectory/).
+This is **partially verified** P3 3c evidence: no pick-and-place, no
+stop-latency test, no gripper and no DDS runtime.
+
 ## 8. Rollback
 
 ```bash

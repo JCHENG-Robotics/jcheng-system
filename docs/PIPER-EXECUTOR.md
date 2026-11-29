@@ -164,8 +164,13 @@ actual pose; this core does not auto-clear.
    `deploy/piper-cell/evidence/20261129_r38_calibration/`. Still needed before
    a supervised hardware trajectory: joint extremes, velocity/acceleration at
    speed, the gripper, and a per-unit calibration record.
-6. Run a supervised single-arm trajectory with a cleared cell and per-session
-   authorization; record bus-verified evidence and stop latency.
+6. **Partially done (2026-11-29):** the first system-layer supervised
+   trajectory on hardware ran through the HTTP gateway: `joint2`
+   0 → +0.02 rad → 0 over 2.0 s, `COMPLETED`, `bus_verified=true`, measured
+   back to the start; evidence in
+   `deploy/piper-cell/evidence/20261129_system_trajectory/`. Still missing:
+   a pick-and-place, an in-flight stop with measured latency, the gripper and
+   the domain-41 runtime node.
 
 ## 9. Tests
 
