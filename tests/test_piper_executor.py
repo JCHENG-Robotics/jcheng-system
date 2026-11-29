@@ -230,3 +230,21 @@ def test_missing_lease_rejects_before_any_frame() -> None:
     assert result.outcome == "REJECTED", result
     assert bridge.sent == []
     assert bridge.enable_calls == 0
+
+
+def test_validate_exposes_the_authority_report() -> None:
+    profile, contract, executor, bridge, lease = _setup()
+    report = executor.validate(_command(profile, contract, lease))
+    assert report.approved is True
+    assert report.point_count == 2
+
+
+def test_operator_stop_latches_safety_and_reports_unverified() -> None:
+    profile, contract, executor, bridge, lease = _setup()
+    result = executor.stop("operator", "test stop")
+    assert result.accepted is True
+    assert result.confirmation == "request_accepted"
+    assert result.physical_stop == "unverified"
+    assert result.safety.stop_latched is True
+    assert bridge.quick_stops >= 1
+    assert bridge.holds >= 1
