@@ -37,6 +37,7 @@ from jcheng_system_core.models import (
     MotionResult,
     RobotState,
     StopResult,
+    ValidationReport,
 )
 from jcheng_system_core.safety import SafetySupervisor
 from jcheng_system_core.timebase import Clock
@@ -451,12 +452,47 @@ class PiperTrajectoryExecutor:
             state=state,
         )
 
-    # ---- stop ------------------------------------------------------------
-
     # ---- gateway surface ------------------------------------------------
 
+    @property
+    def active(self) -> bool:
+        return self._active is not None
+
+    def _rejected_report(
+        self, now: float, code: str, message: str
+    ) -> ValidationReport:
+        return ValidationReport(
+            approved=False,
+            reason_code=code,
+            violations=[message],
+            check_ids=["kind"],
+            duration_s=0.0,
+            point_count=0,
+            workspace_checked=False,
+            table_checked=False,
+            max_velocity_rad_s=0.0,
+            max_acceleration_rad_s2=0.0,
+            checked_at=now,
+        )
+
     def validate(self, command: MotionCommand, now: float | None = None):
-        """Expose the authority's validation report to the HTTP gateway."""
+        """Validate a trajectory, or reject an unsupported kind locally.
+
+        The safety supervisor knows JOINT_STEP/GRIPPER too; without this local
+        kind check the HTTP/DDS validate route could approve a command this
+        executor can never run.
+        """
+        now = self._now(now)
+        if command.kind != TRAJECTORY_KIND:
+            return self._rejected_report(
+                now,
+                ErrorCode.UNKNOWN_KIND.value,
+                f"PiPER executor supports {TRAJECTORY_KIND} only",
+            )
+        try:
+            self._check_command(command)
+        except MotionRejected as exc:
+            return self._rejected_report(now, exc.code, exc.message)
         return self.authority.validate_arm(command, now)
 
     def tick(self, now: float | None = None) -> None:
@@ -478,6 +514,7 @@ class PiperTrajectoryExecutor:
                 ErrorCode.INVALID_COMMAND, "operator_id is required"
             )
         requested_at = self._now(now)
+        started = time.monotonic()
         self._stop_event.set()
         self.safety.latch(
             ErrorCode.SAFETY_STOP_LATCHED,
@@ -485,6 +522,7 @@ class PiperTrajectoryExecutor:
         )
         quick_stopped = self.authority.piper_quick_stop()
         held = self.authority.piper_hold()
+        self.last_stop_latency_ms = (time.monotonic() - started) * 1000.0
         self.safety.end_motion()
         message = (
             "quick stop sent; hold sent"

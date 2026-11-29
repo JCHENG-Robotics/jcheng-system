@@ -1,0 +1,248 @@
+"""PiPER DDS runtime node tests (fake bridge, no hardware)."""
+
+from __future__ import annotations
+
+import math
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+import rclpy
+from jcheng_interfaces.msg import (
+    JointTrajectory,
+    JointTrajectoryPoint,
+    MotionCommand as MotionCommandMsg,
+)
+from jcheng_interfaces.srv import (
+    AcquireLease,
+    ArmSystem,
+    GetCapabilities,
+    GetSafetyState,
+    ValidateMotion,
+)
+from jcheng_runtime.conversions import contract_to_msg
+from rclpy.action import GoalResponse
+from std_msgs.msg import Bool
+
+from jcheng_vendor.piper_readonly import (
+    ARM_STATUS_NORMAL,
+    CTRL_MODE_CAN,
+    PiperChannelState,
+    PiperStatus,
+)
+from jcheng_vendor.piper_runtime_node import PiperRuntimeNode
+
+JOINT_ORDER = ("joint1", "joint2", "joint3", "joint4", "joint5", "joint6")
+START_DEG = {
+    "joint1": 5.271,
+    "joint2": 0.0,
+    "joint3": 0.0,
+    "joint4": 34.577,
+    "joint5": 1.962,
+    "joint6": 13.438,
+}
+
+
+def _status() -> PiperStatus:
+    return PiperStatus(
+        ctrl_mode=CTRL_MODE_CAN,
+        arm_status=ARM_STATUS_NORMAL,
+        mode_feed=0x01,
+        teach_status=0x00,
+        motion_status=0x00,
+        trajectory_num=0x00,
+        err_code=0x0000,
+    )
+
+
+class FakeBridge:
+    publishers = {"jcheng_hardware"}
+
+    def __init__(self) -> None:
+        self.joints = dict(START_DEG)
+        self.sent: list[tuple[int, ...]] = []
+        self.quick_stops = 0
+        self.holds = 0
+
+    def enable_joints(self) -> int:
+        return 6
+
+    def enter_can_mode(self, speed_pct: int) -> int:
+        return 1
+
+    def send_joint_targets(self, joints_mdeg: tuple[int, ...]) -> int:
+        self.sent.append(tuple(joints_mdeg))
+        self.joints = {
+            name: joints_mdeg[index] / 1000.0
+            for index, name in enumerate(JOINT_ORDER)
+        }
+        return 6
+
+    def read_state(self, timeout_s: float = 0.2) -> PiperChannelState:
+        return PiperChannelState(
+            joints_deg=dict(self.joints),
+            status=_status(),
+            gripper=None,
+            frames=1,
+        )
+
+    def hold(self) -> int:
+        self.holds += 1
+        return 6
+
+    def quick_stop(self) -> int:
+        self.quick_stops += 1
+        return 1
+
+
+class FakeGoal:
+    def __init__(self, command) -> None:
+        self.request = SimpleNamespace(command=command)
+        self.feedbacks = []
+        self.succeeded = False
+        self.aborted = False
+
+    def publish_feedback(self, feedback) -> None:
+        self.feedbacks.append(feedback)
+
+    def succeed(self) -> None:
+        self.succeeded = True
+
+    def abort(self) -> None:
+        self.aborted = True
+
+
+@pytest.fixture()
+def runtime(root: Path, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("JCHENG_ROOT", str(root))
+    bridge = FakeBridge()
+    if not rclpy.ok():
+        rclpy.init()
+    node = PiperRuntimeNode(bridge=bridge)
+    node._initial_poll_once()
+    try:
+        yield node, bridge
+    finally:
+        node.destroy_node()
+        if rclpy.ok():
+            rclpy.shutdown()
+
+
+def _arm(node: PiperRuntimeNode) -> None:
+    request = ArmSystem.Request()
+    request.operator_id = "pytest"
+    request.checklist_hash = "checklist"
+    request.confirm_phrase = node.safety.limits.arm_confirm_phrase
+    request.contract = contract_to_msg(node.contract.version)
+    request.profile_hash = node.profile.profile_hash
+    response = node._arm(request, ArmSystem.Response())
+    assert response.armed, response.message
+
+
+def _lease(node: PiperRuntimeNode):
+    request = AcquireLease.Request()
+    request.holder = "pytest"
+    request.scope = "arm"
+    request.mode = "exclusive"
+    request.priority = 100
+    request.ttl_ms = 30_000
+    request.deadman_required = True
+    request.contract = contract_to_msg(node.contract.version)
+    response = node._acquire(request, AcquireLease.Response())
+    assert response.granted, response.message
+    return response.lease
+
+
+def _command(node: PiperRuntimeNode, lease_id: str) -> MotionCommandMsg:
+    start = [math.radians(START_DEG[name]) for name in node.profile.joint_names]
+    target = list(start)
+    target[0] += 0.05
+    trajectory = JointTrajectory()
+    trajectory.joint_names = list(node.profile.joint_names)
+    first = JointTrajectoryPoint()
+    first.positions = start
+    first.time_from_start = 0.0
+    second = JointTrajectoryPoint()
+    second.positions = target
+    second.time_from_start = 0.2
+    trajectory.points = [first, second]
+    command = MotionCommandMsg()
+    command.intent_id = "intent-piper-runtime"
+    command.idempotency_key = "idem-piper-runtime"
+    command.lease_id = lease_id
+    command.source = "pytest"
+    command.kind = "JOINT_TRAJECTORY"
+    command.profile = "moveit"
+    command.contract = contract_to_msg(node.contract.version)
+    command.trajectory = trajectory
+    command.duration_s = 0.2
+    command.max_velocity_rad_s = 1.5
+    command.max_acceleration_rad_s2 = 1.0
+    command.verify_bus = True
+    command.require_measured_state = True
+    return command
+
+
+def test_goal_accepts_trajectory_and_rejects_joint_step(runtime) -> None:
+    node, _ = runtime
+    _arm(node)
+    lease = _lease(node)
+    assert node._goal(SimpleNamespace(command=_command(node, lease.lease_id))) == GoalResponse.ACCEPT
+
+    step = _command(node, lease.lease_id)
+    step.kind = "JOINT_STEP"
+    step.profile = "step"
+    step.trajectory = JointTrajectory()
+    assert node._goal(SimpleNamespace(command=step)) == GoalResponse.REJECT
+
+
+def test_validate_and_execute_a_trajectory(runtime) -> None:
+    node, bridge = runtime
+    _arm(node)
+    lease = _lease(node)
+    command = _command(node, lease.lease_id)
+    response = node._validate(
+        ValidateMotion.Request(command=command), ValidateMotion.Response()
+    )
+    assert response.approved, response.violations
+    goal = FakeGoal(command)
+    result = node._execute(goal)
+    assert goal.succeeded is True
+    assert result.result.outcome == "COMPLETED"
+    assert bridge.sent
+
+
+def test_validate_rejects_a_joint_step(runtime) -> None:
+    node, _ = runtime
+    _arm(node)
+    lease = _lease(node)
+    command = _command(node, lease.lease_id)
+    command.kind = "JOINT_STEP"
+    command.profile = "step"
+    command.trajectory = JointTrajectory()
+    response = node._validate(
+        ValidateMotion.Request(command=command), ValidateMotion.Response()
+    )
+    assert response.approved is False
+    assert response.reason_code == "UNKNOWN_KIND"
+
+
+def test_safety_stop_latches_and_reports(runtime) -> None:
+    node, bridge = runtime
+    _arm(node)
+    node._on_safety_stop(Bool(data=True))
+    state = node._get_safety(GetSafetyState.Request(), GetSafetyState.Response())
+    assert state.state.stop_latched is True
+    assert state.state.state == "STOP_LATCHED"
+    assert bridge.quick_stops >= 1
+
+
+def test_capabilities_do_not_claim_the_servo_publisher(runtime) -> None:
+    node, _ = runtime
+    response = node._capabilities(
+        GetCapabilities.Request(), GetCapabilities.Response()
+    )
+    manifest = response.capabilities[0]
+    assert manifest.name == "jcheng_piper_runtime"
+    assert list(manifest.publishes) == []
+    assert manifest.hardware_access is True

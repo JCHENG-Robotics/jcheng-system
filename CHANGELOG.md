@@ -8,6 +8,17 @@ All notable changes to this project are documented here. Format based on
 
 ### Added
 
+- P3 3c PiPER domain-41 DDS runtime (offline): new
+  `jcheng_vendor/piper_runtime_node.py` (`jcheng_piper_runtime` console
+  script). It serves the `ExecuteMotion` action and the authority/safety
+  services over `PiperStack` on the pinned follower channel, evaluates the
+  `vendor_gate` before creating the privileged surface, rejects non-trajectory
+  goals, binds the lease holder from `lease_id` (the DDS command has no holder
+  field) and returns `UNKNOWN_KIND` for a step in `validate`. `PiperGatewayHardware`
+  gains the `read_bus` shape and `PiperTrajectoryExecutor` gains `active` plus
+  a local `validate` kind gate. Tests:
+  `tests_ros/test_piper_runtime.py` (5) and one non-ROS validate test. No
+  launch/unit, deploy or hardware run; the DDS gate stays denied by default.
 - P3 3c PiPER HTTP gateway stack (offline): new
   `jcheng_vendor/piper_stack.py` with `PiperStack` and
   `PiperGatewayHardware`, composing `PiperCanBridge`, the trajectory executor,

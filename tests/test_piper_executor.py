@@ -239,6 +239,17 @@ def test_validate_exposes_the_authority_report() -> None:
     assert report.point_count == 2
 
 
+def test_validate_rejects_a_non_trajectory_command() -> None:
+    profile, contract, executor, bridge, lease = _setup()
+    command = _command(profile, contract, lease)
+    command.kind = "JOINT_STEP"
+    command.profile = "step"
+    command.trajectory = None
+    report = executor.validate(command)
+    assert report.approved is False
+    assert report.reason_code == "UNKNOWN_KIND"
+
+
 def test_operator_stop_latches_safety_and_reports_unverified() -> None:
     profile, contract, executor, bridge, lease = _setup()
     result = executor.stop("operator", "test stop")
