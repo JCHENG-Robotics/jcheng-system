@@ -1,7 +1,7 @@
 # PiPER X trajectory executor — offline core (P3 3c)
 
-> Status: **offline core + follower bridge + HTTP gateway stack + mock tests**,
-> 2026-11-29. Not wired to a ROS node, DDS domain, deploy unit or hardware. No
+> Status: **offline core + bridge + HTTP gateway stack + domain-41 runtime
+> node + mock/ROS tests**, 2026-11-29. Not deployed and not run on hardware. No
 > hardware motion is authorized by this document. The operator-side adapter has
 > a separate, already-run hardware prototype
 > (`~/Projects/orin-ecosystem-deploy-2026-11/piper/piper_adapter`).
@@ -14,8 +14,9 @@
 | `ros2_ws/src/jcheng_vendor/jcheng_vendor/piper_executor.py` | ROS-free `JOINT_TRAJECTORY` executor with per-point CAN confirmation and outcome semantics |
 | `ros2_ws/src/jcheng_vendor/jcheng_vendor/piper_bridge.py` | Follower-only `PiperCanBridge`: adapts `PiperControlBus` to the executor protocol and caches the last feedback state |
 | `ros2_ws/src/jcheng_vendor/jcheng_vendor/piper_stack.py` | HTTP gateway composition root: `PiperStack` / `PiperGatewayHardware` over `GatewayApp` |
+| `ros2_ws/src/jcheng_vendor/jcheng_vendor/piper_runtime_node.py` | Domain-41 DDS runtime: `ExecuteMotion` action + authority/safety services over `PiperStack`, gated by `vendor_gate` |
 | `jcheng_system_core/hardware_authority.py` | PiPER write helpers; the bridge stays reachable only through the authority |
-| `tests/test_piper_control.py`, `test_piper_executor.py`, `test_piper_bridge.py`, `test_piper_gateway_stack.py` | Golden-frame, allowlist, execution, stop, deviation, bridge and HTTP-route tests |
+| `tests/test_piper_*.py`, `tests_ros/test_piper_runtime.py` | Golden-frame, allowlist, execution, stop, deviation, bridge, HTTP-route and DDS-node tests |
 
 `piper_readonly.py` stays receive-only. The gripper (0x159) is deliberately
 absent from the allowlist: this increment controls the six arm joints only.
@@ -131,14 +132,16 @@ actual pose; this core does not auto-clear.
    `/v1/motion/validate` and `/v1/motion/execute` now accept a
    `JOINT_TRAJECTORY` without a new HTTP shape; the read-only `/v1` gateway is
    untouched. Still missing: the ROS node binding.
-3. **Next:** a `PiperRuntimeNode` on domain 41 serving the `ExecuteMotion`
-   action and the lease/safety services. The IDL and
-   `jcheng_runtime.conversions.command_to_core` already carry
-   `JointTrajectory`, so this is a node/composition change, not a contract
-   change. It must reuse `PiperStack` and keep the DDS gate fail-closed.
-4. Wire the operator stop to `piper_quick_stop` and publish the stop
-   confirmation level; the HTTP route already returns
-   `request_accepted` / `unverified`.
+3. **Done in this change (domain 41):** `PiperRuntimeNode` serves the
+   `ExecuteMotion` action and the authority/safety services over
+   `PiperStack`. The DDS gate is evaluated before the privileged surface is
+   created; a denied gate leaves `validate`/`get_state`/`capabilities` only.
+   The DDS `MotionCommand` has no holder field, so the node binds the lease
+   holder from `lease_id` before validation, keeping `require_holder=True`.
+   `JOINT_STEP`/`GRIPPER` goals are rejected; `validate` returns
+   `UNKNOWN_KIND`.
+4. **Next:** deployment binding (launch/unit, domain 41, SROS2 keystore) and
+   the operator stop surface. No deploy or hardware run is included here.
 5. Calibrate the vendor zero against the URDF envelope (R38) and record the
    per-unit calibration before any supervised hardware trajectory.
 6. Run a supervised single-arm trajectory with a cleared cell and per-session
@@ -162,5 +165,8 @@ actual pose; this core does not auto-clear.
   a trajectory, execute reaches the executor over the HTTP handler, stop
   returns `request_accepted` / `unverified`, `/v1/state` reports measured
   joints.
+- `tests_ros/test_piper_runtime.py`: goal accepts a trajectory and rejects a
+  joint step, validate/execute a trajectory, `UNKNOWN_KIND` for a step,
+  `/safety_stop` latches, capabilities do not claim `/servo_controller`.
 - `test_validate_exposes_the_authority_report` and
   `test_operator_stop_latches_safety_and_reports_unverified`: gateway surface.

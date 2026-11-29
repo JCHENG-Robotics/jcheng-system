@@ -28,6 +28,7 @@ from jcheng_system_core.models import ContractVersion, MotionCommand, RobotState
 from jcheng_system_core.safety import SafetyLimits, SafetySupervisor
 from jcheng_system_core.timebase import Clock
 
+from .executor import BusSample
 from .piper_executor import PiperBridge, PiperTrajectoryExecutor
 from .piper_readonly import PiperChannelState
 
@@ -72,6 +73,11 @@ class PiperGatewayHardware:
         self._bus_failed = False
         self._last_state = state
         return state
+
+    def read_bus(self, timeout_s: float = 1.0) -> BusSample:
+        """DDS-runtime read shape: one sample with a RobotState and no pulses."""
+        self.read_state(timeout_s)
+        return BusSample(state=self.state(self.clock.now()), pulses={})
 
     def hold(self) -> int:
         return self._bridge.hold()
