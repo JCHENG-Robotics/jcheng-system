@@ -1,10 +1,13 @@
 # jcheng-system roadmap
 
-> Status: **v0.3.0-dev** as of 2026-11-26. M4 read-only, M5.2 core motion, M6 S13
+> Status: **v0.3.0-dev0** as of 2026-11-30. M4 read-only, M5.2 core motion, M6 S13
 > and S17 real MoveIt, the teleop intake and the test-only simulation bridge are
 > verified on the mock/simulation. The ArmPi Ultra platform is **Frozen** as of
-> 2026-11-28 (ADR-0007), so S14 and full G8 will not start; teleop hardware and
-> the S7/S9 residuals remain unverified.
+> 2026-11-28 (ADR-0007), so S14 and full G8 will not start. The fixed-cell PiPER
+> X path adds an offline domain-41 runtime, a manual-start HTTP gateway verified
+> read-only on the Orin, a first supervised system-layer trajectory (0.02 rad,
+> partially verified), partial R38 small-range calibration and an offline
+> stop-path fix. Teleop hardware and the S7/S9 residuals remain unverified.
 
 ## Current state
 
@@ -20,6 +23,14 @@
 | ArmPi Ultra runtime image | Complete (2026-11-25) | `armpi-ultra:flatten-20261125`, 7.1 GB; `deploy/armpi-ultra/docs/ACCEPTANCE-20261125.md` |
 | M6 S14 base / full G8 | Not started — ArmPi platform `Frozen` 2026-11-28; will not start | — |
 | Teleoperation intake core + ROS subscriber + test-only simulation bridge (ArmPi, Gate-2; PiPER X core) | Complete, mock/simulation only (2026-11-26); domain-42 Gate-2 L3 and Humble build/tests pass | `tests/test_teleop.py`; `tests_ros/test_teleop_runtime.py`; `e2e/reports/20261126_teleop_sim/`; `e2e/reports/20261126_teleop_humble/`; `docs/TELEOP-INTAKE.md` |
+| PiPER X P2 read-only CAN profile | Partially verified (2026-11-28) | 30 min passive, `tx_packets=0`, decoded joints match `piper_sdk` 0.6.2; `e2e/reports/20261128_piper_readonly/` |
+| PiPER trajectory core, follower bridge, HTTP stack | Complete, offline (2026-11-29) | `jcheng_vendor/piper_control.py`, `piper_executor.py`, `piper_bridge.py`, `piper_stack.py`; unit tests |
+| PiPER HTTP gateway on the Orin | Verified, read-only (2026-11-29) | unit `active`, `/v1/health` 200, `DISARMED`, tx unchanged; `deploy/piper-cell/evidence/20261129_gateway_start/` |
+| First system-layer supervised PiPER trajectory | Partially verified (2026-11-29) | joint2 0→+0.02→0 rad, `COMPLETED`, `bus_verified=true`; no pick-and-place/stop latency/gripper; `deploy/piper-cell/evidence/20261129_system_trajectory/` |
+| R38 small-range calibration | Partially verified (2026-11-29) | j2 ±2°, j3 ∓2°, j4 ±2° tracked 1:1, settle 0.003–0.084°; extremes/velocity/gripper unmeasured; `deploy/piper-cell/evidence/20261129_r38_calibration/` |
+| PiPER domain-41 DDS runtime | Complete, offline (2026-11-29) | `tests_ros/test_piper_runtime.py` (5); no launch, unit, deploy or hardware run |
+| PiPER stop path (hold at measured pose) | Fixed offline, hardware validation pending (2026-11-29) | `deploy/piper-cell/evidence/20261129_stop_path_failure/`; mock hold/fallback/fault tests |
+| M6 multi-joint streaming executor | Proposal only (2026-11-26); read-only vendor probe recorded (2026-11-27) | `docs/proposals/STREAMING-EXECUTOR.md`; `e2e/reports/20261127_streaming_probe/` |
 | S7 stale-state injection, S9 runtime publisher | Not verified | — |
 
 ### P0 execution-model blocker — resolved on the mock (2026-11-26)
@@ -39,7 +50,8 @@ passed `m1-gate`, `m3-mock`, `m4-readonly`, `m5-mock`, `m5-vendor` and
 
 R5 (`StopResult` confirmation levels) is implemented as an additive v0.2.0
 schema in `jcheng-interfaces`; the signed `v0.2.0` tag is verified and the
-system contract/lock pins now match it. The deployed legacy
+system contract/lock pins matched it at the time. The lock now pins
+`jcheng-interfaces` v0.3.0 (`sha256:8bc92d18…`). The deployed legacy
 `armpi_debug_gateway` is not the motion target; see the target decision below.
 
 R7 (2026-11-26) is an offline finding against that deployed gateway: a stop
@@ -76,21 +88,34 @@ dispatch fix and C1–C5 as well.
 | M4 | Read-only bridge, gateway, domain config | Complete (2026-11-23) | 30 min, `writes=0` | `docs/M4-SCOPE.md` |
 | M5.1 | Mock ROS services/actions, lease, safety, stop latch | Complete (2026-11-24) | 5 ROS tests; `m5-mock` | `docs/M5-SCOPE.md` |
 | M5.2 | Supervised hardware joint and gripper | Complete, core (2026-11-24) | `COMPLETED` + `bus_verified`; stop latches | `docs/M5-SCOPE.md` |
-| M6 | Replay and MoveIt plan-only | In progress — S13 21/21 and S17 real pass; S14 base and full G8 pending | `docs/M6-SCOPE.md` |
+| M6 | Replay and MoveIt plan-only | In progress — S13 21/21 and S17 real pass; S14 base and full G8 blocked by the ArmPi freeze; multi-joint streaming is a proposal only | `docs/M6-SCOPE.md`; `docs/proposals/STREAMING-EXECUTOR.md` |
 | M7 | Integrated capability through the system API | In progress — teleop intake (L2) and test-only ArmPi/Gate-2 simulation bridge (L3) pass on the mock; deployed gateway and hardware pending | A capability passes L3 and supervised L5 | `docs/TELEOP-INTAKE.md`; `e2e/reports/20261126_teleop_sim/`; `e2e/reports/20261126_teleop_sim_gate2/` |
+| M7.1 | Fixed-cell PiPER X bring-up (P2 read-only, P3 3c gateway) | In progress — read-only run and one system-layer trajectory pass; R38 partial; stop-path fix pending hardware; domain-41 runtime offline only | A supervised pick-and-place with stop-latency and gripper evidence | `deploy/piper-cell/evidence/`; `deploy/piper-cell/README.md` |
 | M8 | System v1.0 with safety case and lockfile freeze | Planned | All gates green; no open residual | — |
 
 ## Next
 
-1. **Finish M5.2 residuals.** Run S7 stale-state injection and S9 runtime
-   publisher detection in a supervised hardware session.
-2. **Finish M6.** S17 real MoveIt plan-only passed on 2026-11-25; S14 hardware
-   base, full G8 re-run and landing evidence remain. Prerequisites: separate
-   explicit authorization, operator present.
-3. **Maintain the published image.** `deploy/armpi-ultra/container/image.lock`
-   records the 2026-11-25 `armpi-ultra:flatten-20261125` digest; re-record it on
-   every image change.
-4. **Domain bridge.** Implement the vendor-domain → 41/42 bridge required
+1. **Validate the PiPER stop path on hardware.** The `piper_hold_pose` fix and
+   the `SAFETY_FAULT` latch are mock-tested only; the 2026-11-29 failure showed
+   the e-stop path sags the arm. A supervised session must confirm hold,
+   fallback and fault reporting before any further motion.
+2. **Finish R38.** Small-range 1:1 tracking is measured; joint extremes,
+   velocity/acceleration at speed and gripper direction/stroke/effort remain
+   unmeasured. Keep the profile simulation-only until then.
+3. **PiPER supervised pick-and-place.** After R38 and the stop fix: one
+   pick-and-place through the HTTP gateway, with stop-latency and gripper
+   evidence. The domain-41 DDS runtime still needs a launch/unit before it can
+   be used.
+4. **Review the streaming executor proposal.** The only hardware executor
+   accepts a single-joint `JOINT_STEP` at ~5 commands/s, so multi-joint teleop
+   cannot stream. Implement the privileged joint-vector stream, reduce the M6
+   scope to single-joint steps, or block it explicitly.
+5. **Finish M5.2 residuals.** Run S7 stale-state injection and S9 runtime
+   publisher detection in a supervised session on the remaining platform.
+6. **Maintain the deployed units and images.**
+   `deploy/armpi-ultra/container/image.lock` records the 2026-11-25 image
+   digest; the PiPER gateway unit stays manual-start and disabled at boot.
+7. **Domain bridge.** Implement the vendor-domain → 41/42 bridge required
    before a capability module can consume telemetry without joining domain 0.
 
 ## Out of scope
@@ -103,7 +128,8 @@ dispatch fix and C1–C5 as well.
 
 ## Dependencies
 
-- `jcheng-interfaces` v0.2.0, contract hash
-  `sha256:afca22a42f7163e0351d185d5a8577b0b51f2f3da4b92278f161a4a7d2c35b1c`.
-- `locks/ecosystem.lock.yaml` pins interfaces, contract hash and profile hash.
+- `jcheng-interfaces` v0.3.0, contract hash
+  `sha256:8bc92d18a503ec54db443596eec232b5117f4c6d510f7493d4e107b93a5d3358`.
+- `locks/ecosystem.lock.yaml` pins interfaces, the contract hash and the module
+  versions; `piper_x` is a v2 profile.
 - Every L5 gate requires separate, explicit operator authorization.

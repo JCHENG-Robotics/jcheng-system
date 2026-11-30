@@ -4,12 +4,16 @@
 
 The privileged runtime and system integration point for JCHENG Robotics.
 
-> Status: **Experimental** — v0.3.0-dev as of 2026-11-26. M4 read-only hardware,
+> Status: **Experimental** — v0.3.0-dev0 as of 2026-11-30. M4 read-only hardware,
 > M5.2 core motion, M6 offline replay/real MoveIt plan-only, the teleop intake and
 > the test-only domain-43 simulation bridge are verified on the mock/simulation.
-> S7 (stale-state injection) and S9 (runtime publisher detection) are not verified
-> on hardware, and no teleop hardware or PiPER X L3 claim is made. The runtime is
-> not safety-certified.
+> The fixed-cell PiPER X path has an offline domain-41 runtime and HTTP gateway;
+> the gateway was started on the Orin read-only and moved the follower once
+> through the system layer (0.02 rad on joint2, partially verified). R38 is
+> partially resolved (small range only), and the PiPER stop path is fixed offline
+> with hardware validation pending. S7 (stale-state injection) and S9 (runtime
+> publisher detection) are not verified on hardware, and no teleop hardware or
+> PiPER X L3 claim is made. The runtime is not safety-certified.
 > English canonical; the Chinese README is a translation.
 
 ## 1. Deliverables
@@ -26,11 +30,11 @@ The privileged runtime and system integration point for JCHENG Robotics.
 | `jcheng_testkit` | S1–S17 scenario runner |
 | `jcheng_telemetry` | Read-only telemetry cache, read-only gateway, preflight, evidence, short probe |
 | `jcheng_runtime` | M5.1 ROS transport: lease/safety/validation services, `ExecuteMotion` action, stop latch (mock) |
-| `jcheng_vendor` | M5.2 supervised hardware runtime: single joint/gripper, `/servo_controller`, bus verification |
+| `jcheng_vendor` | M5.2 supervised ArmPi hardware runtime (single joint/gripper, `/servo_controller`, bus verification); PiPER X CAN protocol, follower bridge, trajectory executor, HTTP/DDS gateway surfaces |
 | `jcheng_moveit` | M6 S17 plan-only goal construction/validation; does not execute MoveIt |
 | `jcheng_bringup` | `mock_stack`, `readonly`, `motion_mock` and `motion_vendor` launch files |
 
-### 1.1 Deployment image
+### 1.1 Deployment images and profiles
 
 The ArmPi Ultra runtime spec, flatten/publish scripts and the published
 `armpi-ultra:flatten-20261125` image (7.1 GB, `linux/arm64`, digest
@@ -38,6 +42,11 @@ The ArmPi Ultra runtime spec, flatten/publish scripts and the published
 are in [`deploy/armpi-ultra/`](deploy/armpi-ultra/README.md). The flatten and
 rebuild acceptance is in
 [`docs/ACCEPTANCE-20261125.md`](deploy/armpi-ultra/docs/ACCEPTANCE-20261125.md).
+
+The fixed-cell PiPER X deployment is in [`deploy/piper-cell/`](deploy/piper-cell/README.md):
+a read-only CAN profile (the leader never receives a command frame) and a
+separate, manual-start HTTP gateway unit. The gateway is never enabled at boot
+and needs an operator arm, a lease and an `Idempotency-Key` before any motion.
 
 ## 2. Architecture
 
@@ -56,8 +65,8 @@ HTTP client
   `jcheng_hardware`.
 - Completion comes from a bus read, not from the command cache; a bus failure
   latches `UNKNOWN`.
-- The contract hash is pinned to interfaces v0.2.0:
-  `sha256:afca22a42f7163e0351d185d5a8577b0b51f2f3da4b92278f161a4a7d2c35b1c`.
+- The contract hash is pinned to interfaces v0.3.0:
+  `sha256:8bc92d18a503ec54db443596eec232b5117f4c6d510f7493d4e107b93a5d3358`.
 
 ### 2.1 M4 read-only chain
 
@@ -104,6 +113,26 @@ HTTP/CLI client
   core hardware acceptance. The gripper uses timed completion plus bus
   evidence; the arm keeps the ±8 pulse tolerance.
 
+### 2.3 Fixed-cell PiPER X path
+
+```text
+operator over an SSH tunnel
+  → 127.0.0.1:8768 (token, enable_motion, DISARMED at start)
+  → PiperStack → LeaseManager / SafetySupervisor / PublisherGuard
+  → PiperCanBridge (follower channel only)
+  → PiperTrajectoryExecutor → SocketCAN can_follower1
+```
+
+- The leader channel is a read-only teach input; no command frame is sent to it.
+- `/v1/motion/execute` accepts `JOINT_TRAJECTORY` only; `/v1/motion/stop`
+  returns `request_accepted` / `physical_stop=unverified`.
+- `jcheng_piper_runtime` adds a domain-41 `ExecuteMotion` + authority/safety
+  service surface, but it is offline only: no launch, unit, deploy or hardware
+  run, and the DDS gate stays denied by default.
+- The gateway process is on domain 41 and joins no capability/vendor motion
+  graph; the HTTP server is loopback-only. The `piper_web`/`piper-capture`
+  process is a second CAN writer and must be stopped before an armed session.
+
 ## 3. Requirements
 
 - ROS 2 Humble on the robot; Jazzy is used for local host builds.
@@ -118,10 +147,10 @@ source /opt/ros/humble/setup.bash
 colcon build --base-paths ros2_ws/src
 source install/setup.bash
 
-# 28 contract/scenario/read-only tests (27 pass / 1 conditional skip)
+# 231 offline tests (core, scenarios, read-only, vendor, PiPER mock)
 python3 -m pytest -q
 
-# M5.1 mock ROS transport: 5 service/action/stop tests
+# M5.1 mock ROS transport: 5 service/action/stop tests (needs a ROS install)
 python3 -m pytest -q tests_ros
 
 # M5.1 mock runtime (lease, safety, validation, action; no hardware)
@@ -173,6 +202,11 @@ has no lease, motion, event or write path.
 - Stale state, a latched stop, a profile/contract-hash mismatch, a missing
   lease, an unauthorized publisher or a bus failure is rejected or latched.
 - Stop is a software stop, not an emergency stop.
+- The PiPER stop path holds at the measured pose for 0.5 s; the vendor
+  `emergency_stop` frame is a fallback only. On 2026-11-29 the e-stop path
+  entered EMERGENCY_STOP/STANDBY and the arm sagged about 34° on j4/j5, so a
+  non-normal `arm_status` or unexpected `ctrl_mode` now latches `SAFETY_FAULT`
+  instead of reporting `DISARMED`.
 - The platform has no e-stop, brake, independent encoder or self-collision
   model.
 - The M4 read-only chain has no command publisher, write service or device
@@ -192,6 +226,10 @@ has no lease, motion, event or write path.
 | S13 replay decisions | Verified (L4) | 21/21; validate mean 0.0166 ms, p95 ≤0.0352 ms |
 | S17 plan-only construction | Verified (L1) | `test_moveit_plan_only.py` |
 | Real MoveIt plan-only (S17) | Verified (L5) | 2026-11-25: `SUCCESS`, 8-point plan, 0 controller servers, no command topics |
+| PiPER HTTP gateway start (Orin) | Verified, read-only (L5) | 2026-11-29: unit `active`, `/v1/health` 200, `DISARMED`, `/v1/state` fresh, tx unchanged; `deploy/piper-cell/evidence/20261129_gateway_start/` |
+| First system-layer supervised PiPER trajectory | Partially verified (L5) | 2026-11-29: joint2 0→+0.02→0 rad, `COMPLETED`, `bus_verified=true`; one arm, one trajectory; no pick-and-place, stop latency, gripper or DDS runtime |
+| R38 small-range calibration | Partially verified (L5) | j2 ±2°, j3 ∓2°, j4 ±2° tracked 1:1, settle 0.003–0.084°; extremes, velocity/acceleration and gripper unmeasured |
+| PiPER domain-41 runtime and stop-path fix | Offline only | `tests_ros/test_piper_runtime.py` (5), mock hold/fallback/fault tests; no hardware run |
 | S14 base, full G8 | Unverified | Not run |
 | S7 stale-state injection, S9 runtime publisher | Unverified | Not run on hardware |
 

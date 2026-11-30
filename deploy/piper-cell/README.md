@@ -1,7 +1,9 @@
 # Fixed-cell PiPER X deployment profile (P2 read-only + P3 3c gateway)
 
-Status: **P2 read-only verified; P3 3c HTTP gateway added as a manual-start
-unit, not run on hardware.** The CAN profile brings up the two USB-CAN
+Status: **P2 read-only verified; P3 3c HTTP gateway verified read-only on the
+Orin and used for one 0.02 rad supervised trajectory; multi-joint motion,
+pick-and-place, stop-latency and the domain-41 DDS runtime remain unrun.** The
+CAN profile brings up the two USB-CAN
 channels. The P2 read-only backend sends no CAN frame and joins no DDS. The
 P3 3c gateway is a separate, manual-start unit that can command the follower
 only after an operator arm + lease; it starts `DISARMED` and is never enabled
