@@ -36,7 +36,11 @@ if str(CORE) not in sys.path:
     sys.path.insert(0, str(CORE))
 
 from jcheng_system_core.config import RobotProfile  # noqa: E402
-from jcheng_system_core.kinematics import ArmChain, KinematicsError  # noqa: E402
+from jcheng_system_core.kinematics import (  # noqa: E402
+    ArmChain,
+    KinematicsError,
+    tcp_pose,
+)
 from jcheng_system_core.models import ContractVersion  # noqa: E402
 from jcheng_system_core.safety import SafetyLimits  # noqa: E402
 from jcheng_system_core.transport import (  # noqa: E402
@@ -109,6 +113,12 @@ def _command(result, contract, lease_id, holder, args, profile_hash):
         max_velocity_rad_s=args.velocity,
         expected_profile_hash=profile_hash,
     )
+
+
+def _tcp_error_mm(chain, tool, positions, goal) -> float:
+    """Return the bus-FK TCP distance to the goal in millimetres."""
+    current = tcp_pose(chain, positions, tool.matrix)
+    return float(np.linalg.norm(current[:3, 3] - goal[:3, 3])) * 1e3
 
 
 def main(argv=None) -> int:
@@ -218,6 +228,16 @@ def main(argv=None) -> int:
             return 0
         outcome = client.execute(command)
         print("execute: {}".format(json.dumps(outcome, sort_keys=True)))
+        try:
+            after = client.state()
+            error_mm = _tcp_error_mm(
+                chain, registry.tool(args.tool),
+                after.get("positions", []), result.goal_tcp,
+            )
+            print("after: tcp_error {:.2f} mm (truth={}, fresh={})".format(
+                error_mm, after.get("truth"), after.get("fresh")))
+        except GatewayError as error:
+            print("after: cannot read state: {}".format(error), file=sys.stderr)
         client.release_lease(lease_id, args.holder)
         return 0
     except (TransportError, KinematicsError, GatewayError) as error:

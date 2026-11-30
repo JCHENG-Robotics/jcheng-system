@@ -235,6 +235,14 @@ def test_gateway_client_round_trip(
     assert report["report"]["point_count"] == len(result.plan.points)
     outcome = client.execute(command)
     assert outcome["outcome"] == "COMPLETED", outcome
+    after = client.state()
+    final_tcp = tcp_pose(
+        chain, after["positions"], registry.tool("tcp_left").matrix
+    )
+    error_mm = float(
+        np.linalg.norm(final_tcp[:3, 3] - result.goal_tcp[:3, 3])
+    ) * 1e3
+    assert error_mm <= 5.0, f"post-state TCP error {error_mm:.2f} mm"
     assert bridge.sent
     client.release_lease(lease["lease_id"], "operator")
 
