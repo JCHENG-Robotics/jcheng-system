@@ -8,6 +8,17 @@ All notable changes to this project are documented here. Format based on
 
 ### Added
 
+- PiPER `JOINT_STEP` support (2026-11-30): `PiperTrajectoryExecutor` accepts a
+  `JOINT_STEP` (profile `step` or `pose`) in addition to `JOINT_TRAJECTORY`.
+  The step's start is the measured pose read after enable/CAN mode and its
+  single target is applied at `duration_s`; validation still goes through
+  `HardwareAuthority.validate_arm` (contract, lease, armed, state, joint limits,
+  step/profile duration and the start-state window). `GRIPPER` stays rejected
+  because the PiPER bridge never enables motor 7. This makes the Studio M2b
+  intent path usable on the PiPER arm. Note: the safety supervisor's
+  `start_state_max_distance_rad` (0.08 rad) applies to a step target, so a
+  single step is effectively capped at 0.08 rad even though the profile's
+  `max_step_rad` is 0.35. Tests: `tests/test_piper_executor.py`.
 - Skill-intent intake (2026-11-30): the `jcheng_runtime` subscribes to
   `/jcheng/intent/skill` (best effort depth 1), validates the v0.5.0
   `SkillIntent`, resolves the active arm lease (the policy holds none), samples
