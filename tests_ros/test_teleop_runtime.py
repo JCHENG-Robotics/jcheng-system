@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 import rclpy
-from jcheng_interfaces.msg import TeleopCommand
+from jcheng_interfaces.msg import SkillIntent, TeleopCommand
 from jcheng_interfaces.srv import AcquireLease, ArmSystem
 from jcheng_runtime.conversions import contract_to_msg, ros_time
 from jcheng_runtime.node import RuntimeNode
@@ -120,3 +120,54 @@ def test_safety_stop_aborts_teleop_and_latches(runtime: RuntimeNode) -> None:
     runtime._on_safety_stop(Bool(data=True))
     assert runtime.teleop.active is False
     assert runtime.stack.safety.stop_latched is True
+
+
+SKILL_MODEL = "sha256:" + "a" * 64
+
+
+def _skill(node: RuntimeNode, *, seq: int = 1, steps: int = 50) -> SkillIntent:
+    message = SkillIntent()
+    now = ros_time(node.stack.clock, node.stack.clock.now())
+    message.header.stamp = now
+    message.header.frame_id = "base_link"
+    message.seq = seq
+    message.intent_id = f"skill-pytest-{seq}"
+    message.idempotency_key = f"skill-pytest-{seq}"
+    message.source = "jcheng-learning"
+    message.contract = contract_to_msg(node.stack.version)
+    message.model_id = "m2-formal-piper-x-v1"
+    message.model_sha256 = SKILL_MODEL
+    message.profile_id = "armpi_ultra"
+    message.profile_version = "1.0.0"
+    message.profile_hash = node.stack.profile.profile_hash
+    message.observation_stamp = now
+    message.observation_age_max_ms = 250
+    message.chain_id = ""
+    joint_names = list(node.stack.profile.joint_names)
+    message.joint_names = joint_names
+    directions = [0.01, 0.01, -0.01, 0.01, -0.01]
+    positions: list[float] = []
+    for step in range(steps):
+        for index in range(len(joint_names)):
+            direction = directions[index] if index < len(directions) else 0.0
+            positions.append(direction * (step + 1))
+    message.steps = steps
+    message.positions = positions
+    message.gripper_positions = [0.05] * steps
+    message.gripper_unit = "rad"
+    message.step_interval_s = 1.0 / 30.0
+    message.max_velocity_rad_s = 0.5
+    message.duration_s = steps / 30.0
+    message.require_measured_state = True
+    return message
+
+
+def test_skill_subscriber_steps_through_arbiter(runtime: RuntimeNode) -> None:
+    _arm(runtime)
+    _lease(runtime)
+    runtime.skill.allowed_models = frozenset({SKILL_MODEL})
+    runtime._on_skill(_skill(runtime))
+    runtime._tick()
+    assert runtime.skill.active is True
+    assert runtime.stack.hardware.positions[0] == pytest.approx(0.01, abs=1e-6)
+    assert runtime.stack.safety.stop_latched is False

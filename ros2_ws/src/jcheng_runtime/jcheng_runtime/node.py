@@ -17,7 +17,13 @@ from typing import Any
 import uuid
 
 from jcheng_interfaces.action import ExecuteMotion
-from jcheng_interfaces.msg import MotionFeedback, RobotState, SafetyState, TeleopCommand
+from jcheng_interfaces.msg import (
+    MotionFeedback,
+    RobotState,
+    SafetyState,
+    SkillIntent,
+    TeleopCommand,
+)
 from jcheng_interfaces.srv import (
     AcquireLease,
     ArmSystem,
@@ -39,6 +45,7 @@ from std_msgs.msg import Bool
 
 from jcheng_system_core.config import find_repo_root
 from jcheng_system_core.errors import MotionRejected
+from jcheng_system_core.skill_intake import SkillIntake, SkillIntentSample
 from jcheng_system_core.stack import MockStack
 from jcheng_system_core.teleop import TeleopIntake, TeleopSample
 
@@ -64,6 +71,7 @@ class RuntimeNode(Node):
         self.declare_parameter("sim_bridge", False)
         self.declare_parameter("robot", "armpi_ultra")
         self.declare_parameter("streaming", False)
+        self.declare_parameter("skill_allowed_models", "")
         root_value = str(self.get_parameter("root").value or os.environ.get("JCHENG_ROOT", ""))
         root = Path(root_value).expanduser() if root_value else find_repo_root()
         evidence = str(self.get_parameter("evidence_path").value or "") or None
@@ -111,6 +119,27 @@ class RuntimeNode(Node):
             self.get_logger().info(
                 "teleop streaming session enabled: one arbiter start/stream/finish, 20 Hz"
             )
+        raw_models = str(self.get_parameter("skill_allowed_models").value or "")
+        skill_models = frozenset(
+            item.strip() for item in raw_models.split(",") if item.strip()
+        )
+        self.skill = SkillIntake(
+            self.stack,
+            deadman_s=0.5,
+            step_period_s=0.1,
+            max_velocity_rad_s=0.5,
+            max_acceleration_rad_s2=0.5,
+            max_observation_age_ms=500,
+            allowed_models=skill_models,
+        )
+        self.get_logger().info(
+            "skill intake enabled: allowed models="
+            + (
+                ", ".join(sorted(skill_models))
+                if skill_models
+                else "none (reject all)"
+            )
+        )
         self._lock = threading.RLock()
         self._feedback_seq = 0
         callback_group = ReentrantCallbackGroup()
@@ -228,6 +257,13 @@ class RuntimeNode(Node):
             TeleopCommand,
             "/jcheng/intent/teleop",
             self._on_teleop,
+            teleop_qos,
+            callback_group=callback_group,
+        )
+        self.create_subscription(
+            SkillIntent,
+            "/jcheng/intent/skill",
+            self._on_skill,
             teleop_qos,
             callback_group=callback_group,
         )
@@ -453,10 +489,46 @@ class RuntimeNode(Node):
         except MotionRejected as exc:
             self.get_logger().warning(f"teleop rejected: {exc.code}: {exc.message}")
 
+    def _on_skill(self, msg: SkillIntent) -> None:
+        observation_stamp_s = (
+            float(msg.observation_stamp.sec)
+            + float(msg.observation_stamp.nanosec) / 1e9
+        )
+        sample = SkillIntentSample(
+            seq=int(msg.seq),
+            source=str(msg.source),
+            contract=contract_to_core(msg.contract),
+            model_sha256=str(msg.model_sha256),
+            profile_id=str(msg.profile_id),
+            profile_version=str(msg.profile_version),
+            profile_hash=str(msg.profile_hash),
+            observation_stamp_s=observation_stamp_s,
+            observation_age_max_ms=int(msg.observation_age_max_ms),
+            chain_id=str(msg.chain_id),
+            joint_names=tuple(str(name) for name in msg.joint_names),
+            steps=int(msg.steps),
+            positions=tuple(float(value) for value in msg.positions),
+            gripper_positions=tuple(
+                float(value) for value in msg.gripper_positions
+            ),
+            gripper_unit=str(msg.gripper_unit),
+            step_interval_s=float(msg.step_interval_s),
+            max_velocity_rad_s=float(msg.max_velocity_rad_s),
+            duration_s=float(msg.duration_s),
+            require_measured_state=bool(msg.require_measured_state),
+        )
+        try:
+            self.skill.on_intent(sample)
+        except MotionRejected as exc:
+            self.get_logger().warning(
+                f"skill intent rejected: {exc.code}: {exc.message}"
+            )
+
     def _on_safety_stop(self, msg: Bool) -> None:
         if not msg.data:
             return
         self.teleop.abort("safety_stop")
+        self.skill.abort("safety_stop")
         self.stack.arbiter.stop("safety_stop", "external /safety_stop")
         state = self.stack.safety.current_state()
         self._safety_pub.publish(safety_to_msg(state, self.stack.clock))
@@ -495,6 +567,12 @@ class RuntimeNode(Node):
         if result is not None and result.outcome != "COMPLETED":
             self.get_logger().warning(
                 f"teleop step did not complete: {result.outcome}/{result.reason_code}"
+            )
+        skill_result = self.skill.tick()
+        if skill_result is not None and skill_result.outcome != "COMPLETED":
+            self.get_logger().warning(
+                f"skill step did not complete: "
+                f"{skill_result.outcome}/{skill_result.reason_code}"
             )
         state = self.stack.safety.current_state()
         self._safety_pub.publish(safety_to_msg(state, self.stack.clock))

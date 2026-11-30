@@ -58,8 +58,8 @@ HTTP client
 
 - 只有硬件桥发布命令；guard 允许的发布者为 `jcheng_hardware`。
 - 完成判定来自总线读数，不来自命令缓存；总线失败锁存 `UNKNOWN`。
-- 契约哈希固定为 interfaces v0.3.0：
-  `sha256:8bc92d18a503ec54db443596eec232b5117f4c6d510f7493d4e107b93a5d3358`。
+- 契约哈希固定为 interfaces v0.5.0：
+  `sha256:d2185f4036e1c246c51d916c98c601811b7b9f458abeb770a9f7dab36e972027`。
 
 ### 2.1 M4 只读链路
 
