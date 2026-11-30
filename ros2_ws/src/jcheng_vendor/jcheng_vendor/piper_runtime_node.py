@@ -60,10 +60,8 @@ from jcheng_system_core.vendor_gate import (
 )
 
 from .piper_bridge import FIXED_CELL_FOLLOWER, PiperCanBridge
-from .piper_executor import PiperBridge
+from .piper_executor import STEP_KIND, TRAJECTORY_KIND, PiperBridge
 from .piper_stack import PiperStack
-
-TRAJECTORY_KIND = "JOINT_TRAJECTORY"
 
 
 class PiperRuntimeNode(Node):
@@ -430,7 +428,7 @@ class PiperRuntimeNode(Node):
             return GoalResponse.REJECT
         if not command.intent_id or not command.idempotency_key:
             return GoalResponse.REJECT
-        if command.kind != TRAJECTORY_KIND:
+        if command.kind not in (TRAJECTORY_KIND, STEP_KIND):
             return GoalResponse.REJECT
         return GoalResponse.ACCEPT
 

@@ -14,8 +14,9 @@ All notable changes to this project are documented here. Format based on
   single target is applied at `duration_s`; validation still goes through
   `HardwareAuthority.validate_arm` (contract, lease, armed, state, joint limits,
   step/profile duration and the start-state window). `GRIPPER` stays rejected
-  because the PiPER bridge never enables motor 7. This makes the Studio M2b
-  intent path usable on the PiPER arm. Note: the safety supervisor's
+  because the PiPER bridge never enables motor 7. The domain-41 runtime action
+  goal now accepts `JOINT_STEP` too. This makes the Studio M2b intent path
+  usable on the PiPER arm. Note: the safety supervisor's
   `start_state_max_distance_rad` (0.08 rad) applies to a step target, so a
   single step is effectively capped at 0.08 rad even though the profile's
   `max_step_rad` is 0.35. Tests: `tests/test_piper_executor.py`.

@@ -189,17 +189,38 @@ def _command(node: PiperRuntimeNode, lease_id: str) -> MotionCommandMsg:
     return command
 
 
-def test_goal_accepts_trajectory_and_rejects_joint_step(runtime) -> None:
+def _step_command(node, lease_id, *, step_rad: float = 0.05) -> MotionCommandMsg:
+    command = MotionCommandMsg()
+    command.intent_id = "intent-piper-step"
+    command.idempotency_key = "idem-piper-step"
+    command.lease_id = lease_id
+    command.source = "pytest"
+    command.kind = "JOINT_STEP"
+    command.profile = "step"
+    command.contract = contract_to_msg(node.contract.version)
+    command.joint_names = ["joint1"]
+    command.target_positions = [math.radians(START_DEG["joint1"]) + step_rad]
+    command.duration_s = 1.0
+    command.max_velocity_rad_s = 0.35
+    command.verify_bus = True
+    command.require_measured_state = True
+    return command
+
+
+def test_goal_accepts_trajectory_and_joint_step_and_rejects_unsupported_kind(
+    runtime,
+) -> None:
     node, _ = runtime
     _arm(node)
     lease = _lease(node)
     assert node._goal(SimpleNamespace(command=_command(node, lease.lease_id))) == GoalResponse.ACCEPT
+    assert node._goal(SimpleNamespace(command=_step_command(node, lease.lease_id))) == GoalResponse.ACCEPT
 
-    step = _command(node, lease.lease_id)
-    step.kind = "JOINT_STEP"
-    step.profile = "step"
-    step.trajectory = JointTrajectory()
-    assert node._goal(SimpleNamespace(command=step)) == GoalResponse.REJECT
+    gripper = _command(node, lease.lease_id)
+    gripper.kind = "GRIPPER"
+    gripper.profile = "gripper"
+    gripper.trajectory = JointTrajectory()
+    assert node._goal(SimpleNamespace(command=gripper)) == GoalResponse.REJECT
 
 
 def test_validate_and_execute_a_trajectory(runtime) -> None:
@@ -218,14 +239,24 @@ def test_validate_and_execute_a_trajectory(runtime) -> None:
     assert bridge.sent
 
 
-def test_validate_rejects_a_joint_step(runtime) -> None:
+def test_validate_accepts_a_joint_step(runtime) -> None:
+    node, _ = runtime
+    _arm(node)
+    lease = _lease(node)
+    command = _step_command(node, lease.lease_id)
+    response = node._validate(
+        ValidateMotion.Request(command=command), ValidateMotion.Response()
+    )
+    assert response.approved, response.violations
+
+
+def test_validate_rejects_an_unsupported_kind(runtime) -> None:
     node, _ = runtime
     _arm(node)
     lease = _lease(node)
     command = _command(node, lease.lease_id)
-    command.kind = "JOINT_STEP"
-    command.profile = "step"
-    command.trajectory = JointTrajectory()
+    command.kind = "GRIPPER"
+    command.profile = "gripper"
     response = node._validate(
         ValidateMotion.Request(command=command), ValidateMotion.Response()
     )
