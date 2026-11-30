@@ -173,8 +173,12 @@ Hardware validation is pending arm recovery. Evidence:
    created; a denied gate leaves `validate`/`get_state`/`capabilities` only.
    The DDS `MotionCommand` has no holder field, so the node binds the lease
    holder from `lease_id` before validation, keeping `require_holder=True`.
-   `JOINT_STEP`/`GRIPPER` goals are rejected; `validate` returns
-   `UNKNOWN_KIND`.
+   `JOINT_STEP` is supported since 2026-11-30: the executor validates it
+   through `HardwareAuthority.validate_arm` and resolves it to a
+   measured-start, single-target move at `duration_s`; `GRIPPER` goals are
+   still rejected (`UNKNOWN_KIND`) because the bridge never enables motor 7.
+   The safety supervisor's start-state window (0.08 rad) also bounds one step
+   even though the profile allows `max_step_rad: 0.35`.
 4. **Done in this change (HTTP process/deploy):** `PiperGatewayNode`
    (`jcheng_piper_gateway`) serves the stack on loopback and refuses to start
    without `enable_motion:=true` and a token. `deploy/piper-cell/` gains a

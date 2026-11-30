@@ -50,6 +50,8 @@ from .piper_readonly import (
 
 TRAJECTORY_KIND = "JOINT_TRAJECTORY"
 TRAJECTORY_PROFILES = {"moveit", "fast"}
+STEP_KIND = "JOINT_STEP"
+STEP_PROFILES = {"step", "pose"}
 
 
 class PiperBridge:
@@ -144,6 +146,31 @@ class PiperTrajectoryExecutor:
             math.radians(state.joints_deg[name])
             for name in self.profile.joint_names
             if name in state.joints_deg
+        ]
+
+    def _motion_points(
+        self, command: MotionCommand, state: PiperChannelState
+    ) -> list[tuple[list[float], float]]:
+        """Resolve a command to ``(positions_rad, time_from_start)`` points.
+
+        A JOINT_STEP has no explicit trajectory: its start is the measured pose
+        and its single target is applied at ``duration_s``. The safety
+        supervisor has already checked the step magnitude and duration.
+        """
+        if command.kind == STEP_KIND:
+            start = self._positions_rad(state)
+            target = list(start)
+            for name, value in zip(command.joint_names, command.target_positions):
+                target[self.profile.joint_order.index(name)] = float(value)
+            return [(start, 0.0), (target, float(command.duration_s))]
+        trajectory = command.trajectory
+        if trajectory is None:
+            raise MotionRejected(
+                ErrorCode.INVALID_COMMAND, "trajectory is missing"
+            )
+        return [
+            (list(point.positions), float(point.time_from_start))
+            for point in trajectory.points
         ]
 
     def _robot_state(self, state: PiperChannelState, now: float) -> RobotState:
@@ -323,11 +350,18 @@ class PiperTrajectoryExecutor:
     # ---- validation ------------------------------------------------------
 
     def _check_command(self, command: MotionCommand) -> None:
-        if command.kind != TRAJECTORY_KIND:
-            raise MotionRejected(
-                ErrorCode.UNKNOWN_KIND,
-                f"PiPER executor supports {TRAJECTORY_KIND} only",
-            )
+        if command.kind == TRAJECTORY_KIND:
+            self._check_trajectory(command)
+            return
+        if command.kind == STEP_KIND:
+            self._check_step(command)
+            return
+        raise MotionRejected(
+            ErrorCode.UNKNOWN_KIND,
+            f"PiPER executor supports {TRAJECTORY_KIND} and {STEP_KIND} only",
+        )
+
+    def _check_trajectory(self, command: MotionCommand) -> None:
         if command.profile not in TRAJECTORY_PROFILES:
             raise MotionRejected(
                 ErrorCode.UNKNOWN_PROFILE,
@@ -341,6 +375,44 @@ class PiperTrajectoryExecutor:
         if trajectory.joint_names != self.profile.joint_names:
             raise MotionRejected(
                 ErrorCode.INVALID_COMMAND, "joint order must match the robot profile"
+            )
+
+    def _check_step(self, command: MotionCommand) -> None:
+        """A joint step is a measured-start, single-target move.
+
+        The safety supervisor owns the step magnitude, duration and limit
+        checks; this local check keeps the shape and joint names sound so the
+        executor can build the two-point move after it reads the bus.
+        """
+        if command.profile not in STEP_PROFILES:
+            raise MotionRejected(
+                ErrorCode.UNKNOWN_PROFILE,
+                f"profile {command.profile!r} is not a step profile",
+            )
+        names = list(command.joint_names or [])
+        targets = list(command.target_positions or [])
+        if not names or len(names) != len(targets):
+            raise MotionRejected(
+                ErrorCode.INVALID_COMMAND, "joint names and targets must align"
+            )
+        if command.profile == "step" and len(names) != 1:
+            raise MotionRejected(
+                ErrorCode.INVALID_COMMAND, "step requires exactly one joint"
+            )
+        if len(set(names)) != len(names):
+            raise MotionRejected(ErrorCode.INVALID_COMMAND, "duplicate joint")
+        for name, value in zip(names, targets):
+            if name not in self.profile.joint_names:
+                raise MotionRejected(
+                    ErrorCode.INVALID_COMMAND, f"unknown joint {name}"
+                )
+            if not math.isfinite(float(value)):
+                raise MotionRejected(
+                    ErrorCode.INVALID_COMMAND, f"{name} target must be finite"
+                )
+        if command.duration_s is None or float(command.duration_s) <= 0:
+            raise MotionRejected(
+                ErrorCode.INVALID_COMMAND, "duration_s is required for a step"
             )
 
     # ---- execution -------------------------------------------------------
@@ -420,15 +492,19 @@ class PiperTrajectoryExecutor:
             )
         previous = self._joint_mdeg(state)
         try:
+            points = self._motion_points(command, state)
+        except MotionRejected as exc:
+            return self._rejected(command, exc.code, exc.message, self._now())
+        try:
             self.authority.piper_send_joint_targets(command, previous, self._now())
         except MotionRejected as exc:
             return self._unknown(command, self._now(), str(exc), state)
 
         previous_time = 0.0
         period = 1.0 / self.rate_hz
-        for point in command.trajectory.points[1:]:  # type: ignore[union-attr]
-            target = tuple(self._rad_to_mdeg(value) for value in point.positions)
-            duration = max(0.05, float(point.time_from_start) - previous_time)
+        for positions, time_from_start in points[1:]:
+            target = tuple(self._rad_to_mdeg(value) for value in positions)
+            duration = max(0.05, float(time_from_start) - previous_time)
             ticks = max(1, int(math.ceil(duration * self.rate_hz)))
             next_tick = time.monotonic()
             for tick in range(1, ticks + 1):
@@ -465,7 +541,7 @@ class PiperTrajectoryExecutor:
                 if delay > 0:
                     time.sleep(delay)
             previous = target
-            previous_time = float(point.time_from_start)
+            previous_time = float(time_from_start)
 
         # Final bus-confirmed settle.
         deadline = time.monotonic() + self.settle_s + 0.5
@@ -527,18 +603,18 @@ class PiperTrajectoryExecutor:
         )
 
     def validate(self, command: MotionCommand, now: float | None = None):
-        """Validate a trajectory, or reject an unsupported kind locally.
+        """Validate a trajectory or joint step, or reject an unsupported kind.
 
-        The safety supervisor knows JOINT_STEP/GRIPPER too; without this local
-        kind check the HTTP/DDS validate route could approve a command this
-        executor can never run.
+        The safety supervisor knows GRIPPER too; without this local kind check
+        the HTTP/DDS validate route could approve a command this executor can
+        never run (the PiPER bridge never enables motor 7, so no gripper).
         """
         now = self._now(now)
-        if command.kind != TRAJECTORY_KIND:
+        if command.kind not in (TRAJECTORY_KIND, STEP_KIND):
             return self._rejected_report(
                 now,
                 ErrorCode.UNKNOWN_KIND.value,
-                f"PiPER executor supports {TRAJECTORY_KIND} only",
+                f"PiPER executor supports {TRAJECTORY_KIND} and {STEP_KIND} only",
             )
         try:
             self._check_command(command)

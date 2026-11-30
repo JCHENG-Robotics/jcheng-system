@@ -257,12 +257,94 @@ def test_validate_exposes_the_authority_report() -> None:
     assert report.point_count == 2
 
 
-def test_validate_rejects_a_non_trajectory_command() -> None:
+def _step_command(
+    profile,
+    contract,
+    lease,
+    *,
+    duration_s: float = 1.0,
+    target_rad: float = 0.05,
+    joint: str = "joint1",
+) -> MotionCommand:
+    return MotionCommand.from_dict(
+        {
+            "intent_id": "piper-step",
+            "idempotency_key": "piper-step",
+            "lease_id": lease.lease_id,
+            "holder": "operator",
+            "source": "test",
+            "kind": "JOINT_STEP",
+            "profile": "step",
+            "contract": contract.version.to_dict(),
+            "joint_names": [joint],
+            "target_positions": [target_rad],
+            "duration_s": duration_s,
+            "max_velocity_rad_s": 0.35,
+            "verify_bus": True,
+            "require_measured_state": True,
+        }
+    )
+
+
+def test_step_completes_with_bus_verification() -> None:
     profile, contract, executor, bridge, lease = _setup()
-    command = _command(profile, contract, lease)
-    command.kind = "JOINT_STEP"
-    command.profile = "step"
-    command.trajectory = None
+    result = executor.execute(_step_command(profile, contract, lease, target_rad=0.05))
+    assert result.outcome == "COMPLETED", result
+    assert result.bus_verified is True
+    assert bridge.enable_calls == 1
+    assert bridge.mode_calls == 1
+    assert bridge.quick_stops == 0
+    assert abs(bridge.joints["joint1"] - math.degrees(0.05)) < 0.2
+    # Untargeted joints stay at their measured start.
+    assert abs(bridge.joints["joint4"] - START_DEG["joint4"]) < 0.2
+
+
+def test_step_beyond_the_start_state_window_is_rejected() -> None:
+    # The safety supervisor applies start_state_max_distance_rad (0.08) to a
+    # step's target, so a 0.1 rad step is refused even though the step profile
+    # allows 0.35 rad.
+    profile, contract, executor, bridge, lease = _setup()
+    result = executor.execute(_step_command(profile, contract, lease, target_rad=0.1))
+    assert result.outcome == "REJECTED", result
+    assert result.reason_code == "START_STATE"
+    assert bridge.sent == []
+    assert bridge.enable_calls == 0
+
+
+def test_validate_approves_a_step() -> None:
+    profile, contract, executor, bridge, lease = _setup()
+    report = executor.validate(_step_command(profile, contract, lease))
+    assert report.approved is True, report
+    assert report.duration_s == 1.0
+
+
+def test_step_beyond_the_profile_limit_is_rejected() -> None:
+    profile, contract, executor, bridge, lease = _setup()
+    result = executor.execute(
+        _step_command(profile, contract, lease, target_rad=0.5)
+    )
+    assert result.outcome == "REJECTED", result
+    assert result.reason_code == "STEP_LIMIT"
+    assert bridge.sent == []
+    assert bridge.enable_calls == 0
+
+
+def test_step_rejects_an_unknown_joint() -> None:
+    profile, contract, executor, bridge, lease = _setup()
+    result = executor.execute(
+        _step_command(profile, contract, lease, joint="joint9")
+    )
+    assert result.outcome == "REJECTED", result
+    assert result.reason_code == "INVALID_COMMAND"
+    assert bridge.sent == []
+    assert bridge.enable_calls == 0
+
+
+def test_validate_rejects_an_unsupported_kind() -> None:
+    profile, contract, executor, bridge, lease = _setup()
+    command = _step_command(profile, contract, lease)
+    command.kind = "GRIPPER"
+    command.profile = "gripper"
     report = executor.validate(command)
     assert report.approved is False
     assert report.reason_code == "UNKNOWN_KIND"
