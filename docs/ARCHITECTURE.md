@@ -37,7 +37,9 @@ gateway/testkit 入口和 bringup launch。**M3 不实现 ROS service/action 传
 
 只读桥在 `jcheng_hardware/readonly.py`，没有 publish/write API；ROS 节点只
 创建 `RobotState`/`SafetyState` 发布者和 `GetBusServoState` 客户端。M4 不运行
-运动、租约或使能节点。域 41/42 的配置已准备，域 0→41/42 桥接留到 M5。
+运动、租约或使能节点。域 41/42 的配置已准备；只读 telemetry 可用
+`jcheng_state_relay` 从 0/41 原样复制到能力域 42（见 `docs/STATE-RELAY.md`），
+运动域的 0→41 桥接仍留到 M5。
 
 ## 1.2 M5.1 ROS 传输（Mock）
 

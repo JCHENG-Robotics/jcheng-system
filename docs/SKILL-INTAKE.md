@@ -2,8 +2,11 @@
 
 > Status: **core and runtime subscriber implemented (2026-11-30), mock/simulation
 > only.** `jcheng-interfaces` v0.5.0 is pinned in `configs/contract.yaml` and the
-> lock; the domain-42 observation relays and any production telemetry relay are
-> still external. No hardware path and no motion authorization are implied.
+> lock; the domain-42 state relay is implemented in this repository
+> (`docs/STATE-RELAY.md`) and the camera relay in `jcheng-perception`. Neither
+> is deployed on a real cell, and the learning node's camera-key binding is a
+> deployment decision. No hardware path and no motion authorization are
+> implied.
 
 ## 1. Purpose
 
@@ -61,14 +64,20 @@ policy-card hash allow-list; the default empty set rejects every intent.
 
 The runtime state tap on the capability domain is the mock tap
 (`commanded`/`timed`) or the simulation bridge tap (`measured`/`simulated`).
-The learning node requires `measured`, so the mock tap is refused by design;
-the production measured/bus relay is still missing.
+The learning node requires `measured`, so the mock tap is refused by design.
+For the production measured/bus path, `jcheng_state_relay`
+(`docs/STATE-RELAY.md`) copies `/jcheng/telemetry/state` from domain 0/41 to 42
+unchanged; it does not relabel a non-measured sample.
 
 ## 4. Not in this slice
 
-- The domain-42 state and camera relays. The M5 runtime mock tap is
-  `commanded`/`timed` (the learning node refuses it); the simulation bridge tap
-  is `measured`/`simulated`; the production telemetry relay is missing.
+- Deployment of the domain-42 relays on a real cell. The relays exist in code
+  (`docs/STATE-RELAY.md`; `jcheng-perception` `docs/RELAY.md`); the runtime mock
+  tap is `commanded`/`timed` (the learning node refuses it) and the simulation
+  bridge tap is `measured`/`simulated`, so the mock closed loop runs the runtime
+  directly on 42.
+- Binding the learning node's camera keys (`top`, `left_wrist`) to the PiPER
+  cell's actual camera sources: a deployment decision, not a rename.
 - Any hardware execution, lease acquisition by the policy, or motion claim.
 - A production deployment restart: the runtime and the deployed gateway must
   be started from the v0.5.0 code after this migration.

@@ -25,7 +25,7 @@ JCHENG Robotics 的特权运行时与系统集成点。
 | `jcheng_gateway` | Mock HTTP 网关入口 |
 | `jcheng_guard` | 发布者白名单诊断 |
 | `jcheng_testkit` | S1–S17 场景运行器 |
-| `jcheng_telemetry` | 只读遥测缓存、只读网关、预检、证据、短时探针 |
+| `jcheng_telemetry` | 只读遥测缓存、只读网关、预检、证据、短时探针、`jcheng_state_relay`（域 0/41 → 42 的 `RobotState` 原样复制） |
 | `jcheng_runtime` | M5.1 ROS 传输：租约/安全/校验服务、`ExecuteMotion` action、停止锁存（Mock） |
 | `jcheng_vendor` | M5.2 受监督 ArmPi 硬件运行时（单关节/夹爪、`/servo_controller`、总线复核）；PiPER X CAN 协议、follower 桥、轨迹执行器、HTTP/DDS 网关表面 |
 | `jcheng_moveit` | M6 S17 plan-only goal 构建/校验；不执行 MoveIt |
@@ -77,7 +77,9 @@ HTTP client
 - 只发布 `RobotState`/`SafetyState`；没有命令发布者。
 - 只调用 `GetBusServoState`，只设置 `get_position=1`，舵机 ID 1..6 严格递增。
 - 不打开串口/设备；不重启厂商容器；不使能、不租约、不运动。
-- M4 遥测运行在域 0；41/42 配置已准备，域桥接尚未实现。
+- M4 遥测运行在域 0；41/42 配置已准备；只读 telemetry 可用
+  `jcheng_state_relay` 从 0/41 原样复制到能力域 42（`docs/STATE-RELAY.md`），
+  运动域的 0→41 桥接尚未实现。
 
 ### 2.2 M5.1 ROS 传输（Mock）
 
@@ -130,7 +132,7 @@ source /opt/ros/humble/setup.bash
 colcon build --base-paths ros2_ws/src
 source install/setup.bash
 
-# 231 项离线测试（核心、场景、只读、vendor、PiPER mock）
+# 273 项离线测试（核心、场景、只读、vendor、PiPER mock）
 python3 -m pytest -q
 
 # M5.1 Mock ROS 传输：5 项服务/action/停止测试（需要 ROS 环境）
@@ -148,6 +150,9 @@ ros2 run jcheng_telemetry jcheng_readonly_probe \
   --root . --duration-s 3 --interval-s 0.2 \
   --out e2e/reports/m4-readonly.json \
   --evidence e2e/reports/m4-readonly.jsonl
+
+# 把只读 RobotState 原样复制到能力域 42（M3 学习节点消费）
+ros2 run jcheng_telemetry jcheng_state_relay --config configs/state_relay.yaml
 ```
 
 Mock 网关需要 token：
