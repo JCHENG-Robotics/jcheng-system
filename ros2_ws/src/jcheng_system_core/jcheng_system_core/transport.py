@@ -182,8 +182,14 @@ class CellTarget:
         if center.shape != (3,) or not np.all(np.isfinite(center)):
             raise TransportError("cell target center_m must be 3 finite values")
         transform = _rigid_matrix(raw.get("transform"), "cell target transform")
-        if np.linalg.norm(transform[:3, 3] - center) > 1e-6:
-            raise TransportError("cell target center_m does not match its transform")
+        # The perception tool reports the median centre over the samples and
+        # the transform of the lowest-RMS frame; they differ by the observed
+        # spread (sub-millimetre for a static board). Allow a small sanity
+        # bound instead of requiring bit equality.
+        if np.linalg.norm(transform[:3, 3] - center) > 5e-3:
+            raise TransportError(
+                "cell target center_m and transform disagree by more than 5 mm"
+            )
         rms = raw.get("reprojection_rms_px")
         return cls(
             center_m=center,
