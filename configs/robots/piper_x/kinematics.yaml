@@ -1,0 +1,26 @@
+# PiPER X arm kinematics for the ROS-free Cartesian planner.
+#
+# Derived from the MIT-licensed agx_arm_urdf@680fa925 description already
+# pinned by profile.yaml (urdf sha256 below). six revolute joints, base_link ->
+# link6, joint signs positive. Verified against the 2026-11-30 cell touch
+# points to <= 0.3 mm (jcheng-perception evidence/calibration_20261130_cell_frame/).
+#
+# These numbers are a planning model, not a physical-accuracy claim. The
+# profile's URDF limits remain simulation-only until the extremes are measured
+# (deploy/piper-cell/README.md). The TCP is NOT here: the measured 150 mm
+# flange-to-fingertip tool is a per-cell asset supplied by the caller.
+schema: jcheng.system.arm_kinematics.v1
+chain: arm
+base_link: base_link
+tip_link: link6
+joints: [joint1, joint2, joint3, joint4, joint5, joint6]
+links:
+  - {xyz: [0.0, 0.0, 0.123], rpy: [0.0, 0.0, 3.141592653589793]}
+  - {xyz: [0.0, 0.0, 0.0], rpy: [-1.5707963267948966, -3.005806, -3.141592653589793]}
+  - {xyz: [0.28503, 0.0, 0.0], rpy: [0.0, 0.0, 2.8380798]}
+  - {xyz: [0.27364, 0.0, 0.0], rpy: [0.0, 0.0, 0.0806342]}
+  - {xyz: [0.07466, 0.0, 0.0], rpy: [-1.5707963267948966, 1.5707963267948966, 0.0]}
+  - {xyz: [0.0, -0.035, 0.0], rpy: [1.5707963267948966, 0.0, 0.0]}
+source:
+  urdf_sha256: "sha256:93eb2a84d01df81566a3c1ed275626d93a1c4275564a30c7899a35a672e265bb"
+  note: "chain values match the URDF preset used by the 2026-11-30 cell calibration"
