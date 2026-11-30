@@ -9,6 +9,9 @@ domains:
 processes:
   jcheng_hardware: [0, 41]
   jcheng_telemetry: [0, 41]
+  # Explicit bridge: the only system process on both the telemetry plane and
+  # the capability plane. It copies RobotState unchanged (read-only telemetry).
+  jcheng_state_relay: [0, 41, 42]
   jcheng_safety: [41]
   jcheng_authority: [42]
   jcheng_motion_frontend: [42]

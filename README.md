@@ -28,7 +28,7 @@ The privileged runtime and system integration point for JCHENG Robotics.
 | `jcheng_gateway` | Mock HTTP gateway entry point |
 | `jcheng_guard` | Publisher-allowlist diagnostic |
 | `jcheng_testkit` | S1–S17 scenario runner |
-| `jcheng_telemetry` | Read-only telemetry cache, read-only gateway, preflight, evidence, short probe |
+| `jcheng_telemetry` | Read-only telemetry cache, read-only gateway, preflight, evidence, short probe, `jcheng_state_relay` (domain 0/41 -> 42 `RobotState` copy) |
 | `jcheng_runtime` | M5.1 ROS transport: lease/safety/validation services, `ExecuteMotion` action, stop latch (mock) |
 | `jcheng_vendor` | M5.2 supervised ArmPi hardware runtime (single joint/gripper, `/servo_controller`, bus verification); PiPER X CAN protocol, follower bridge, trajectory executor, HTTP/DDS gateway surfaces |
 | `jcheng_moveit` | M6 S17 plan-only goal construction/validation; does not execute MoveIt |
@@ -147,7 +147,7 @@ source /opt/ros/humble/setup.bash
 colcon build --base-paths ros2_ws/src
 source install/setup.bash
 
-# 231 offline tests (core, scenarios, read-only, vendor, PiPER mock)
+# 273 offline tests (core, scenarios, read-only, vendor, PiPER mock)
 python3 -m pytest -q
 
 # M5.1 mock ROS transport: 5 service/action/stop tests (needs a ROS install)
@@ -170,6 +170,9 @@ ros2 run jcheng_telemetry jcheng_readonly_probe \
   --root . --duration-s 3 --interval-s 0.2 \
   --out e2e/reports/m4-readonly.json \
   --evidence e2e/reports/m4-readonly.jsonl
+
+# Copy read-only RobotState to the capability domain 42 (M3 learning node)
+ros2 run jcheng_telemetry jcheng_state_relay --config configs/state_relay.yaml
 ```
 
 The mock gateway needs a token:

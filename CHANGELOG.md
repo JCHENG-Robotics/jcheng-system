@@ -20,6 +20,18 @@ All notable changes to this project are documented here. Format based on
   `start_state_max_distance_rad` (0.08 rad) applies to a step target, so a
   single step is effectively capped at 0.08 rad even though the profile's
   `max_step_rad` is 0.35. Tests: `tests/test_piper_executor.py`.
+- Domain-42 state relay (2026-11-30): new ROS-free
+  `jcheng_system_core.state_relay` config parser and the
+  `jcheng_telemetry` console script `jcheng_state_relay`, which copies
+  `/jcheng/telemetry/state` (`RobotState`) from the telemetry domain (0 in
+  readonly mode, 41 on the M5 privileged plane) to the capability domain 42
+  with two `rclpy` contexts in one process. Header stamp, seq, `truth` and
+  `verification` are unchanged; a `commanded`/`timed` sample is never
+  relabeled and non-measured truth is logged once. The sink must be 42, the
+  source must be 0 or 41, and validation happens before any DDS context is
+  created. `configs/domains.yaml` records the process as the explicit bridge
+  `jcheng_state_relay: [0, 41, 42]`. 6 ROS-free config tests and 3 local Jazzy
+  two-context tests (41 -> 42) pass; real deployment is Unverified.
 - Skill-intent intake (2026-11-30): the `jcheng_runtime` subscribes to
   `/jcheng/intent/skill` (best effort depth 1), validates the v0.5.0
   `SkillIntent`, resolves the active arm lease (the policy holds none), samples

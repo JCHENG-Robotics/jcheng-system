@@ -23,7 +23,8 @@
 | ArmPi Ultra runtime image | Complete (2026-11-25) | `armpi-ultra:flatten-20261125`, 7.1 GB; `deploy/armpi-ultra/docs/ACCEPTANCE-20261125.md` |
 | M6 S14 base / full G8 | Not started — ArmPi platform `Frozen` 2026-11-28; will not start | — |
 | Teleoperation intake core + ROS subscriber + test-only simulation bridge (ArmPi, Gate-2; PiPER X core) | Complete, mock/simulation only (2026-11-26); domain-42 Gate-2 L3 and Humble build/tests pass | `tests/test_teleop.py`; `tests_ros/test_teleop_runtime.py`; `e2e/reports/20261126_teleop_sim/`; `e2e/reports/20261126_teleop_humble/`; `docs/TELEOP-INTAKE.md` |
-| Skill-intent intake (M3) | Complete, mock/simulation only (2026-11-30): ROS-free core + Jazzy runtime subscriber; no domain-42 relays or hardware | `tests/test_skill_intake.py`; `tests_ros/test_teleop_runtime.py`; `docs/SKILL-INTAKE.md` |
+| Skill-intent intake (M3) | Complete, mock/simulation only (2026-11-30): ROS-free core + Jazzy runtime subscriber; domain-42 state relay added (not deployed), camera relay in `jcheng-perception`; no hardware | `tests/test_skill_intake.py`; `tests_ros/test_teleop_runtime.py`; `docs/SKILL-INTAKE.md`; `docs/STATE-RELAY.md` |
+| Domain-42 state relay | Complete, local Jazzy only (2026-11-30) | `tests/test_state_relay.py` (6), `tests_ros/test_state_relay.py` (3); `docs/STATE-RELAY.md`; deployment Unverified |
 | PiPER X P2 read-only CAN profile | Partially verified (2026-11-28) | 30 min passive, `tx_packets=0`, decoded joints match `piper_sdk` 0.6.2; `e2e/reports/20261128_piper_readonly/` |
 | PiPER trajectory core, follower bridge, HTTP stack | Complete, offline (2026-11-29) | `jcheng_vendor/piper_control.py`, `piper_executor.py`, `piper_bridge.py`, `piper_stack.py`; unit tests |
 | PiPER HTTP gateway on the Orin | Verified, read-only (2026-11-29) | unit `active`, `/v1/health` 200, `DISARMED`, tx unchanged; `deploy/piper-cell/evidence/20261129_gateway_start/` |

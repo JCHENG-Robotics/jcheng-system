@@ -31,7 +31,7 @@
 | M3 pytest | L1 | pass — 16 tests | CI `m3-mock` |
 | Gateway WebSocket `/v1/ws/state` | L2 | pass — 6 tests (mock + read-only gateways, auth, upgrade, ping) | `tests/test_gateway_ws.py` |
 | M4 offline pytest | L1 | pass — 28 tests (27 pass, 1 conditional skip) | CI `m4-readonly` |
-| Full offline pytest suite | L1 | pass — 231 tests (local run 2026-11-30) | `tests/`; `python3 -m pytest -q` |
+| Full offline pytest suite | L1 | pass — 273 tests (local run 2026-11-30) | `tests/`; `python3 -m pytest -q` |
 | M4 read-only probe | L2 | pass — `writes=0`, measured samples > 0 | `e2e/reports/m4-readonly.json` |
 | M4 hardware read-only | L5 | pass — 30 min, 1799/1799 `measured`, `writes=0` | `jcheng-manipulation/docs/ecosystem/evidence/m4-readonly-20261123/` |
 | ArmPi Ultra image rebuild + publish | L5 | pass — 20 nodes / 60 topics identical, colour ~6.5 Hz, aligned depth ~3.9 Hz, reboot persistent | `deploy/armpi-ultra/docs/ACCEPTANCE-20261125.md` |
@@ -43,6 +43,7 @@
 | ArmPi Ultra image rebuild | L5 | pass — 7.1 GB image preserves 20 nodes / 60 topics and survives reboot | `deploy/armpi-ultra/docs/ACCEPTANCE-20261125.md` |
 | Teleop intake (system core) | L2 | pass — 7 tests (step, lease, sequence, deadman, timeout, stop, mode) | `tests/test_teleop.py` |
 | Teleop ROS subscriber | L2 | pass — 3 tests (step, deadman release, safety stop) | `tests_ros/test_teleop_runtime.py` |
+| State relay (domain 0/41 -> 42) | L1 | pass — 6 parser + 3 two-context tests (local Jazzy) | `tests/test_state_relay.py`; `tests_ros/test_state_relay.py`; `docs/STATE-RELAY.md` |
 | Teleop simulation bridge (ArmPi/Gate-2) | L3 | pass — ArmPi joint1 0→0.205 rad; Gate-2 both joints ≈±0.125 rad on domain 42 | `e2e/reports/20261126_teleop_sim/`; `e2e/reports/20261126_teleop_sim_gate2/`; `e2e/reports/20261126_teleop_domain42/` |
 | P0 concurrency probe C1–C5 | L3 | pass — zero double terminals; 30-iteration stop/execute stress | `e2e/reports/20261126_concurrency_probe_r2/` |
 | PiPER X P2 read-only CAN | L5 | partial, read-only — 30 min, `tx_packets=0` on both channels, decoded joints match `piper_sdk` 0.6.2 | `e2e/reports/20261128_piper_readonly/` |
@@ -187,6 +188,16 @@
   latches `SAFETY_FAULT` on a non-normal `arm_status` or unexpected `ctrl_mode`.
   Mock tests cover the behaviour; hardware validation is pending.
 
+### State relay to the capability plane (2026-11-30)
+
+- `jcheng_state_relay` copies `RobotState` from domain 41 to domain 42 with two
+  rclpy contexts; the copy keeps header stamp, seq, `truth` and `verification`
+  unchanged (no relabel, no re-stamp). 6 ROS-free config tests and 3 local
+  Jazzy two-context tests pass; a non-42 sink or a source outside 0/41 is
+  rejected before any DDS context is created.
+- **Unverified:** the real Pi/laptop topology, CycloneDDS discovery, timing at
+  10 Hz and a systemd unit. No hardware session was involved.
+
 ## 4. Not verified
 
 | Item | Reason | Risk |
@@ -233,10 +244,13 @@
 now subscribes to `/jcheng/intent/skill`, validates the proposal, resolves the
 active arm lease (the policy holds none) and converts the chunk into bounded
 `JOINT_STEP`s through the arbiter. This is a mock/simulation path: the
-domain-42 observation relays and any hardware session remain out of scope, and
-the acceptance status stays `inconclusive` for hardware. The runtime and the
-deployed gateway must be restarted from the v0.5.0 code; the lock pins
-applications `422ac42a`, studio `c420a8d` and teleop `b0c3da0`.
+domain-42 state relay exists (`docs/STATE-RELAY.md`) and the camera relay is in
+`jcheng-perception` (`docs/RELAY.md`), but neither is deployed on a real cell
+and the learning node's camera-key binding is a deployment decision. Any
+hardware session remains out of scope, and the acceptance status stays
+`inconclusive` for hardware. The runtime and the deployed gateway must be
+restarted from the v0.5.0 code; the lock pins applications `422ac42a`, studio
+`c420a8d` and teleop `b0c3da0`.
 
 ## 6. Sign-off
 

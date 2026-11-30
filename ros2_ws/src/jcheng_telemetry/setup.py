@@ -21,6 +21,7 @@ setup(
         "console_scripts": [
             "jcheng_telemetry_node = jcheng_telemetry.node:main",
             "jcheng_readonly_probe = jcheng_telemetry.probe:main",
+            "jcheng_state_relay = jcheng_telemetry.state_relay:main",
         ]
     },
 )
