@@ -1,8 +1,9 @@
-# Skill-intent intake (M3, mock core)
+# Skill-intent intake (M3, mock core + runtime)
 
-> Status: **core implemented (2026-11-30), mock-only.** The runtime subscriber,
-> the interfaces v0.5.0 pin update and the domain-42 observation relays are not
-> in this slice. No hardware path and no motion authorization are implied.
+> Status: **core and runtime subscriber implemented (2026-11-30), mock/simulation
+> only.** `jcheng-interfaces` v0.5.0 is pinned in `configs/contract.yaml` and the
+> lock; the domain-42 observation relays and any production telemetry relay are
+> still external. No hardware path and no motion authorization are implied.
 
 ## 1. Purpose
 
@@ -48,13 +49,29 @@ without latching.
 Gripper positions are validated but **not executed** in this slice: the system
 gripper path is a separate `GRIPPER` motion and needs its own review.
 
+
+## 3.1 Runtime wiring
+
+`jcheng_runtime` subscribes to `/jcheng/intent/skill` with best effort depth 1
+(the learning publisher QoS), maps the message to `SkillIntentSample` and calls
+`SkillIntake.on_intent`; the 20 Hz runtime tick calls `skill.tick()`, which
+throttles itself to the 10 Hz step period. `/safety_stop` aborts the skill
+intake together with teleoperation. `skill_allowed_models` is a comma-separated
+policy-card hash allow-list; the default empty set rejects every intent.
+
+The runtime state tap on the capability domain is the mock tap
+(`commanded`/`timed`) or the simulation bridge tap (`measured`/`simulated`).
+The learning node requires `measured`, so the mock tap is refused by design;
+the production measured/bus relay is still missing.
+
 ## 4. Not in this slice
 
-- The runtime subscriber `/jcheng/intent/skill` and the message mapping.
-- The `jcheng-interfaces` v0.5.0 pin/lock update in this repository.
-- The domain-42 state and camera relays; the production state tap is
-  `measured`/`bus` and the M5 runtime mock tap is `commanded`/`timed`.
+- The domain-42 state and camera relays. The M5 runtime mock tap is
+  `commanded`/`timed` (the learning node refuses it); the simulation bridge tap
+  is `measured`/`simulated`; the production telemetry relay is missing.
 - Any hardware execution, lease acquisition by the policy, or motion claim.
+- A production deployment restart: the runtime and the deployed gateway must
+  be started from the v0.5.0 code after this migration.
 
 ## 5. Tests
 
@@ -63,3 +80,7 @@ contract/model/profile rejection, sequence rollback, joint-name/finite/shape
 rejection, unmeasured intent, observation-age bound, deadman abort, explicit
 stop latch, step-bound clamp, chunk progression, stale measured state and the
 diagnostic state view.
+
+`tests_ros/test_teleop_runtime.py::test_skill_subscriber_steps_through_arbiter`
+covers the ROS subscriber path end to end with the mock stack (50-step chunk,
+bounded first step, no latch).

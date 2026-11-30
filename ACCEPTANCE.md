@@ -226,6 +226,18 @@
 - The base is open-loop with no odometry.
 - The license review is pending; no `LICENSE` exists.
 
+## 5.1 Post-acceptance note — skill-intent intake (2026-11-30)
+
+`jcheng-interfaces` v0.5.0 (the `SkillIntent` release) is pinned in
+`configs/contract.yaml`, the lock and the CI tag clones. The `jcheng_runtime`
+now subscribes to `/jcheng/intent/skill`, validates the proposal, resolves the
+active arm lease (the policy holds none) and converts the chunk into bounded
+`JOINT_STEP`s through the arbiter. This is a mock/simulation path: the
+domain-42 observation relays and any hardware session remain out of scope, and
+the acceptance status stays `inconclusive` for hardware. The runtime and the
+deployed gateway must be restarted from the v0.5.0 code; the lock pins
+applications `422ac42a`, studio `c420a8d` and teleop `b0c3da0`.
+
 ## 6. Sign-off
 
 | Role | Name | Date |

@@ -15,9 +15,9 @@ def test_profile_and_contract(root: Path) -> None:
     assert profile.profile_hash.startswith("sha256:")
     assert profile.config_hash.startswith("sha256:")
     assert contract.version.major == 0
-    assert contract.version.minor == 3
+    assert contract.version.minor == 5
     assert contract.version.contract_hash.startswith("sha256:")
-    assert contract.interfaces_tag == "v0.3.0"
+    assert contract.interfaces_tag == "v0.5.0"
 
 
 def test_piper_v2_profile(root: Path) -> None:

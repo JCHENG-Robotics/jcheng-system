@@ -6,6 +6,21 @@ All notable changes to this project are documented here. Format based on
 
 ## [Unreleased]
 
+### Added
+
+- Skill-intent intake (2026-11-30): the `jcheng_runtime` subscribes to
+  `/jcheng/intent/skill` (best effort depth 1), validates the v0.5.0
+  `SkillIntent`, resolves the active arm lease (the policy holds none), samples
+  the chunk into bounded `JOINT_STEP`s through the arbiter and aborts on
+  `/safety_stop`. `skill_allowed_models` is a comma-separated policy-card hash
+  allow-list; empty rejects all. No hardware path.
+
+### Changed
+
+- Adopted `jcheng-interfaces` v0.5.0 (`SkillIntent`): the contract config, lock,
+  CI tag clones and docs move to v0.5.0 / `sha256:d2185f40…`; the lock pins
+  applications `422ac42a`, studio `c420a8d`, teleop `b0c3da0` on `>=0.5,<0.6`.
+
 ### Fixed
 
 - PiPER stop path (2026-11-29, offline fix; hardware validation pending):
