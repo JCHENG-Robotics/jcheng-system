@@ -1,0 +1,42 @@
+# Minimal cell registry fixture for the system-side transport client tests.
+# Values are copied from the measured 2026-11-30 PiPER cell registry
+# (jcheng-perception/config/cell_piper_x.yaml); the fixture keeps the system
+# tests independent of another checkout. Real runs point --cell at that file.
+schema: jcheng.perception.cell_frame.v1
+cell:
+  id: cell_piper_x_20261130
+  root_frame: cell
+  base_frame: base_link
+  basis: measured
+transforms:
+  - parent: cell
+    child: base_link
+    method: touch_points
+    calibration_id: calib_cell_to_base_20261130
+    date: "2026-11-30"
+    evidence: evidence/calibration_20261130_cell_frame/README.md
+    verification: Partially verified
+    matrix:
+      - [1.0, 0.0, 0.0, -0.056]
+      - [0.0, 1.0, 0.0, 0.0]
+      - [0.0, 0.0, 1.0, 0.01058]
+      - [0.0, 0.0, 0.0, 1.0]
+    residual:
+      translation_rms_mm: 4.7
+      rotation_rms_deg: 1.77
+      held_out_max_mm: 8.83
+      samples: 4
+tools:
+  - name: tcp_left
+    parent: flange_link
+    child: tcp_left
+    method: caliper
+    calibration_id: calib_tcp_left_20261130
+    date: "2026-11-30"
+    evidence: evidence/calibration_20261130_cell_frame/README.md
+    verification: Unverified
+    matrix:                     # T_flange_link_tcp_left
+      - [1.0, 0.0, 0.0, 0.0]
+      - [0.0, 1.0, 0.0, 0.0]
+      - [0.0, 0.0, 1.0, 0.150]
+      - [0.0, 0.0, 0.0, 1.0]

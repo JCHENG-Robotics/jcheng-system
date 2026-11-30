@@ -207,3 +207,16 @@ Rollback stops the host-side gateway and readers only. It does not change the
 arm firmware state and does not touch any vendor container. A stopped gateway
 does not disable torque on a held arm; use the vendor controls if the arm must
 be released.
+
+## 9. Transport MVE client (offline core)
+
+`transport_mve.py` turns a top-camera cell target (from
+`jcheng-perception/scripts/cell_target.py`), the measured cell registry and the
+Cartesian planner into a bounded `JOINT_TRAJECTORY` and submits it through the
+gateway. Default is plan-only; `--execute` needs the arm confirmation phrase.
+The gateway round trip is tested against the in-process PiPER stack with a fake
+bridge; no real transport has run. See
+[`../../docs/TRANSPORT-MVE.md`](../../docs/TRANSPORT-MVE.md).
+
+The §7 stop-path warning still applies to any motion: the hold-at-measured fix
+is not hardware-verified yet.
