@@ -72,6 +72,10 @@ class PiperBridge:
     def hold(self) -> int:
         raise NotImplementedError
 
+    def hold_pose(self, joints_mdeg: tuple[int, ...]) -> int:
+        """Hold at an explicit measured pose (stop path; no lease)."""
+        raise NotImplementedError
+
     def quick_stop(self) -> int:
         raise NotImplementedError
 
@@ -232,11 +236,56 @@ class PiperTrajectoryExecutor:
             cache=False,
         )
 
+    def _hold_at_measured(self, hold_s: float = 0.5) -> bool:
+        """Hold at the latest measured pose instead of the vendor e-stop.
+
+        The 2026-11-29 hardware stop test proved that
+        ``0x150 emergency_stop=0x01`` is not a hold on this firmware: the
+        controller enters EMERGENCY_STOP/STANDBY and the arm can sag. The
+        normal stop therefore streams ``JointCtrl`` at the measured pose and
+        re-reads feedback. The vendor quick stop is only a last resort when
+        feedback is unavailable.
+        """
+        started = time.monotonic()
+        try:
+            state = self._read()
+        except MotionRejected:
+            self.authority.piper_quick_stop()
+            self.last_stop_latency_ms = (time.monotonic() - started) * 1000.0
+            return False
+        held = False
+        first = True
+        deadline = time.monotonic() + hold_s
+        while True:
+            target = self._joint_mdeg(state)
+            if self.authority.piper_hold_pose(target):
+                held = True
+                if first:
+                    self.last_stop_latency_ms = (
+                        time.monotonic() - started
+                    ) * 1000.0
+                    first = False
+            if time.monotonic() >= deadline:
+                break
+            time.sleep(0.05)
+            try:
+                state = self._read()
+            except MotionRejected:
+                break
+        return held
+
+    def _hold_pose_from_state(self, state: PiperChannelState) -> bool:
+        target = self._joint_mdeg(state)
+        held = False
+        for _ in range(3):
+            held = self.authority.piper_hold_pose(target) or held
+            time.sleep(0.05)
+        return held
+
     def _aborted(
         self, command: MotionCommand, now: float, message: str
     ) -> MotionResult:
-        self.authority.piper_quick_stop()
-        self.authority.piper_hold()
+        self._hold_at_measured(0.2)
         self.safety.end_motion()
         return self._result(
             command,
@@ -256,8 +305,10 @@ class PiperTrajectoryExecutor:
         state: PiperChannelState | None,
     ) -> MotionResult:
         self.safety.latch(ErrorCode.MOTION_OUTCOME_UNKNOWN, message)
-        self.authority.piper_quick_stop()
-        self.authority.piper_hold()
+        if state is not None:
+            self._hold_pose_from_state(state)
+        else:
+            self.authority.piper_quick_stop()
         self.safety.end_motion()
         return self._result(
             command,
@@ -502,32 +553,32 @@ class PiperTrajectoryExecutor:
     def stop(
         self, operator_id: str, reason: str, now: float | None = None
     ) -> StopResult:
-        """Operator stop: latch safety, quick-stop the vendor bus and hold.
+        """Operator stop: latch safety and hold at the measured pose.
 
-        This is the gateway-facing stop. It is deliberately stronger than the
-        in-process :meth:`request_stop`: a software stop latches the safety
-        supervisor, so the next motion needs an explicit reset. It does not
-        claim a physical stop.
+        This is the gateway-facing stop. It deliberately does **not** send the
+        vendor ``0x150 emergency_stop=0x01`` in the normal path: on this
+        firmware that enters EMERGENCY_STOP/STANDBY and the arm can sag. The
+        stop streams ``JointCtrl`` at the measured pose; the quick stop is
+        only used when feedback is unavailable. The stop still latches safety,
+        so the next motion needs an explicit reset, and it does not claim a
+        physical stop.
         """
         if not operator_id.strip():
             raise MotionRejected(
                 ErrorCode.INVALID_COMMAND, "operator_id is required"
             )
         requested_at = self._now(now)
-        started = time.monotonic()
         self._stop_event.set()
+        held = self._hold_at_measured(0.5)
         self.safety.latch(
             ErrorCode.SAFETY_STOP_LATCHED,
             f"software stop by {operator_id}: {reason}",
         )
-        quick_stopped = self.authority.piper_quick_stop()
-        held = self.authority.piper_hold()
-        self.last_stop_latency_ms = (time.monotonic() - started) * 1000.0
         self.safety.end_motion()
         message = (
-            "quick stop sent; hold sent"
-            if quick_stopped and held
-            else f"quick_stop={quick_stopped} hold={held}"
+            "measured pose hold sent"
+            if held
+            else "feedback unavailable; vendor quick stop fallback"
         )
         return StopResult(
             accepted=True,
@@ -539,10 +590,6 @@ class PiperTrajectoryExecutor:
         )
 
     def request_stop(self) -> bool:
-        """Abort the active trajectory; never requires a lease."""
-        started = time.monotonic()
+        """Abort the active trajectory and hold at the measured pose."""
         self._stop_event.set()
-        stopped = self.authority.piper_quick_stop()
-        self.authority.piper_hold()
-        self.last_stop_latency_ms = (time.monotonic() - started) * 1000.0
-        return stopped
+        return self._hold_at_measured(0.3)

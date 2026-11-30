@@ -85,6 +85,12 @@ class PiperCanBridge(PiperBridge):
         with self._send_lock:
             return self._bus.hold()
 
+    def hold_pose(self, joints_mdeg: tuple[int, ...]) -> int:
+        with self._send_lock:
+            return self._bus.send_joint_targets(
+                tuple(int(value) for value in joints_mdeg)
+            )
+
     def quick_stop(self) -> int:
         with self._send_lock:
             return self._bus.quick_stop()

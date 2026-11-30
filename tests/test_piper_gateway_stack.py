@@ -5,7 +5,9 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
 from jcheng_system_core.config import RobotProfile
+from jcheng_system_core.errors import MotionRejected
 from jcheng_system_core.gateway import GatewayApp
 from jcheng_vendor.piper_stack import PiperStack
 
@@ -83,7 +85,19 @@ def test_stop_reports_request_accepted_unverified() -> None:
     assert payload["accepted"] is True
     assert payload["confirmation"] == "request_accepted"
     assert payload["physical_stop"] == "unverified"
-    assert bridge.quick_stops >= 1
+    assert bridge.quick_stops == 0
+    assert bridge.hold_poses >= 1
+
+
+def test_stack_latches_when_the_arm_reports_a_fault() -> None:
+    profile = RobotProfile.from_file(
+        ROOT / "configs" / "robots" / "piper_x" / "profile.yaml"
+    )
+    bridge = FakePiperBridge(profile, arm_status=1)
+    stack = PiperStack.build(ROOT, bridge)
+    with pytest.raises(MotionRejected):
+        stack.sync_state()
+    assert stack.safety.current_state().stop_latched is True
 
 
 def test_state_route_reports_measured_piper_joints() -> None:

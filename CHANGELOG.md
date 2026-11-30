@@ -8,6 +8,19 @@ All notable changes to this project are documented here. Format based on
 
 ### Fixed
 
+- PiPER stop path (2026-11-29, offline fix; hardware validation pending):
+  `PiperTrajectoryExecutor.stop` now holds at the **measured** pose
+  (`piper_hold_pose`, 0.5 s of `JointCtrl`) instead of sending
+  `0x150 emergency_stop=0x01`. The 2026-11-29 in-flight test showed the
+  e-stop path puts the controller into EMERGENCY_STOP/STANDBY and the arm
+  sagged ~34° on j4/j5; a later `emergency_stop=0x02` replayed the pending
+  target. The vendor quick stop is now a fallback only when feedback is
+  unavailable. `PiperStack.sync_state` latches `SAFETY_FAULT` on a
+  non-normal `arm_status` or unexpected `ctrl_mode`, so `/v1/safety` no
+  longer shows `DISARMED` for an e-stopped arm. Mock tests cover
+  hold-at-measured, the fallback, the kind gate and the fault latch.
+  Failure evidence:
+  `deploy/piper-cell/evidence/20261129_stop_path_failure/`.
 - PiPER HTTP gateway deployment on the Orin (2026-11-29): the run script now
   executes `python3 -m jcheng_vendor.piper_gateway_node` from source with
   `jcheng_vendor` on `PYTHONPATH` instead of `ros2 run`, because the package's

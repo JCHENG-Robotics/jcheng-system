@@ -22,6 +22,7 @@ from typing import Any
 from jcheng_system_core.authority import LeaseManager
 from jcheng_system_core.config import ContractConfig, RobotProfile, load_contract
 from jcheng_system_core.evidence import EvidenceStore
+from jcheng_system_core.errors import ErrorCode, MotionRejected
 from jcheng_system_core.guard import PublisherGuard
 from jcheng_system_core.hardware_authority import HardwareAuthority
 from jcheng_system_core.models import ContractVersion, MotionCommand, RobotState
@@ -30,7 +31,11 @@ from jcheng_system_core.timebase import Clock
 
 from .executor import BusSample
 from .piper_executor import PiperBridge, PiperTrajectoryExecutor
-from .piper_readonly import PiperChannelState
+from .piper_readonly import (
+    CTRL_MODE_CAN,
+    CTRL_MODE_STANDBY,
+    PiperChannelState,
+)
 
 
 class PiperGatewayHardware:
@@ -81,6 +86,12 @@ class PiperGatewayHardware:
 
     def hold(self) -> int:
         return self._bridge.hold()
+
+    def hold_pose(self, joints_mdeg: tuple[int, ...]) -> int:
+        hold = getattr(self._bridge, "hold_pose", None)
+        if not callable(hold):
+            hold = self._bridge.send_joint_targets
+        return hold(tuple(int(value) for value in joints_mdeg))
 
     def quick_stop(self) -> int:
         return self._bridge.quick_stop()
@@ -211,8 +222,26 @@ class PiperStack:
     # -- lifecycle ---------------------------------------------------------
 
     def sync_state(self) -> None:
-        self.hardware.read_state(0.2)
-        self.safety.update_state(self.hardware.state(self.clock.now()), self.clock.now())
+        state = self.hardware.read_state(0.2)
+        status = state.status
+        if status is None:
+            message = "PiPER feedback status is missing"
+            self.safety.latch(ErrorCode.SAFETY_FAULT, message)
+            raise MotionRejected(ErrorCode.SAFETY_FAULT, message)
+        if status.is_fault:
+            message = (
+                f"PiPER arm_status=0x{status.arm_status:02X} "
+                f"err_code=0x{status.err_code:04X}"
+            )
+            self.safety.latch(ErrorCode.SAFETY_FAULT, message)
+            raise MotionRejected(ErrorCode.SAFETY_FAULT, message)
+        if status.ctrl_mode not in (CTRL_MODE_STANDBY, CTRL_MODE_CAN):
+            message = f"PiPER ctrl_mode=0x{status.ctrl_mode:02X} is not standby/CAN"
+            self.safety.latch(ErrorCode.SAFETY_FAULT, message)
+            raise MotionRejected(ErrorCode.SAFETY_FAULT, message)
+        self.safety.update_state(
+            self.hardware.state(self.clock.now()), self.clock.now()
+        )
 
     def arm(self, operator: str = "operator") -> object:
         self.sync_state()

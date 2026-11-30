@@ -340,6 +340,26 @@ class HardwareAuthority:
             except Exception:  # noqa: BLE001 - stop path must continue
                 return False
 
+    def piper_hold_pose(self, joints_mdeg: tuple[int, ...]) -> bool:
+        """Hold at an explicit measured pose. Never requires a lease.
+
+        This is the normal PiPER stop output. It sends one ``JointCtrl`` at
+        the caller's measured pose and does **not** send the vendor
+        ``0x150 emergency_stop``; the 2026-11-29 hardware test showed that
+        the e-stop enters EMERGENCY_STOP/STANDBY and can let the arm sag.
+        """
+        with self._lock:
+            hold = getattr(self.bridge, "hold_pose", None)
+            if not callable(hold):
+                hold = getattr(self.bridge, "send_joint_targets", None)
+            if not callable(hold):
+                return False
+            try:
+                hold(tuple(int(value) for value in joints_mdeg))
+                return True
+            except Exception:  # noqa: BLE001 - stop path must continue
+                return False
+
     def piper_quick_stop(self) -> bool:
         """Send the vendor 0x150 quick stop. Never requires a lease."""
         with self._lock:
