@@ -4,13 +4,18 @@
 
 JCHENG Robotics 的特权运行时与系统集成点。
 
-> 状态：**实验性** — v0.3.0-dev0，截至 2026-11-30。M4 只读实机、M5.2 核心运动、
-> M6 离线回放/真实 MoveIt plan-only、teleop intake 与仅测试用域 43 仿真桥已在
-> mock/仿真上验证。固定单元 PiPER X 路径已有离线域 41 运行时与 HTTP 网关；
-> 网关已在 Orin 上以只读方式启动，并通过系统层带动 follower 一次
-> （joint2 0.02 rad，部分验证）。R38 仅小范围部分解决；PiPER 停止路径已离线
-> 修复，实机验证待做。S7（状态过期注入）与 S9（运行时发布者检测）尚未在实机
-> 验证，未作出 teleop 硬件或 PiPER X L3 声明。本运行时不是安全认证系统。
+> 状态：**实验性** — v0.3.0-dev0（契约采用 `jcheng-interfaces` v0.5.0），
+> 截至 2026-11-30。M4 只读实机、M5.2 核心运动、M6 离线回放/真实 MoveIt
+> plan-only、teleop intake 与仅测试用域 43 仿真桥已在 mock/仿真上验证。固定单元
+> PiPER X 路径已有离线域 41 运行时与 HTTP 网关；网关已在 Orin 上以只读方式启动，
+> 并通过系统层带动 follower 一次（joint2 0.02 rad，部分验证）。R38 仅小范围部分
+> 解决；PiPER 停止路径已离线修复，实机验证待做。skill-intent intake（v0.5.0
+> `SkillIntent` 运行时）、域 42 状态中继与 Cartesian planner/transport MVE
+> 客户端已实现并在 mock/本地 Jazzy 测试；均未部署到真实单元。PiPER
+> `JOINT_STEP` 执行器已通过 mock 验证；一次受监督的 3.0 s step 在 Orin 上启动后
+> 被 Studio 当时固定的 2 s execute 超时中断，机械臂离开包络，因此实机恢复与一次
+> 干净的 step 运行仍待完成。S7（状态过期注入）与 S9（运行时发布者检测）尚未在
+> 实机验证，未作出 teleop 硬件或 PiPER X L3 声明。本运行时不是安全认证系统。
 > 本文为英文主文档的中文对照；如有歧义，以英文版为准。
 
 ## 1. 当前交付
@@ -112,10 +117,16 @@ HTTP/CLI client
 ```
 
 - leader 通道只是只读示教输入，不向其发送任何命令帧。
-- `/v1/motion/execute` 只接受 `JOINT_TRAJECTORY`；`/v1/motion/stop` 返回
-  `request_accepted` / `physical_stop=unverified`。
+- `/v1/motion/execute` 接受 `JOINT_TRAJECTORY` 与 `JOINT_STEP`；
+  `/v1/motion/stop` 返回 `request_accepted` / `physical_stop=unverified`。
+- `JOINT_STEP` 解析为以实测起点出发、在 `duration_s` 到达单一目标的移动，并
+  经过同一个 `HardwareAuthority.validate_arm` 门（契约、租约、armed、实测状态
+  新鲜、关节限位、时长与 0.08 rad 起点窗口）。`GRIPPER` 仍被拒绝，因为桥从不
+  使能 motor 7。0.08 rad 窗口使单步实际受限，即使 profile 允许
+  `max_step_rad: 0.35`。
 - `jcheng_piper_runtime` 增加域 41 的 `ExecuteMotion` 与 authority/safety 服务
-  表面，但仅离线：没有 launch、unit、部署或实机运行，DDS gate 默认拒绝。
+  表面，但仅离线：没有 launch、unit、部署或实机运行，DDS gate 默认拒绝。其
+  goal 处理同样接受 `JOINT_TRAJECTORY` 与 `JOINT_STEP`。
 - 网关进程位于域 41，不加入能力/厂商运动图；HTTP 仅监听回环。
   `piper_web`/`piper-capture` 是第二个 CAN 写入者，armed 会话前必须停止。
 
@@ -132,10 +143,11 @@ source /opt/ros/humble/setup.bash
 colcon build --base-paths ros2_ws/src
 source install/setup.bash
 
-# 273 项离线测试（核心、场景、只读、vendor、PiPER mock）
+# 278 项离线测试（核心、场景、只读、vendor、PiPER mock）
 python3 -m pytest -q
 
-# M5.1 Mock ROS 传输：5 项服务/action/停止测试（需要 ROS 环境）
+# ROS 传输测试（需要已构建的 interfaces v0.5.0 与 ROS 环境）：
+# 2026-11-30 本地 Jazzy：28 passed / 2 skipped
 python3 -m pytest -q tests_ros
 
 # M5.1 Mock 运行时（租约/安全/校验/action；不连接硬件）
@@ -202,10 +214,14 @@ pong；客户端 close 结束流；其他客户端数据被忽略。该流没有
 | S13 回放决策 | 已验证（L4） | 21/21；`e2e/` 报告 |
 | S17 plan-only 构造 | 已验证（L1） | `test_moveit_plan_only.py` |
 | 真实 MoveIt plan-only（S17） | 已验证（L5） | 2026-11-25：`SUCCESS`、8 点轨迹、0 个控制器服务端、无命令 topic |
+| skill-intent intake 核心 + 运行时订阅者 | 已验证，mock/仿真（L2） | `tests/test_skill_intake.py`（17）、`tests_ros/test_teleop_runtime.py`（6）；`docs/SKILL-INTAKE.md`；无硬件 |
+| 域 42 状态中继（0/41 → 42） | 已验证，本地 Jazzy（L1） | `tests/test_state_relay.py`（6）、`tests_ros/test_state_relay.py`（3）；部署未验证；`docs/STATE-RELAY.md` |
+| Cartesian 规划器与单元 transport MVE 客户端 | 已验证，离线（L1–L2） | `tests/test_kinematics.py`（10）、`tests/test_transport.py`（9）；网关往返使用 fake bridge；无实机会话 |
 | PiPER HTTP 网关启动（Orin） | 已验证，只读（L5） | 2026-11-29：unit `active`、`/v1/health` 200、`DISARMED`、`/v1/state` 新实测、tx 不变；`deploy/piper-cell/evidence/20261129_gateway_start/` |
 | 首个系统层受监督 PiPER 轨迹 | 部分验证（L5） | 2026-11-29：joint2 0→+0.02→0 rad、`COMPLETED`、`bus_verified=true`；单臂单轨迹，无抓放、停止时延、夹爪或 DDS 运行时 |
 | R38 小范围标定 | 部分验证（L5） | j2 ±2°、j3 ∓2°、j4 ±2° 1:1 跟随，稳定误差 0.003–0.084°；极限、速度/加速度与夹爪未测 |
-| PiPER 域 41 运行时与停止路径修复 | 仅离线 | `tests_ros/test_piper_runtime.py`（5）、mock 保持/回退/故障测试；无实机运行 |
+| PiPER `JOINT_STEP` 执行器与域 41 goal | 已验证，mock（L1） | `tests/test_piper_executor.py`（14）、`tests_ros/test_piper_runtime.py`（6）；一次真实 3.0 s step 中途中断，实机恢复待完成 |
+| PiPER 域 41 运行时与停止路径修复 | 仅离线 | `tests_ros/test_piper_runtime.py`、mock 保持/回退/故障测试；无干净的实机运行 |
 | S14 底盘、完整 G8 | 未验证 | 未执行 |
 | S7 状态过期注入、S9 运行时发布者检测 | 未验证 | 未在实机执行 |
 

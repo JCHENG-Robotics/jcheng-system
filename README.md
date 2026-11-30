@@ -4,23 +4,30 @@
 
 The privileged runtime and system integration point for JCHENG Robotics.
 
-> Status: **Experimental** — v0.3.0-dev0 as of 2026-11-30. M4 read-only hardware,
-> M5.2 core motion, M6 offline replay/real MoveIt plan-only, the teleop intake and
-> the test-only domain-43 simulation bridge are verified on the mock/simulation.
-> The fixed-cell PiPER X path has an offline domain-41 runtime and HTTP gateway;
-> the gateway was started on the Orin read-only and moved the follower once
-> through the system layer (0.02 rad on joint2, partially verified). R38 is
-> partially resolved (small range only), and the PiPER stop path is fixed offline
-> with hardware validation pending. S7 (stale-state injection) and S9 (runtime
-> publisher detection) are not verified on hardware, and no teleop hardware or
-> PiPER X L3 claim is made. The runtime is not safety-certified.
+> Status: **Experimental** — v0.3.0-dev0 (on `jcheng-interfaces` v0.5.0) as of
+> 2026-11-30. M4 read-only hardware, M5.2 core motion, M6 offline
+> replay/real MoveIt plan-only, the teleop intake and the test-only domain-43
+> simulation bridge are verified on the mock/simulation. The fixed-cell PiPER X
+> path has an offline domain-41 runtime and HTTP gateway; the gateway was
+> started on the Orin read-only and moved the follower once through the system
+> layer (0.02 rad on joint2, partially verified). R38 is partially resolved
+> (small range only), and the PiPER stop path is fixed offline with hardware
+> validation pending. The skill-intent intake (v0.5.0 `SkillIntent` runtime),
+> the domain-42 state relay and the Cartesian planner/transport MVE client are
+> implemented and mock/local-Jazzy tested; none is deployed on a real cell.
+> The PiPER `JOINT_STEP` executor is mock-verified; one supervised 3.0 s step
+> started on the Orin, was aborted mid-motion by the Studio's then-fixed 2 s
+> execute timeout, and left the arm outside the envelope, so the physical
+> recovery and a clean step run are pending. S7 (stale-state injection) and S9
+> (runtime publisher detection) are not verified on hardware, and no teleop
+> hardware or PiPER X L3 claim is made. The runtime is not safety-certified.
 > English canonical; the Chinese README is a translation.
 
 ## 1. Deliverables
 
 | Package | Role |
 |---|---|
-| `jcheng_system_core` | Pure-Python mock core: config, safety state machine, leases, arbitration, mock hardware, guard, gateway, evidence, scenarios |
+| `jcheng_system_core` | Pure-Python mock core: config, safety state machine, leases, arbitration, mock hardware, guard, gateway, evidence, scenarios, skill-intent intake, Cartesian kinematics, cell-transport client, state-relay config |
 | `jcheng_safety` | Safety diagnostic CLI |
 | `jcheng_authority` | Lease diagnostic CLI |
 | `jcheng_motion` | Arbiter diagnostic CLI |
@@ -29,8 +36,8 @@ The privileged runtime and system integration point for JCHENG Robotics.
 | `jcheng_guard` | Publisher-allowlist diagnostic |
 | `jcheng_testkit` | S1–S17 scenario runner |
 | `jcheng_telemetry` | Read-only telemetry cache, read-only gateway, preflight, evidence, short probe, `jcheng_state_relay` (domain 0/41 -> 42 `RobotState` copy) |
-| `jcheng_runtime` | M5.1 ROS transport: lease/safety/validation services, `ExecuteMotion` action, stop latch (mock) |
-| `jcheng_vendor` | M5.2 supervised ArmPi hardware runtime (single joint/gripper, `/servo_controller`, bus verification); PiPER X CAN protocol, follower bridge, trajectory executor, HTTP/DDS gateway surfaces |
+| `jcheng_runtime` | M5.1 ROS transport: lease/safety/validation services, `ExecuteMotion` action, stop latch (mock); teleop and `/jcheng/intent/skill` subscribers |
+| `jcheng_vendor` | M5.2 supervised ArmPi hardware runtime (single joint/gripper, `/servo_controller`, bus verification); PiPER X CAN protocol, follower bridge, trajectory executor (`JOINT_TRAJECTORY` + `JOINT_STEP`), HTTP/DDS gateway surfaces |
 | `jcheng_moveit` | M6 S17 plan-only goal construction/validation; does not execute MoveIt |
 | `jcheng_bringup` | `mock_stack`, `readonly`, `motion_mock` and `motion_vendor` launch files |
 
@@ -124,14 +131,56 @@ operator over an SSH tunnel
 ```
 
 - The leader channel is a read-only teach input; no command frame is sent to it.
-- `/v1/motion/execute` accepts `JOINT_TRAJECTORY` only; `/v1/motion/stop`
+- `/v1/motion/execute` accepts `JOINT_TRAJECTORY` and `JOINT_STEP`; `/v1/motion/stop`
   returns `request_accepted` / `physical_stop=unverified`.
+- A `JOINT_STEP` resolves to a measured-start, single-target move at
+  `duration_s` and runs the same `HardwareAuthority.validate_arm` gate
+  (contract, lease, armed, fresh measured state, joint limits, duration and the
+  0.08 rad start-state window). `GRIPPER` stays rejected because the bridge
+  never enables motor 7. The 0.08 rad window caps one step even though the
+  profile allows `max_step_rad: 0.35`.
 - `jcheng_piper_runtime` adds a domain-41 `ExecuteMotion` + authority/safety
   service surface, but it is offline only: no launch, unit, deploy or hardware
-  run, and the DDS gate stays denied by default.
+  run, and the DDS gate stays denied by default. Its goal handler accepts
+  `JOINT_TRAJECTORY` and `JOINT_STEP` as well.
 - The gateway process is on domain 41 and joins no capability/vendor motion
   graph; the HTTP server is loopback-only. The `piper_web`/`piper-capture`
   process is a second CAN writer and must be stopped before an armed session.
+
+### 2.4 Capability-plane skill intent (mock)
+
+```text
+jcheng-learning policy (domain 42)
+  → /jcheng/intent/skill (SkillIntent, best effort depth 1)
+      → jcheng_runtime SkillIntake
+          → contract / source / model hash / profile hash / seq checks
+          → active arm lease lookup (the policy holds none)
+          → bounded multi-joint JOINT_STEPs at 10 Hz
+          → MotionArbiter → the existing safety/guard/evidence path
+```
+
+- The intent is a proposal, not motion authority: `SkillIntent` carries no
+  lease, and the intake rejects it with `NO_LEASE` when no authorized arm lease
+  is active.
+- Each tick clamps the target to `max_velocity * step_period` from the measured
+  state; deadman expiry aborts without latching, an explicit `/safety_stop`
+  latches.
+- `skill_allowed_models` is a comma-separated policy-card hash allow-list;
+  empty rejects all. Gripper positions are validated but not executed.
+- This path is mock/simulation only. The domain-42 state relay exists but is
+  not deployed; the camera relay lives in `jcheng-perception`, and the learning
+  node's camera-key binding is a deployment decision.
+
+### 2.5 Cell-target transport MVE (offline)
+
+`jcheng_system_core.kinematics` is a ROS-free Cartesian-to-joint planner, and
+`deploy/piper-cell/transport_mve.py` is its first end-to-end consumer: a
+top-camera planar target becomes a base-frame TCP hover goal, the planner emits
+a bounded `JOINT_TRAJECTORY`, and the system gateway validates it (and executes
+it only with `--execute` plus the confirmation phrase). The client reads the
+measured state, acquires and releases an arm lease, and prints the post-execute
+bus-FK TCP error. No hardware session has run; the gateway round trip is tested
+against the in-process PiPER stack with a fake bridge.
 
 ## 3. Requirements
 
@@ -147,10 +196,11 @@ source /opt/ros/humble/setup.bash
 colcon build --base-paths ros2_ws/src
 source install/setup.bash
 
-# 273 offline tests (core, scenarios, read-only, vendor, PiPER mock)
+# 278 offline tests (core, scenarios, read-only, vendor, PiPER mock)
 python3 -m pytest -q
 
-# M5.1 mock ROS transport: 5 service/action/stop tests (needs a ROS install)
+# ROS transport tests (needs a built interfaces v0.5.0 + ROS install):
+# 28 passed / 2 skipped locally on Jazzy, 2026-11-30
 python3 -m pytest -q tests_ros
 
 # M5.1 mock runtime (lease, safety, validation, action; no hardware)
@@ -210,6 +260,13 @@ has no lease, motion, event or write path.
   entered EMERGENCY_STOP/STANDBY and the arm sagged about 34° on j4/j5, so a
   non-normal `arm_status` or unexpected `ctrl_mode` now latches `SAFETY_FAULT`
   instead of reporting `DISARMED`.
+- The 2026-11-30 deployed Orin gateway copy still had the old quick-stop plus
+  re-send-target path (`piper_hold_pose` absent). It must be redeployed from a
+  commit that contains the stop fix, rebuilt and restarted before any supervised
+  motion; the session checklist checks this (`docs/TRANSPORT-MVE-SESSION.md`).
+- A `JOINT_STEP` is a real motion command, not a preview: it needs the same
+  lease, armed state, fresh measured state and stop latch as a trajectory, and
+  the 0.08 rad start-state window effectively caps one step.
 - The platform has no e-stop, brake, independent encoder or self-collision
   model.
 - The M4 read-only chain has no command publisher, write service or device
@@ -229,10 +286,14 @@ has no lease, motion, event or write path.
 | S13 replay decisions | Verified (L4) | 21/21; validate mean 0.0166 ms, p95 ≤0.0352 ms |
 | S17 plan-only construction | Verified (L1) | `test_moveit_plan_only.py` |
 | Real MoveIt plan-only (S17) | Verified (L5) | 2026-11-25: `SUCCESS`, 8-point plan, 0 controller servers, no command topics |
+| Skill-intent intake core + runtime subscriber | Verified, mock/simulation (L2) | `tests/test_skill_intake.py` (17), `tests_ros/test_teleop_runtime.py` (6); `docs/SKILL-INTAKE.md`; no hardware |
+| Domain-42 state relay (0/41 -> 42) | Verified, local Jazzy (L1) | `tests/test_state_relay.py` (6), `tests_ros/test_state_relay.py` (3); deployment Unverified; `docs/STATE-RELAY.md` |
+| Cartesian planner and cell-transport MVE client | Verified, offline (L1–L2) | `tests/test_kinematics.py` (10), `tests/test_transport.py` (9); gateway round trip uses a fake bridge; no hardware session |
 | PiPER HTTP gateway start (Orin) | Verified, read-only (L5) | 2026-11-29: unit `active`, `/v1/health` 200, `DISARMED`, `/v1/state` fresh, tx unchanged; `deploy/piper-cell/evidence/20261129_gateway_start/` |
 | First system-layer supervised PiPER trajectory | Partially verified (L5) | 2026-11-29: joint2 0→+0.02→0 rad, `COMPLETED`, `bus_verified=true`; one arm, one trajectory; no pick-and-place, stop latency, gripper or DDS runtime |
 | R38 small-range calibration | Partially verified (L5) | j2 ±2°, j3 ∓2°, j4 ±2° tracked 1:1, settle 0.003–0.084°; extremes, velocity/acceleration and gripper unmeasured |
-| PiPER domain-41 runtime and stop-path fix | Offline only | `tests_ros/test_piper_runtime.py` (5), mock hold/fallback/fault tests; no hardware run |
+| PiPER `JOINT_STEP` executor and domain-41 goal | Verified, mock (L1) | `tests/test_piper_executor.py` (14), `tests_ros/test_piper_runtime.py` (6); one real 3.0 s step aborted mid-motion, physical recovery pending |
+| PiPER domain-41 runtime and stop-path fix | Offline only | `tests_ros/test_piper_runtime.py`, mock hold/fallback/fault tests; no clean hardware run |
 | S14 base, full G8 | Unverified | Not run |
 | S7 stale-state injection, S9 runtime publisher | Unverified | Not run on hardware |
 
