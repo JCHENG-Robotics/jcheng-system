@@ -113,7 +113,7 @@ def test_cell_target_parses_and_checks_consistency() -> None:
     assert target.frame_id == "board"
     assert np.allclose(target.center_m, [0.3845, 0.0, 0.009])
     assert np.allclose(target.normal, [0.0, 0.0, 1.0])
-    with pytest.raises(TransportError, match="does not match"):
+    with pytest.raises(TransportError, match="disagree"):
         CellTarget.from_dict(
             {
                 "center_m": [0.4, 0.0, 0.009],
@@ -122,6 +122,17 @@ def test_cell_target_parses_and_checks_consistency() -> None:
                 ).tolist(),
             }
         )
+    # center_m is the median over samples and transform is the best frame;
+    # a sub-millimetre difference is the normal static-target spread.
+    median = CellTarget.from_dict(
+        {
+            "center_m": [0.3849, 0.0, 0.009],
+            "transform": make_transform(
+                np.eye(3), [0.3845, 0.0, 0.009]
+            ).tolist(),
+        }
+    )
+    assert np.allclose(median.center_m, [0.3849, 0.0, 0.009])
 
 
 def test_plan_transport_to_the_hover(

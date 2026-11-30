@@ -10,6 +10,16 @@
 - [ ] PR #60 (transport client) merged and the dev host is on `main`.
 - [ ] Gateway unit installed; interfaces built/sourced as in
       `deploy/piper-cell/README.md` §7.
+- [ ] **Deployed gateway has the stop fix** (`system` main `a5140df` or later):
+
+      ```bash
+      grep -c 'def piper_hold_pose' \
+        ~/jcheng-system/ros2_ws/src/jcheng_system_core/jcheng_system_core/hardware_authority.py
+      ```
+
+      It must print >= 1. The 2026-11-30 Orin deployment copy prints 0 (old
+      quick-stop + re-send-target path); redeploy from `main`, rebuild, and
+      restart before arming. Do not run motion on the old copy.
 - [ ] Cell cleared, arm supported, nobody touching it; the operator knows the
       software stop is **not** an e-stop.
 - [ ] The §7 stop-path warning: the hold-at-measured fix is offline-tested but
@@ -120,4 +130,13 @@ The exact data path was exercised offline on the dev host with the recorded
 - 9 plan points, 2.45 s, max IK residual 0.146 mm / 0.0°;
 - cell `Partially verified`, tool `Unverified`.
 
+A live camera-only capture on the Orin (2026-11-30) then produced a 15-frame
+target at cell `(0.4611, -0.0034, 0.0151)` m, 0.760 px RMS, spread p95
+0.057 mm; the same offline plan gives goal base `(0.4030, -0.0023, 0.0757)` m,
+9 points, 2.45 s, 0.146 mm. This also found and fixed a client integration bug:
+the tool reports the **median centre** over samples but the **best-frame
+transform**, so the target parser now allows a 5 mm sanity bound instead of
+bit equality (`fix(transport): accept the target median centre`).
+
 This is an offline plan, not a hardware result.
+
