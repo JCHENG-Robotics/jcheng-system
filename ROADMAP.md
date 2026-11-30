@@ -1,13 +1,18 @@
 # jcheng-system roadmap
 
-> Status: **v0.3.0-dev0** as of 2026-11-30. M4 read-only, M5.2 core motion, M6 S13
-> and S17 real MoveIt, the teleop intake and the test-only simulation bridge are
-> verified on the mock/simulation. The ArmPi Ultra platform is **Frozen** as of
-> 2026-11-28 (ADR-0007), so S14 and full G8 will not start. The fixed-cell PiPER
-> X path adds an offline domain-41 runtime, a manual-start HTTP gateway verified
-> read-only on the Orin, a first supervised system-layer trajectory (0.02 rad,
-> partially verified), partial R38 small-range calibration and an offline
-> stop-path fix. Teleop hardware and the S7/S9 residuals remain unverified.
+> Status: **v0.3.0-dev0** (on `jcheng-interfaces` v0.5.0) as of 2026-11-30. M4
+> read-only, M5.2 core motion, M6 S13 and S17 real MoveIt, the teleop intake and
+> the test-only simulation bridge are verified on the mock/simulation. The ArmPi
+> Ultra platform is **Frozen** as of 2026-11-28 (ADR-0007), so S14 and full G8
+> will not start. The fixed-cell PiPER X path adds an offline domain-41 runtime,
+> a manual-start HTTP gateway verified read-only on the Orin, a first supervised
+> system-layer trajectory (0.02 rad, partially verified), partial R38 small-range
+> calibration and an offline stop-path fix. The skill-intent intake, the
+> domain-42 state relay and the Cartesian planner/transport MVE client are
+> implemented and mock/local-Jazzy tested but not deployed. The PiPER
+> `JOINT_STEP` executor is mock-verified; one supervised real step was aborted
+> mid-motion and the physical recovery is pending. Teleop hardware and the
+> S7/S9 residuals remain unverified.
 
 ## Current state
 
@@ -23,15 +28,18 @@
 | ArmPi Ultra runtime image | Complete (2026-11-25) | `armpi-ultra:flatten-20261125`, 7.1 GB; `deploy/armpi-ultra/docs/ACCEPTANCE-20261125.md` |
 | M6 S14 base / full G8 | Not started — ArmPi platform `Frozen` 2026-11-28; will not start | — |
 | Teleoperation intake core + ROS subscriber + test-only simulation bridge (ArmPi, Gate-2; PiPER X core) | Complete, mock/simulation only (2026-11-26); domain-42 Gate-2 L3 and Humble build/tests pass | `tests/test_teleop.py`; `tests_ros/test_teleop_runtime.py`; `e2e/reports/20261126_teleop_sim/`; `e2e/reports/20261126_teleop_humble/`; `docs/TELEOP-INTAKE.md` |
-| Skill-intent intake (M3) | Complete, mock/simulation only (2026-11-30): ROS-free core + Jazzy runtime subscriber; domain-42 state relay added (not deployed), camera relay in `jcheng-perception`; no hardware | `tests/test_skill_intake.py`; `tests_ros/test_teleop_runtime.py`; `docs/SKILL-INTAKE.md`; `docs/STATE-RELAY.md` |
+| Skill-intent intake (M3) | Complete, mock/simulation only (2026-11-30): ROS-free core + Jazzy runtime subscriber; domain-42 state relay added (not deployed), camera relay in `jcheng-perception`; no hardware | `tests/test_skill_intake.py` (17); `tests_ros/test_teleop_runtime.py` (6); `docs/SKILL-INTAKE.md`; `docs/STATE-RELAY.md` |
 | Domain-42 state relay | Complete, local Jazzy only (2026-11-30) | `tests/test_state_relay.py` (6), `tests_ros/test_state_relay.py` (3); `docs/STATE-RELAY.md`; deployment Unverified |
+| Cartesian planner and cell-transport MVE client | Complete, offline (2026-11-30) | `tests/test_kinematics.py` (10), `tests/test_transport.py` (9); fake-bridge gateway round trip; no hardware session; `docs/TRANSPORT-MVE.md` |
 | PiPER X P2 read-only CAN profile | Partially verified (2026-11-28) | 30 min passive, `tx_packets=0`, decoded joints match `piper_sdk` 0.6.2; `e2e/reports/20261128_piper_readonly/` |
 | PiPER trajectory core, follower bridge, HTTP stack | Complete, offline (2026-11-29) | `jcheng_vendor/piper_control.py`, `piper_executor.py`, `piper_bridge.py`, `piper_stack.py`; unit tests |
 | PiPER HTTP gateway on the Orin | Verified, read-only (2026-11-29) | unit `active`, `/v1/health` 200, `DISARMED`, tx unchanged; `deploy/piper-cell/evidence/20261129_gateway_start/` |
 | First system-layer supervised PiPER trajectory | Partially verified (2026-11-29) | joint2 0→+0.02→0 rad, `COMPLETED`, `bus_verified=true`; no pick-and-place/stop latency/gripper; `deploy/piper-cell/evidence/20261129_system_trajectory/` |
 | R38 small-range calibration | Partially verified (2026-11-29) | j2 ±2°, j3 ∓2°, j4 ±2° tracked 1:1, settle 0.003–0.084°; extremes/velocity/gripper unmeasured; `deploy/piper-cell/evidence/20261129_r38_calibration/` |
-| PiPER domain-41 DDS runtime | Complete, offline (2026-11-29) | `tests_ros/test_piper_runtime.py` (5); no launch, unit, deploy or hardware run |
+| PiPER domain-41 DDS runtime | Complete, offline (2026-11-29) | `tests_ros/test_piper_runtime.py` (6); no launch, unit, deploy or hardware run |
 | PiPER stop path (hold at measured pose) | Fixed offline, hardware validation pending (2026-11-29) | `deploy/piper-cell/evidence/20261129_stop_path_failure/`; mock hold/fallback/fault tests |
+| PiPER `JOINT_STEP` executor | Complete, mock-verified (2026-11-30) | `tests/test_piper_executor.py` (14), `tests_ros/test_piper_runtime.py` (6); one real 3.0 s step aborted mid-motion, physical recovery pending |
+| Deployed gateway stop-fix check | Finding, open (2026-11-30) | Orin deployment copy lacked `piper_hold_pose`; redeploy/rebuild/restart before any motion; `docs/TRANSPORT-MVE-SESSION.md` |
 | M6 multi-joint streaming executor | Proposal only (2026-11-26); read-only vendor probe recorded (2026-11-27) | `docs/proposals/STREAMING-EXECUTOR.md`; `e2e/reports/20261127_streaming_probe/` |
 | S7 stale-state injection, S9 runtime publisher | Not verified | — |
 
@@ -91,34 +99,45 @@ dispatch fix and C1–C5 as well.
 | M5.1 | Mock ROS services/actions, lease, safety, stop latch | Complete (2026-11-24) | 5 ROS tests; `m5-mock` | `docs/M5-SCOPE.md` |
 | M5.2 | Supervised hardware joint and gripper | Complete, core (2026-11-24) | `COMPLETED` + `bus_verified`; stop latches | `docs/M5-SCOPE.md` |
 | M6 | Replay and MoveIt plan-only | In progress — S13 21/21 and S17 real pass; S14 base and full G8 blocked by the ArmPi freeze; multi-joint streaming is a proposal only | `docs/M6-SCOPE.md`; `docs/proposals/STREAMING-EXECUTOR.md` |
-| M7 | Integrated capability through the system API | In progress — teleop intake (L2) and test-only ArmPi/Gate-2 simulation bridge (L3) pass on the mock; deployed gateway and hardware pending | A capability passes L3 and supervised L5 | `docs/TELEOP-INTAKE.md`; `e2e/reports/20261126_teleop_sim/`; `e2e/reports/20261126_teleop_sim_gate2/` |
-| M7.1 | Fixed-cell PiPER X bring-up (P2 read-only, P3 3c gateway) | In progress — read-only run and one system-layer trajectory pass; R38 partial; stop-path fix pending hardware; domain-41 runtime offline only | A supervised pick-and-place with stop-latency and gripper evidence | `deploy/piper-cell/evidence/`; `deploy/piper-cell/README.md` |
+| M7 | Integrated capability through the system API | In progress — teleop intake (L2), skill-intent intake (L2) and the test-only ArmPi/Gate-2 simulation bridge (L3) pass on the mock; deployed relay, learning node and hardware pending | A capability passes L3 and supervised L5 | `docs/TELEOP-INTAKE.md`; `docs/SKILL-INTAKE.md`; `docs/STATE-RELAY.md`; `e2e/reports/20261126_teleop_sim/` |
+| M7.1 | Fixed-cell PiPER X bring-up (P2 read-only, P3 3c gateway) | In progress — read-only run and one system-layer trajectory pass; R38 partial; stop-path fix pending hardware and the deployed copy needs redeployment; domain-41 runtime and `JOINT_STEP` offline/mock only; transport MVE offline | A supervised pick-and-place with stop-latency and gripper evidence | `deploy/piper-cell/evidence/`; `deploy/piper-cell/README.md`; `docs/TRANSPORT-MVE.md` |
 | M8 | System v1.0 with safety case and lockfile freeze | Planned | All gates green; no open residual | — |
 
 ## Next
 
-1. **Validate the PiPER stop path on hardware.** The `piper_hold_pose` fix and
-   the `SAFETY_FAULT` latch are mock-tested only; the 2026-11-29 failure showed
-   the e-stop path sags the arm. A supervised session must confirm hold,
-   fallback and fault reporting before any further motion.
-2. **Finish R38.** Small-range 1:1 tracking is measured; joint extremes,
+1. **Redeploy the gateway with the stop fix, then validate it on hardware.**
+   The 2026-11-30 Orin deployment copy still lacks `piper_hold_pose`. Redeploy,
+   rebuild and restart, then confirm hold, fallback and fault reporting in a
+   supervised session before any further motion.
+2. **Recover the arm and run one clean `JOINT_STEP`.** The first supervised
+   3.0 s step was aborted mid-motion by the Studio's then-fixed 2 s execute
+   timeout; the lease release drove the quick-stop path and the arm left the
+   envelope. Reposition and support the arm, then re-run one step with the fixed
+   Studio timeout before enabling any transport or intent path.
+3. **Run the transport MVE supervised session.** Follow
+   `docs/TRANSPORT-MVE-SESSION.md`: stop-path check, camera target, offline
+   plan/validate, then one hover with the confirmation phrase. A hover is not a
+   transport or a grasp.
+4. **Finish R38.** Small-range 1:1 tracking is measured; joint extremes,
    velocity/acceleration at speed and gripper direction/stroke/effort remain
    unmeasured. Keep the profile simulation-only until then.
-3. **PiPER supervised pick-and-place.** After R38 and the stop fix: one
+5. **PiPER supervised pick-and-place.** After R38 and the stop fix: one
    pick-and-place through the HTTP gateway, with stop-latency and gripper
    evidence. The domain-41 DDS runtime still needs a launch/unit before it can
    be used.
-4. **Review the streaming executor proposal.** The only hardware executor
+6. **Deploy the capability-plane prerequisites.** The domain-42 state relay is
+   local-Jazzy tested but not deployed; the camera relay and learning node are
+   in `jcheng-perception`/`jcheng-learning`, and the learning camera-key binding
+   must be decided before an end-to-end skill intent.
+7. **Review the streaming executor proposal.** The only hardware executor
    accepts a single-joint `JOINT_STEP` at ~5 commands/s, so multi-joint teleop
    cannot stream. Implement the privileged joint-vector stream, reduce the M6
    scope to single-joint steps, or block it explicitly.
-5. **Finish M5.2 residuals.** Run S7 stale-state injection and S9 runtime
+8. **Finish M5.2 residuals.** Run S7 stale-state injection and S9 runtime
    publisher detection in a supervised session on the remaining platform.
-6. **Maintain the deployed units and images.**
+9. **Maintain the deployed units and images.**
    `deploy/armpi-ultra/container/image.lock` records the 2026-11-25 image
    digest; the PiPER gateway unit stays manual-start and disabled at boot.
-7. **Domain bridge.** Implement the vendor-domain → 41/42 bridge required
-   before a capability module can consume telemetry without joining domain 0.
 
 ## Out of scope
 

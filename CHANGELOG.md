@@ -20,6 +20,29 @@ All notable changes to this project are documented here. Format based on
   `start_state_max_distance_rad` (0.08 rad) applies to a step target, so a
   single step is effectively capped at 0.08 rad even though the profile's
   `max_step_rad` is 0.35. Tests: `tests/test_piper_executor.py`.
+  Hardware note: one real 3.0 s step was validated and started on the Orin, then
+  aborted by the Studio's then-fixed 2 s execute timeout (fixed in
+  `jcheng-studio` #23); the lease release mid-motion drove the executor's
+  quick-stop path and the arm left the envelope. The `JOINT_STEP` path itself is
+  mock-verified; a clean supervised run is pending the physical recovery.
+- Cartesian-to-joint planner and cell-target transport MVE client (2026-11-30):
+  `jcheng_system_core.kinematics` plans a bounded measured-to-goal line with
+  IK fail-closed and a local base-frame workspace/table guard;
+  `deploy/piper-cell/transport_mve.py` turns a top-camera planar target into a
+  base-frame TCP hover goal, acquires an arm lease, validates through
+  `/v1/motion/validate` and executes only with `--execute` plus the
+  `I_HAVE_A_CLEAR_WORKSPACE_AND_SUPPORT` phrase. The gateway round trip is
+  tested against the in-process `PiperStack` with a fake bridge; no hardware
+  session has run. Tests: `tests/test_kinematics.py` (10),
+  `tests/test_transport.py` (9). Docs: `docs/TRANSPORT-MVE.md`.
+- Post-execute bus TCP error (2026-11-30): after an execute the transport client
+  re-reads the measured state and prints the bus-FK TCP distance to the planned
+  goal in millimetres, with `truth`/`fresh`; a state read failure is reported and
+  does not mask the execute outcome.
+- Deployed stop-fix check (2026-11-30): the supervised-session checklist now
+  requires `def piper_hold_pose` in the deployed `hardware_authority.py`. The
+  2026-11-30 Orin deployment copy printed 0 (old quick-stop + re-send-target
+  path), so it must be redeployed, rebuilt and restarted before arming.
 - Domain-42 state relay (2026-11-30): new ROS-free
   `jcheng_system_core.state_relay` config parser and the
   `jcheng_telemetry` console script `jcheng_state_relay`, which copies
@@ -47,6 +70,10 @@ All notable changes to this project are documented here. Format based on
 
 ### Fixed
 
+- Transport target parsing (2026-11-30): the perception client reports the
+  **median centre** over samples but the **best-frame transform**, so the
+  transport target parser now allows a 5 mm sanity bound instead of requiring
+  bit equality. Found by a live camera-only capture on the Orin; no motion.
 - PiPER stop path (2026-11-29, offline fix; hardware validation pending):
   `PiperTrajectoryExecutor.stop` now holds at the **measured** pose
   (`piper_hold_pose`, 0.5 s of `JointCtrl`) instead of sending
