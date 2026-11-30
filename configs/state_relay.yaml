@@ -1,0 +1,10 @@
+# Read-only telemetry -> capability domain 42.
+#
+# Telemetry publishes RobotState on the vendor domain in readonly mode (0) and
+# on the privileged plane in M5 (41); the capability consumer (the learning
+# inference node) subscribes on 42. The relay copies the message unchanged:
+# no re-stamp and no truth/verification relabel.
+source_domain_id: 0
+sink_domain_id: 42
+topic: /jcheng/telemetry/state
+qos_depth: 10

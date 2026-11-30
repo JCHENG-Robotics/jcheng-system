@@ -26,6 +26,7 @@ for f in \
   configs/api.yaml \
   configs/domains.yaml \
   configs/readonly.yaml \
+  configs/state_relay.yaml \
   configs/robots/armpi_ultra/profile.yaml \
   configs/robots/armpi_ultra/safety_overlay.yaml \
   configs/robots/armpi_ultra/readonly_mapping.yaml \
@@ -38,6 +39,7 @@ for f in \
   docs/M4-SCOPE.md \
   docs/M5-SCOPE.md \
   docs/M6-SCOPE.md \
+  docs/STATE-RELAY.md \
   tools/verify_lock.py \
   tools/replay_g8.py \
   scripts/check_m3_gate.sh \
