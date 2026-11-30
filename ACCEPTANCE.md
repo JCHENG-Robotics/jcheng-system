@@ -1,13 +1,15 @@
 # Acceptance report — jcheng-system
 
-> Status: **inconclusive** as of 2026-11-26 for v0.3.0-dev.
+> Status: **inconclusive** as of 2026-11-30 for v0.3.0-dev0.
 > Operator: JerichoCheng. Reviewer: pending.
 > Scope: M3 mock stack, M4 read-only integration, M5.1 mock transport,
 > M5.2 supervised hardware motion, M6 offline replay/plan-only, the real MoveIt
 > plan-only check, the ArmPi Ultra image rebuild/publish, the gateway
-> `/v1/ws/state` path, the teleop intake and the test-only simulation bridge.
-> The completed gates pass; S14/G8 execution, S7/S9, teleop hardware and
-> trajectory execution have not run, so the system acceptance is not complete.
+> `/v1/ws/state` path, the teleop intake and the test-only simulation bridge,
+> and the fixed-cell PiPER X read-only/gateway bring-up.
+> The completed gates pass; S14/G8 execution, S7/S9, teleop hardware,
+> multi-joint trajectory execution and the PiPER domain-41 runtime have not
+> run on hardware, so the system acceptance is not complete.
 > No motion was sent by this documentation change.
 
 ## 1. Acceptance layers
@@ -29,6 +31,7 @@
 | M3 pytest | L1 | pass — 16 tests | CI `m3-mock` |
 | Gateway WebSocket `/v1/ws/state` | L2 | pass — 6 tests (mock + read-only gateways, auth, upgrade, ping) | `tests/test_gateway_ws.py` |
 | M4 offline pytest | L1 | pass — 28 tests (27 pass, 1 conditional skip) | CI `m4-readonly` |
+| Full offline pytest suite | L1 | pass — 231 tests (local run 2026-11-30) | `tests/`; `python3 -m pytest -q` |
 | M4 read-only probe | L2 | pass — `writes=0`, measured samples > 0 | `e2e/reports/m4-readonly.json` |
 | M4 hardware read-only | L5 | pass — 30 min, 1799/1799 `measured`, `writes=0` | `jcheng-manipulation/docs/ecosystem/evidence/m4-readonly-20261123/` |
 | ArmPi Ultra image rebuild + publish | L5 | pass — 20 nodes / 60 topics identical, colour ~6.5 Hz, aligned depth ~3.9 Hz, reboot persistent | `deploy/armpi-ultra/docs/ACCEPTANCE-20261125.md` |
@@ -42,6 +45,11 @@
 | Teleop ROS subscriber | L2 | pass — 3 tests (step, deadman release, safety stop) | `tests_ros/test_teleop_runtime.py` |
 | Teleop simulation bridge (ArmPi/Gate-2) | L3 | pass — ArmPi joint1 0→0.205 rad; Gate-2 both joints ≈±0.125 rad on domain 42 | `e2e/reports/20261126_teleop_sim/`; `e2e/reports/20261126_teleop_sim_gate2/`; `e2e/reports/20261126_teleop_domain42/` |
 | P0 concurrency probe C1–C5 | L3 | pass — zero double terminals; 30-iteration stop/execute stress | `e2e/reports/20261126_concurrency_probe_r2/` |
+| PiPER X P2 read-only CAN | L5 | partial, read-only — 30 min, `tx_packets=0` on both channels, decoded joints match `piper_sdk` 0.6.2 | `e2e/reports/20261128_piper_readonly/` |
+| PiPER HTTP gateway start (Orin) | L5 | pass, read-only — unit `active`, `/v1/health` 200, `DISARMED`, fresh `/v1/state`, tx unchanged | `deploy/piper-cell/evidence/20261129_gateway_start/` |
+| First system-layer PiPER trajectory | L5 | partial — joint2 0→+0.02→0 rad, `COMPLETED`, `bus_verified=true` | `deploy/piper-cell/evidence/20261129_system_trajectory/` |
+| R38 small-range calibration | L5 | partial — j2/j3/j4 ±2° tracked 1:1, settle errors 0.003–0.084° | `deploy/piper-cell/evidence/20261129_r38_calibration/` |
+| PiPER stop-path fix and fault latch | L1 | pass, mock — hold-at-measured, fallback, kind gate and `SAFETY_FAULT` tests; hardware validation pending | `tests/`; `deploy/piper-cell/evidence/20261129_stop_path_failure/` |
 
 ## 3. Verified claims
 
@@ -152,6 +160,33 @@
 - Evidence: `jcheng-manipulation/docs/ecosystem/evidence/m6-s17-20261125/`.
 - No robot motion command was sent.
 
+### PiPER X — read-only and gateway bring-up (2026-11-28/29)
+
+- P2 read-only: 30 min of passive CAN on both fixed-cell channels,
+  `tx_packets=0` for the whole window, no bus errors, decoded joints match
+  `piper_sdk` 0.6.2 byte for byte. No enable, motion, DDS or camera. This is not
+  a P3 claim.
+- Gateway start: `jcheng-piper-gateway.service` (manual start, loopback 8768,
+  domain 41) was `active`, `/v1/health` returned 200, `/v1/state` showed fresh
+  measured joints, safety was `DISARMED`, and both `tx_packets` counters were
+  unchanged. No arm, lease or motion command. The unit is `disabled` at boot.
+- First system-layer trajectory: after arm + lease, `POST /v1/motion/execute`
+  ran `joint2` 0 → +0.02 rad → 0 over 2.0 s. Result `COMPLETED`,
+  `bus_verified=true`, measured back to start; `can_follower1` tx 56380 → 56513,
+  `can_leader1` unchanged at 125. Disarmed and stopped afterwards. One arm, one
+  trajectory; no pick-and-place, stop-latency test, gripper or DDS runtime.
+- R38: operator-side follower runs at `j2 ±2°`, `j3 ∓2°`, `j4 ±2°` tracked 1:1
+  with settle errors 0.003–0.084°, returning to a shared zero. This revises the
+  earlier vendor-zero-offset inference: the rest pose was outside the URDF
+  command envelope and the firmware clamped it. The envelope and
+  confirmation-token guards refused the malformed steps without sending frames.
+- Stop path: the 2026-11-29 in-flight test showed `0x150 emergency_stop=0x01`
+  put the controller into EMERGENCY_STOP/STANDBY and the arm sagged about 34° on
+  j4/j5. The executor now holds at the measured pose (`piper_hold_pose`, 0.5 s)
+  and uses the vendor quick stop only as a fallback; `PiperStack.sync_state`
+  latches `SAFETY_FAULT` on a non-normal `arm_status` or unexpected `ctrl_mode`.
+  Mock tests cover the behaviour; hardware validation is pending.
+
 ## 4. Not verified
 
 | Item | Reason | Risk |
@@ -166,11 +201,22 @@
 | `/tf_static` TRANSIENT_LOCAL QoS | Not adapted | Static transforms may be missed |
 | Unattended operation | Requires an operator; vendor restart moves the arm | Not suitable for unattended motion |
 | Teleop hardware / PiPER X L3 | Only mock and domain-43 simulation bridge paths exist | No teleop hardware or PiPER X claim |
+| PiPER domain-41 DDS runtime | Authored offline; no launch, unit, deploy or hardware run | The DDS `ExecuteMotion` surface is unproven |
+| PiPER multi-joint / pick-and-place | One 0.02 rad single-joint trajectory only | Trajectory following, gripper and stop latency are unproven |
+| PiPER stop-path fix on hardware | Mock tests only | The hold/fallback behaviour may differ on the controller |
+| R38 joint extremes, velocity/acceleration, gripper | Not measured | Profile limits stay simulation-only |
 
 ## 5. Limitations
 
-- M3 evidence is mock; M4 is read-only; M5.2 core motions and the S17 real
-  plan-only check are the hardware results.
+- M3 evidence is mock; M4 is read-only; M5.2 core motions, the S17 real
+  plan-only check and the PiPER gateway/trajectory runs are the hardware
+  results.
+- The PiPER trajectory is one 0.02 rad joint move; it is not a pick-and-place
+  and does not measure stop latency.
+- R38 remains partial: joint extremes, velocity/acceleration at speed and the
+  gripper are unmeasured, so the `piper_x` limits are simulation-only.
+- The PiPER stop is a software hold/quick stop, not an e-stop; the 2026-11-29
+  failure showed the vendor e-stop path can sag the arm.
 - S17 used KDL rather than the vendor's TRAC-IK because no arm64 TRAC-IK package
   exists; the planning result is real, but the IK plugin differs from the vendor
   configuration.
@@ -184,7 +230,8 @@
 
 | Role | Name | Date |
 |---|---|---|
-| Operator | JerichoCheng | 2026-11-25 |
+| Operator (ArmPi/M6 acceptance) | JerichoCheng | 2026-11-25 |
+| Operator (PiPER bring-up evidence) | JerichoCheng | 2026-11-29 |
 | Reviewer | pending | — |
 
 ## 7. Machine-readable report
