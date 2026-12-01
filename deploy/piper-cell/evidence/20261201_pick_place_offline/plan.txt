@@ -1,0 +1,10 @@
+start joints_deg: [3.19, 81.18, -59.11, 73.0, 0.0, 2.54]
+pre-position: goal base [0.2659, 0.1288, 0.0894] duration 3.96s
+descend: goal base [0.2659, 0.1288, -0.0036] duration 8.64s
+lift: goal base [0.2659, 0.1288, 0.0894] duration 6.92s
+place hover: goal base [0.262, 0.0145, 0.0894] duration 6.59s
+pre-insert: goal base [0.262, 0.0145, 0.0084] duration 10.48s
+seat: goal base [0.262, 0.0145, -0.0036] duration 3.25s
+retreat: goal base [0.262, 0.0145, 0.0894] duration 7.27s
+report: report.json
+EXIT 0

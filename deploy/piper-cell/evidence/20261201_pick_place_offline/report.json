@@ -1,0 +1,80 @@
+{
+  "finished_at": "2026-12-01T06:33:48.354979+00:00",
+  "holder": "operator",
+  "return_code": 0,
+  "stage": "run",
+  "started_at": "2026-12-01T06:33:48.189315+00:00",
+  "status": "completed",
+  "targets": {
+    "box": {
+      "source": "jcheng-perception/evidence/box_detector_20261201/results.json",
+      "x": 0.2099041298812714,
+      "y": 0.12881302501194225,
+      "yaw_deg": 1.4800000000000098
+    },
+    "place": {
+      "source": "cli",
+      "x": 0.206,
+      "y": 0.0145,
+      "yaw_deg": 0.63
+    }
+  },
+  "timings": [
+    {
+      "duration_s": 3.961,
+      "elapsed_ms": 36.852,
+      "label": "pre-position",
+      "max_position_error_mm": 0.261,
+      "phase": "plan",
+      "points": 11
+    },
+    {
+      "duration_s": 8.637,
+      "elapsed_ms": 23.319,
+      "label": "descend",
+      "max_position_error_mm": 0.25,
+      "phase": "plan",
+      "points": 9
+    },
+    {
+      "duration_s": 6.918,
+      "elapsed_ms": 17.751,
+      "label": "lift",
+      "max_position_error_mm": 0.445,
+      "phase": "plan",
+      "points": 7
+    },
+    {
+      "duration_s": 6.594,
+      "elapsed_ms": 29.747,
+      "label": "place hover",
+      "max_position_error_mm": 0.26,
+      "phase": "plan",
+      "points": 11
+    },
+    {
+      "duration_s": 10.479,
+      "elapsed_ms": 17.58,
+      "label": "pre-insert",
+      "max_position_error_mm": 0.371,
+      "phase": "plan",
+      "points": 7
+    },
+    {
+      "duration_s": 3.247,
+      "elapsed_ms": 20.61,
+      "label": "seat",
+      "max_position_error_mm": 0.012,
+      "phase": "plan",
+      "points": 6
+    },
+    {
+      "duration_s": 7.269,
+      "elapsed_ms": 18.918,
+      "label": "retreat",
+      "max_position_error_mm": 0.492,
+      "phase": "plan",
+      "points": 7
+    }
+  ]
+}

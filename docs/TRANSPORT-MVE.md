@@ -1,8 +1,10 @@
 # Transport MVE client (offline core)
 
-> Status: **offline core and operator client implemented (2026-11-30).** The
-> gateway round trip runs against the in-process PiPER stack with a fake
-> bridge; no real arm has moved. The supervised session is the next milestone.
+> Status: **offline core and operator client implemented (2026-11-30); one
+> supervised hover ran on 2026-12-01.** That hover used an inverted cell
+> transform, so its 0.35 mm result is servo repeatability, not target
+> accuracy. The inverse mapping is fixed and the first end-to-end cell check
+> is the 2026-12-01 pick/place evidence. A repeatable transport is still open.
 
 ## 1. Purpose
 

@@ -8,6 +8,15 @@ All notable changes to this project are documented here. Format based on
 
 ### Added
 
+- Pick/place session tooling (2026-12-01): `deploy/piper-cell/grasp_mve.py`
+  accepts the perception target JSON (`--box-target`/`--place-target`), runs
+  `recover -> pick -> place` as one supervised `run` stage, plans pick/place/run
+  from the measured state in `--dry-run`, and writes per-call
+  plan/validate/execute timings with `--report`. The cell -> base rotation is
+  applied explicitly instead of assuming the measured identity rotation. Tests
+  cover the rotation composition, target top-face validation, stage order and
+  the report shape; no new hardware run is claimed.
+
 - PiPER supplementary external stop (2026-12-01, non-certified): the host now
   labels `arm_status=0x01` from an external CAN `0x150=0x01` physical E-stop as
   `supplementary stop (non-certified, not a safety function)`, latches
