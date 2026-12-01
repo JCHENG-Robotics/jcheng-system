@@ -19,13 +19,14 @@ Run it with the workspace sourced:
 from __future__ import annotations
 
 import os
-import shutil
 import subprocess
 import time
+from pathlib import Path
 
 import pytest
 
 rclpy = pytest.importorskip("rclpy")
+from ament_index_python.packages import get_package_prefix  # noqa: E402
 from lifecycle_msgs.msg import Transition  # noqa: E402
 from lifecycle_msgs.srv import ChangeState  # noqa: E402
 from rclpy.node import Node  # noqa: E402
@@ -66,24 +67,19 @@ def _transition(node: Node, client, transition_id: int) -> None:
     assert response is not None and response.success, f"transition {transition_id} failed"
 
 
-def _package_available() -> bool:
-    if shutil.which("ros2") is None:
-        return False
+def _executable() -> str | None:
     try:
-        completed = subprocess.run(
-            ["ros2", "pkg", "prefix", "jcheng_rt_executor"],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            timeout=10,
-        )
-    except (OSError, subprocess.SubprocessError):
-        return False
-    return completed.returncode == 0
+        prefix = get_package_prefix("jcheng_rt_executor")
+    except Exception:
+        return None
+    exe = Path(prefix) / "lib" / "jcheng_rt_executor" / "executor_node"
+    return str(exe) if exe.is_file() else None
 
 
 @pytest.fixture(scope="module")
 def executor():
-    if not _package_available():
+    executable = _executable()
+    if executable is None:
         pytest.skip("jcheng_rt_executor is not built; run colcon build first")
 
     os.environ["ROS_DOMAIN_ID"] = DOMAIN_ID
@@ -93,7 +89,7 @@ def executor():
     env = os.environ.copy()
     env["ROS_DOMAIN_ID"] = DOMAIN_ID
     process = subprocess.Popen(
-        ["ros2", "run", "jcheng_rt_executor", "executor_node"],
+        [executable],
         env=env,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
@@ -111,10 +107,9 @@ def executor():
         rclpy.shutdown()
         pytest.fail(f"executor lifecycle service never appeared\n{output}")
 
-    _transition(node, client, Transition.TRANSITION_CONFIGURE)
-    _transition(node, client, Transition.TRANSITION_ACTIVATE)
-
     try:
+        _transition(node, client, Transition.TRANSITION_CONFIGURE)
+        _transition(node, client, Transition.TRANSITION_ACTIVATE)
         yield node
     finally:
         try:

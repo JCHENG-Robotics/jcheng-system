@@ -151,10 +151,9 @@ def limited_executor(tmp_path):
         rclpy.shutdown()
         pytest.fail(f"executor lifecycle service never appeared\n{output}")
 
-    _transition(node, client, Transition.TRANSITION_CONFIGURE)
-    _transition(node, client, Transition.TRANSITION_ACTIVATE)
-
     try:
+        _transition(node, client, Transition.TRANSITION_CONFIGURE)
+        _transition(node, client, Transition.TRANSITION_ACTIVATE)
         yield node
     finally:
         try:
