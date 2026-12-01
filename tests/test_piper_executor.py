@@ -458,6 +458,27 @@ def test_operator_stop_latches_safety_and_reports_unverified() -> None:
     assert bridge.hold_poses >= 1
 
 
+def test_supplementary_stop_aborts_without_auto_recovery() -> None:
+    # An external 0x150=0x01 physical stop is visible as arm_status=0x01.
+    # The executor must abort, latch the non-certified label, and never
+    # auto-send 0x150=0x02 or 0x471. The only 0x150 it may send is the
+    # 0x01 quick-stop fallback when the measured-pose hold is unavailable.
+    profile, contract, executor, bridge, lease = _setup(arm_status=1)
+    result = executor.execute(_command(profile, contract, lease))
+    assert result.outcome == "UNKNOWN", result
+    assert "supplementary stop (non-certified" in result.message
+    state = executor.safety.current_state()
+    assert state.stop_latched is True
+    assert any(
+        "supplementary stop (non-certified" in item for item in state.violations
+    )
+    assert bridge.enable_calls == 1
+    assert bridge.mode_calls == 1
+    assert bridge.quick_stops >= 1
+    assert not hasattr(bridge, "exit_quick_stop")
+    assert not hasattr(bridge, "reset")
+
+
 def test_stop_holds_the_measured_pose_not_the_pending_target() -> None:
     profile, contract, executor, bridge, lease = _setup(ignore_targets=True)
     command = _command(profile, contract, lease, duration_s=0.6, target_rad=0.1)

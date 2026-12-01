@@ -135,7 +135,8 @@ is never enabled at boot.
   runs as `ckw` with `HOME=/home/ckw` (rclpy needs a real log directory); the
   process is on domain 41 but joins no capability/vendor motion graph, and the
   HTTP server is loopback-only.
-- The stop is a software quick stop (`0x150`) plus hold; it is not a physical
+- The stop holds at the measured pose (`JointCtrl`); the vendor quick stop
+  (`0x150=0x01`) is only the feedback-loss fallback. It is not a physical
   e-stop. R38 calibration is still required before a supervised hardware run.
 - The installer does **not** start or enable the unit by default.
 - **Second-writer warning:** stop the `piper_web` / `piper-capture` tmux
@@ -193,6 +194,22 @@ stop-latency test, no gripper and no DDS runtime.
 > use the gateway for motion until the hold-at-measured fix is
 > hardware-verified. Evidence:
 > [`evidence/20261129_stop_path_failure/`](evidence/20261129_stop_path_failure/).
+
+> **Supplementary external stop (2026-12-01, non-certified).** An external
+> physical E-stop may send `0x150=0x01` at 20–50 Hz; the host detects
+> `arm_status=0x01` and latches `supplementary stop (non-certified, not a
+> safety function)`. The arm can sag, and the host never auto-sends
+> `0x150=0x02` or `0x471`. Recovery is manual; see
+> `docs/PIPER-EXECUTOR.md` §6.2. This is not an ISO 13850 E-stop and carries
+> no certification.
+
+> **Current field wiring (2026-12-01, owner-stated).** The installed physical
+> E-stop is a self-made red mushroom that cuts the 24V supply directly
+> (twist to reset). It is not the CAN `0x150` path; there is no
+> nameplate/rating and no safety relay/contactor, and the wiring is not
+> verified. Pressing it removes power from the arm and gripper, and the
+> unbraked arm can drop. Do not test at height or with a payload until the
+> button and supply ratings are known.
 
 ## 8. Rollback
 

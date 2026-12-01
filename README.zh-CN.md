@@ -198,6 +198,11 @@ pong；客户端 close 结束流；其他客户端数据被忽略。该流没有
   2026-11-29 的急停路径进入 EMERGENCY_STOP/STANDBY，手臂在 j4/j5 下沉约 34°，
   因此非正常 `arm_status` 或意外 `ctrl_mode` 现在锁存 `SAFETY_FAULT`，不再显示
   `DISARMED`。
+- 外部物理急停可发送 CAN `0x150=0x01`；host 将 `arm_status=0x01` 标记为
+  “supplementary stop (non-certified, not a safety function)”并锁存，绝不自动发送
+  `0x150=0x02` 或 `0x471`。手臂可能下沉，恢复为手动流程。
+- 当前现场按钮是自己做的直接切 24V 断电（owner 陈述，未验证）：不是 CAN
+  `0x150` 路径，没有已知额定值，也未认证。按下会断电，无抱闸的臂可能掉落。
 - 平台没有急停/抱闸/独立编码器/自碰撞模型。
 - M4 只读链路没有命令发布者、没有写服务、没有串口/设备访问。
 - `/controller_manager/joint_states` 只标记 `commanded`，不能作为完成依据。
@@ -222,6 +227,7 @@ pong；客户端 close 结束流；其他客户端数据被忽略。该流没有
 | R38 小范围标定 | 部分验证（L5） | j2 ±2°、j3 ∓2°、j4 ±2° 1:1 跟随，稳定误差 0.003–0.084°；极限、速度/加速度与夹爪未测 |
 | PiPER `JOINT_STEP` 执行器与域 41 goal | 已验证，mock（L1） | `tests/test_piper_executor.py`（14）、`tests_ros/test_piper_runtime.py`（6）；一次真实 3.0 s step 中途中断，实机恢复待完成 |
 | PiPER 域 41 运行时与停止路径修复 | 仅离线 | `tests_ros/test_piper_runtime.py`、mock 保持/回退/故障测试；无干净的实机运行 |
+| PiPER 补充外部停止（非认证） | 仅离线 | `tests/test_piper_supplementary_stop.py`、`tests/test_piper_gateway_stack.py`、`tests/test_piper_executor.py`；`docs/PIPER-EXECUTOR.md` §6.2；无实机、无认证 |
 | S14 底盘、完整 G8 | 未验证 | 未执行 |
 | S7 状态过期注入、S9 运行时发布者检测 | 未验证 | 未在实机执行 |
 

@@ -8,6 +8,16 @@ All notable changes to this project are documented here. Format based on
 
 ### Added
 
+- PiPER supplementary external stop (2026-12-01, non-certified): the host now
+  labels `arm_status=0x01` from an external CAN `0x150=0x01` physical E-stop as
+  `supplementary stop (non-certified, not a safety function)`, latches
+  `SAFETY_FAULT` with that message, aborts motion, and keeps recovery manual.
+  It never auto-sends `0x150=0x02` (which can replay the pending target) or
+  `0x471`. Offline tests only; the 2026-11-29 hardware stop test measured about
+  34° of sag on j4/j5. This is not an ISO 13850 E-stop and carries no
+  certification. Tests: `tests/test_piper_supplementary_stop.py`,
+  `tests/test_piper_gateway_stack.py`, `tests/test_piper_executor.py`,
+  `tests/test_piper_control.py`.
 - PiPER `JOINT_STEP` support (2026-11-30): `PiperTrajectoryExecutor` accepts a
   `JOINT_STEP` (profile `step` or `pose`) in addition to `JOINT_TRAJECTORY`.
   The step's start is the measured pose read after enable/CAN mode and its
