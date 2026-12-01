@@ -71,6 +71,15 @@ All notable changes to this project are documented here. Format based on
 
 ### Fixed
 
+- PiPER mid-motion lease loss holds instead of quick-stopping (2026-12-01): the
+  no-state `_unknown` path used to send the vendor quick stop directly, which
+  drops position control and can let the unbraked arm sag out of the envelope
+  (2026-11-30 incident). It now re-reads the bus and holds at the measured
+  pose; `piper_quick_stop` is only the fallback when the read or the hold
+  fails. Test: `test_lease_loss_mid_motion_holds_instead_of_quick_stop`.
+  Verified on hardware: a deliberate lease release mid-step left the firmware
+  in CAN mode / `arm_status=0x00` with a stable pose
+  (`e2e/reports/20261201_piper_lease_loss_hold/`).
 - PiPER `JOINT_STEP` start clamp (2026-12-01): the executor clamps the step's
   measured start and target to the profile joint limits before interpolation.
   Without it, a start left just outside the envelope (j2 < 0, j3 > 0) made the
