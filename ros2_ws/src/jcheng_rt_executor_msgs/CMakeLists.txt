@@ -12,6 +12,7 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   "msg/ExecutionReport.msg"
   "msg/Heartbeat.msg"
   "msg/JointFeedback.msg"
+  "srv/SubmitStreamingPlan.srv"
   DEPENDENCIES std_msgs
 )
 

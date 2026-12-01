@@ -47,6 +47,11 @@ from jcheng_system_core.config import find_repo_root
 from jcheng_system_core.errors import MotionRejected
 from jcheng_system_core.skill_intake import SkillIntake, SkillIntentSample
 from jcheng_system_core.stack import MockStack
+from jcheng_system_core.streaming_service import (
+    StreamingPlanService,
+    StreamingSubmission,
+)
+from jcheng_system_core.streaming_session import PlanSegment
 from jcheng_system_core.teleop import TeleopIntake, TeleopSample
 
 from .conversions import (
@@ -71,6 +76,7 @@ class RuntimeNode(Node):
         self.declare_parameter("sim_bridge", False)
         self.declare_parameter("robot", "armpi_ultra")
         self.declare_parameter("streaming", False)
+        self.declare_parameter("streaming_executor", False)
         self.declare_parameter("skill_allowed_models", "")
         root_value = str(self.get_parameter("root").value or os.environ.get("JCHENG_ROOT", ""))
         root = Path(root_value).expanduser() if root_value else find_repo_root()
@@ -143,6 +149,31 @@ class RuntimeNode(Node):
         self._lock = threading.RLock()
         self._feedback_seq = 0
         callback_group = ReentrantCallbackGroup()
+
+        self.streaming_service: StreamingPlanService | None = None
+        self._streaming_port = None
+        if bool(self.get_parameter("streaming_executor").value):
+            from jcheng_rt_executor_msgs.srv import SubmitStreamingPlan
+
+            from .streaming_port import RosExecutorPort
+
+            self._streaming_port = RosExecutorPort(self)
+            self.streaming_service = StreamingPlanService(
+                self.stack,
+                self._streaming_port,
+                bind_session=self._streaming_port.bind_session,
+                clock=self.stack.clock.now,
+            )
+            self.create_service(
+                SubmitStreamingPlan,
+                "/jcheng/motion/submit_streaming",
+                self._submit_streaming,
+                callback_group=callback_group,
+            )
+            self.get_logger().info(
+                "streaming executor intake enabled: chain-scoped 7-joint plans, "
+                "arbiter admission, no direct hardware publish"
+            )
 
         # Reuse the M4 namespace so a UI has one safety topic in Mock mode.
         self._safety_pub = self.create_publisher(
@@ -415,6 +446,53 @@ class RuntimeNode(Node):
                 self.stack.safety.current_state(), self.stack.clock
             )
             response.message = f"{exc.code}: {exc.message}"
+        return response
+
+    def _submit_streaming(self, request, response):
+        if self.streaming_service is None:
+            response.accepted = False
+            response.message = "streaming executor intake is disabled"
+            return response
+
+        segments: list[PlanSegment] = []
+        for index, item in enumerate(request.segments):
+            try:
+                segments.append(
+                    PlanSegment(
+                        t0_ns=int(item.t0_ns),
+                        t1_ns=int(item.t1_ns),
+                        q0=tuple(float(value) for value in item.q0),
+                        q1=tuple(float(value) for value in item.q1),
+                        v0=tuple(float(value) for value in item.v0),
+                        v1=tuple(float(value) for value in item.v1),
+                        a0=tuple(float(value) for value in item.a0),
+                        a1=tuple(float(value) for value in item.a1),
+                    )
+                )
+            except (TypeError, ValueError) as exc:
+                response.accepted = False
+                response.message = f"segment {index}: {exc}"
+                return response
+
+        submission = StreamingSubmission(
+            lease_id=str(request.lease_id),
+            holder=str(request.holder),
+            intent_id=str(request.intent_id),
+            source=str(request.source),
+            chain_id=str(request.chain_id),
+            start_time_ns=int(request.start_time_ns),
+            segments=tuple(segments),
+        )
+        try:
+            accepted, message = self.streaming_service.submit(submission)
+        except Exception as exc:  # admission must fail closed on any error
+            accepted, message = False, f"streaming submission failed: {exc}"
+        response.accepted = bool(accepted)
+        response.message = str(message)
+        if accepted:
+            self.get_logger().info(f"streaming plan accepted: {message}")
+        else:
+            self.get_logger().warning(f"streaming plan rejected: {message}")
         return response
 
     def _capabilities(
