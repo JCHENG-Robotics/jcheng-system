@@ -33,7 +33,9 @@ All notable changes to this project are documented here. Format based on
   integration design (`docs/MOTIONARBITER-INTEGRATION.md`); no production
   runtime path is changed. R3e3a extracts the rclpy `RosExecutorPort` into
   `jcheng_runtime` and the loopback test uses it; the production node and
-  `MotionArbiter` are still unchanged.
+  `MotionArbiter` are still unchanged. A node-level limit smoke starts the
+  executor with `q_min/q_max/v_max/a_max`: an out-of-range plan is rejected as
+  FAULT and an in-range plan completes.
   No vendor SDK, hardware or production runtime/VLA wiring is included yet; the
   wall timer is a smoke path, not an RT guarantee.
 
