@@ -215,6 +215,10 @@ evidence.
 > unbraked arm can drop. Do not test at height or with a payload until the
 > button and supply ratings are known.
 
+> The vendor host `急停` button / `arm_status=0x01` state, teach/mode
+> switching and motor enable/disable are software/mode stops, not safety
+> E-stops. See `evidence/20261201_supplementary_stop/README.md` §6.1.
+
 ## 8. Rollback
 
 ```bash
