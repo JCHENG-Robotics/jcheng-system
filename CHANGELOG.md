@@ -8,6 +8,15 @@ All notable changes to this project are documented here. Format based on
 
 ### Added
 
+- Pick/place session tooling (2026-12-01): `deploy/piper-cell/grasp_mve.py`
+  accepts the perception target JSON (`--box-target`/`--place-target`), runs
+  `recover -> pick -> place` as one supervised `run` stage, plans pick/place/run
+  from the measured state in `--dry-run`, and writes per-call
+  plan/validate/execute timings with `--report`. The cell -> base rotation is
+  applied explicitly instead of assuming the measured identity rotation. Tests
+  cover the rotation composition, target top-face validation, stage order and
+  the report shape; no new hardware run is claimed.
+
 - PiPER `JOINT_STEP` support (2026-11-30): `PiperTrajectoryExecutor` accepts a
   `JOINT_STEP` (profile `step` or `pose`) in addition to `JOINT_TRAJECTORY`.
   The step's start is the measured pose read after enable/CAN mode and its

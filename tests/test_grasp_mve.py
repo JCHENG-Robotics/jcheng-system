@@ -1,0 +1,221 @@
+"""Pick/place MVE tests: cell-frame rotation, target JSON and session timing.
+
+The tests do not open a gateway, a CAN bus or a camera. They exercise the
+pieces that connect the perception target to the measured cell transform and
+the operator report.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import math
+from pathlib import Path
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+
+from jcheng_system_core.config import RobotProfile
+from jcheng_system_core.gateway import GatewayApp
+from jcheng_system_core.kinematics import make_transform
+from jcheng_system_core.transport import GatewayClient, TransportError
+from jcheng_vendor.piper_stack import PiperStack
+
+from test_piper_executor import FakePiperBridge
+
+ROOT = Path(__file__).resolve().parents[1]
+MVE_PATH = ROOT / "deploy" / "piper-cell" / "grasp_mve.py"
+SPEC = importlib.util.spec_from_file_location("grasp_mve", MVE_PATH)
+grasp = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(grasp)
+
+
+def _rotation_z(degrees: float) -> np.ndarray:
+    angle = math.radians(degrees)
+    return np.array([
+        [math.cos(angle), -math.sin(angle), 0.0],
+        [math.sin(angle), math.cos(angle), 0.0],
+        [0.0, 0.0, 1.0],
+    ])
+
+
+def test_tool_rotation_applies_the_cell_to_base_rotation():
+    cell_from_base = make_transform(_rotation_z(10.0), [0.056, 0.0, -0.01058])
+    plain = grasp._rotation_cell_tcp(math.radians(3.0))
+    rotated = grasp._rotation_cell_tcp(math.radians(3.0), cell_from_base)
+    # cell_from_base is T_cell_base; its inverse is the base-from-cell
+    # rotation the planner must apply.
+    assert rotated == pytest.approx(_rotation_z(-10.0) @ plain, abs=1e-12)
+    assert np.linalg.det(rotated) == pytest.approx(1.0)
+    assert rotated[:3, 2] == pytest.approx([0.0, 0.0, -1.0])
+    # At yaw 0 the jaw axis is cell -y; the base frame sees the inverse
+    # cell rotation.
+    jaw = grasp._rotation_cell_tcp(0.0, cell_from_base) @ np.array([1.0, 0.0, 0.0])
+    assert jaw == pytest.approx(_rotation_z(-10.0) @ np.array([0.0, -1.0, 0.0]))
+
+
+def test_target_pose_reads_a_top_face_target(tmp_path: Path):
+    transform = make_transform(_rotation_z(7.0), [0.21, 0.13, 0.017])
+    path = tmp_path / "box.json"
+    path.write_text(json.dumps({
+        "frame_id": "known_rectangle",
+        "center_m": [0.21, 0.13, 0.017],
+        "transform": transform.tolist(),
+        "stamp": "2026-12-01T00:00:00+00:00",
+        "samples": 1,
+    }), encoding="utf-8")
+    x, y, yaw = grasp._target_pose(str(path))
+    assert (x, y) == pytest.approx((0.21, 0.13))
+    assert yaw == pytest.approx(7.0)
+
+
+def test_target_pose_rejects_a_non_top_face_pose(tmp_path: Path):
+    rotation_x = np.array([
+        [1.0, 0.0, 0.0],
+        [0.0, 0.0, -1.0],
+        [0.0, 1.0, 0.0],
+    ])
+    transform = make_transform(rotation_x, [0.21, 0.13, 0.017])
+    path = tmp_path / "wall.json"
+    path.write_text(json.dumps({
+        "center_m": [0.21, 0.13, 0.017],
+        "transform": transform.tolist(),
+    }), encoding="utf-8")
+    with pytest.raises(TransportError, match="top-face"):
+        grasp._target_pose(str(path))
+
+
+def test_target_pose_rejects_a_centre_transform_mismatch(tmp_path: Path):
+    transform = make_transform(_rotation_z(0.0), [0.25, 0.13, 0.017])
+    path = tmp_path / "mismatch.json"
+    path.write_text(json.dumps({
+        "center_m": [0.21, 0.13, 0.017],
+        "transform": transform.tolist(),
+    }), encoding="utf-8")
+    with pytest.raises(TransportError, match="5 mm"):
+        grasp._target_pose(str(path))
+
+
+def test_run_stage_runs_recover_pick_place_in_order(monkeypatch):
+    calls = []
+
+    def fake(name):
+        def stage(client, ctx, args):
+            calls.append(name)
+            return 0
+        return stage
+
+    monkeypatch.setattr(grasp, "stage_recover", fake("recover"))
+    monkeypatch.setattr(grasp, "stage_pick", fake("pick"))
+    monkeypatch.setattr(grasp, "stage_place", fake("place"))
+    assert grasp.stage_run(None, {}, SimpleNamespace()) == 0
+    assert calls == ["recover", "pick", "place"]
+
+
+def test_run_stage_stops_on_the_first_failure(monkeypatch):
+    calls = []
+
+    def fake(name, code):
+        def stage(client, ctx, args):
+            calls.append(name)
+            return code
+        return stage
+
+    monkeypatch.setattr(grasp, "stage_recover", fake("recover", 1))
+    monkeypatch.setattr(grasp, "stage_pick", fake("pick", 0))
+    monkeypatch.setattr(grasp, "stage_place", fake("place", 0))
+    assert grasp.stage_run(None, {}, SimpleNamespace()) == 1
+    assert calls == ["recover"]
+
+
+def _write_target(path: Path, x: float, y: float, yaw_deg: float) -> None:
+    transform = make_transform(
+        _rotation_z(yaw_deg), [x, y, 0.017])
+    path.write_text(json.dumps({
+        "frame_id": "known_rectangle",
+        "center_m": [x, y, 0.017],
+        "transform": transform.tolist(),
+        "stamp": "2026-12-01T00:00:00+00:00",
+        "samples": 1,
+    }), encoding="utf-8")
+
+
+def test_offline_run_dry_run_plans_the_full_chain(
+    tmp_path: Path, monkeypatch
+) -> None:
+    profile = RobotProfile.from_file(
+        ROOT / "configs" / "robots" / "piper_x" / "profile.yaml")
+    bridge = FakePiperBridge(profile)
+    final = [3.19, 81.18, -59.11, 73.0, 0.0, 2.54]
+    bridge.joints = dict(zip(profile.joint_names, final))
+    stack = PiperStack.build(ROOT, bridge)
+    stack.arm()
+    app = GatewayApp(stack, "offline-token")
+
+    def request(method, path, payload, headers):
+        body = json.dumps(payload).encode() if payload is not None else b""
+        return app.handle(method, path, dict(headers), body)
+
+    monkeypatch.setattr(
+        grasp, "GatewayClient",
+        lambda url, token, timeout_s=10.0: GatewayClient(
+            url, token, request=request, timeout_s=timeout_s))
+
+    box = tmp_path / "box.json"
+    place = tmp_path / "place.json"
+    _write_target(box, 0.2094, 0.1288, 1.48)
+    _write_target(place, 0.2060, 0.0145, 0.63)
+    token = tmp_path / "token"
+    token.write_text("offline-token", encoding="utf-8")
+    report = tmp_path / "report.json"
+
+    code = grasp.main([
+        "--stage", "run",
+        "--dry-run",
+        "--cell", str(ROOT / "tests" / "fixtures" / "piper_cell.yaml"),
+        "--token-file", str(token),
+        "--box-target", str(box),
+        "--place-target", str(place),
+        "--report", str(report),
+    ])
+    assert code == 0
+    payload = json.loads(report.read_text(encoding="utf-8"))
+    assert payload["status"] == "completed"
+    assert payload["targets"]["box"]["source"] == str(box)
+    assert payload["targets"]["place"]["source"] == str(place)
+    assert [entry["label"] for entry in payload["timings"]] == [
+        "pre-position", "descend", "lift",
+        "place hover", "pre-insert", "seat", "retreat",
+    ]
+    assert all(entry["phase"] == "plan" for entry in payload["timings"])
+    assert all(entry["elapsed_ms"] >= 0.0 for entry in payload["timings"])
+    assert all(entry["duration_s"] > 0.0 for entry in payload["timings"])
+
+
+def test_session_report_records_targets_and_timings(tmp_path: Path):
+    report = tmp_path / "session.json"
+    args = SimpleNamespace(
+        stage="run",
+        holder="operator",
+        box_x=0.21,
+        box_y=0.13,
+        box_yaw_deg=1.5,
+        place_x=0.20,
+        place_y=0.01,
+        place_yaw_deg=0.6,
+        box_target="box.json",
+        place_target=None,
+        report=str(report),
+    )
+    ctx = {
+        "started_at": "2026-12-01T00:00:00+00:00",
+        "timings": [{"phase": "plan", "label": "descend", "elapsed_ms": 1.5}],
+    }
+    grasp._write_report(ctx, args, 0)
+    payload = json.loads(report.read_text(encoding="utf-8"))
+    assert payload["status"] == "completed"
+    assert payload["return_code"] == 0
+    assert payload["targets"]["box"]["source"] == "box.json"
+    assert payload["targets"]["place"]["source"] == "cli"
+    assert payload["timings"][0]["phase"] == "plan"

@@ -32,6 +32,8 @@ frame; the jaw axis is aligned to it so the fingers close on the 86 mm walls.
 """
 
 import argparse
+import datetime
+import json
 import math
 from pathlib import Path
 import sys
@@ -59,6 +61,7 @@ from jcheng_system_core.models import ContractVersion, MotionCommand  # noqa: E4
 from jcheng_system_core.safety import SafetyLimits  # noqa: E402
 from jcheng_system_core.transport import (  # noqa: E402
     CellRegistry,
+    CellTarget,
     GatewayClient,
     GatewayError,
     TransportError,
@@ -75,12 +78,42 @@ JAW_AXIS_X = np.array([0.0, -1.0, 0.0])
 TOOL_DOWN = np.array([0.0, 0.0, -1.0])
 
 
-def _rotation_cell_tcp(yaw_rad: float) -> np.ndarray:
-    """Tool orientation: z down, jaw axis (tool x) along the cell -y at yaw 0."""
+def _rotation_cell_tcp(yaw_rad: float, cell_from_base=None) -> np.ndarray:
+    """Tool orientation: z down, jaw axis (tool x) along the cell -y at yaw 0.
+
+    The measured cell -> base_link edge is a translation in the current cell
+    registry, but the caller must not assume that: when ``cell_from_base`` is
+    supplied its rotation is applied explicitly. The returned matrix is a
+    base-frame rotation, ready for ``plan_line``.
+    """
     c, s = math.cos(yaw_rad), math.sin(yaw_rad)
     yaw = np.array([[c, -s, 0.0], [s, c, 0.0], [0.0, 0.0, 1.0]])
     base = np.column_stack([JAW_AXIS_X, np.cross(TOOL_DOWN, JAW_AXIS_X), TOOL_DOWN])
-    return yaw @ base
+    rotation = yaw @ base
+    if cell_from_base is not None:
+        base_from_cell = np.linalg.inv(np.asarray(cell_from_base, dtype=float))
+        rotation = base_from_cell[:3, :3] @ rotation
+    return rotation
+
+
+def _target_pose(path: str) -> tuple[float, float, float]:
+    """Read a perception target JSON and return ``(x, y, yaw_deg)``.
+
+    The target is a top-face pose in the cell frame: its +z must point up and
+    its +x is the long axis (the known-rectangle detector and the cell-target
+    tool both emit this convention). ``CellTarget`` enforces that ``center_m``
+    and the transform translation agree within 5 mm.
+    """
+    target = CellTarget.from_file(path)
+    rotation = target.transform[:3, :3]
+    normal = rotation[:, 2]
+    if normal[2] < 0.9:
+        raise TransportError(
+            "target {} is not a top-face pose (normal z {:.2f})".format(
+                path, float(normal[2])))
+    yaw = math.atan2(float(rotation[1, 0]), float(rotation[0, 0]))
+    return (float(target.center_m[0]), float(target.center_m[1]),
+            math.degrees(yaw))
 
 
 def _token(path: str | None) -> str:
@@ -172,8 +205,25 @@ def tcp_pose_base(chain, joints, tool):
     return tcp_pose(chain, joints, tool)
 
 
-def _validate(client, command):
+def _record(ctx, phase, label, elapsed_ms, **fields):
+    """Append one timing entry to the session report (no-op without a ctx)."""
+    if ctx is None:
+        return
+    entry = {
+        "phase": phase,
+        "label": label,
+        "elapsed_ms": round(float(elapsed_ms), 3),
+    }
+    entry.update(fields)
+    ctx.setdefault("timings", []).append(entry)
+
+
+def _validate(client, command, ctx=None, label=""):
+    started = time.perf_counter()
     report = client.validate(command)
+    _record(ctx, "validate", label, (time.perf_counter() - started) * 1e3,
+            approved=bool(report.get("approved")),
+            reason_code=report.get("reason_code", ""))
     print("  validate: approved={} {}".format(
         report.get("approved"), report.get("reason_code", "")), flush=True)
     if report.get("violations"):
@@ -181,8 +231,11 @@ def _validate(client, command):
     return bool(report.get("approved"))
 
 
-def _execute(client, command, label):
+def _execute(client, command, label, ctx=None, **fields):
+    started = time.perf_counter()
     result = client.execute(command)
+    _record(ctx, "execute", label, (time.perf_counter() - started) * 1e3,
+            outcome=result.get("outcome", ""), **fields)
     print("  {}: outcome={} code={} message={}".format(
         label, result.get("outcome"), result.get("reason_code"),
         result.get("message", "")), flush=True)
@@ -223,9 +276,9 @@ def stage_recover(client, ctx, args):
                               math.radians(args.recover_j3_deg)],
             duration_s=float(args.recover_duration),
         )
-        if not _validate(client, command):
+        if not _validate(client, command, ctx, "recover"):
             return 1
-        _execute(client, command, "recover")
+        _execute(client, command, "recover", ctx)
     finally:
         client.release_lease(lease["lease_id"], args.holder)
     _open_gripper(client, ctx, args)
@@ -248,8 +301,8 @@ def _open_gripper(client, ctx, args):
                 "verify_bus": True,
             },
         )
-        if _validate(client, command):
-            _execute(client, command, "gripper open")
+        if _validate(client, command, ctx, "gripper open"):
+            _execute(client, command, "gripper open", ctx)
     finally:
         client.release_lease(lease["lease_id"], args.holder)
 
@@ -266,9 +319,9 @@ def _close_gripper(client, ctx, args):
                 "verify_bus": True,
             },
         )
-        if not _validate(client, command):
+        if not _validate(client, command, ctx, "gripper close"):
             return None
-        return _execute(client, command, "gripper close")
+        return _execute(client, command, "gripper close", ctx)
     finally:
         client.release_lease(lease["lease_id"], args.holder)
 
@@ -281,9 +334,14 @@ def _arm_move(client, ctx, args, label, rotation, goal_cell, *, steps,
     tool = ctx["tool"]
     state = client.state()
     start = _state_joints(state, profile)
+    started = time.perf_counter()
     plan, goal_tcp = _plan_segment(
         registry, chain, profile, tool, start, goal_cell, rotation,
         steps=steps, velocity=velocity, table_clearance=table_clearance)
+    _record(
+        ctx, "plan", label, (time.perf_counter() - started) * 1e3,
+        points=len(plan.points), duration_s=round(plan.duration_s, 3),
+        max_position_error_mm=round(plan.max_position_error_m * 1e3, 3))
     print("{}: goal base {} duration {:.2f}s max position error {:.2f} mm".format(
         label, np.round(goal_tcp[:3, 3], 4).tolist(), plan.duration_s,
         plan.max_position_error_m * 1e3), flush=True)
@@ -300,9 +358,10 @@ def _arm_move(client, ctx, args, label, rotation, goal_cell, *, steps,
             expected_profile_hash=ctx["profile_hash"],
             source="grasp-mve",
         )
-        if not _validate(client, command):
+        if not _validate(client, command, ctx, label):
             return None
-        return _execute(client, command, label)
+        return _execute(client, command, label, ctx,
+                        motion_s=round(plan.duration_s, 3))
     finally:
         client.release_lease(lease["lease_id"], args.holder)
 
@@ -339,7 +398,8 @@ def stage_arm(client, ctx, args):
 
 def stage_pick(client, ctx, args):
     box = (args.box_x, args.box_y)
-    rotation = _rotation_cell_tcp(math.radians(args.box_yaw_deg))
+    rotation = _rotation_cell_tcp(
+        math.radians(args.box_yaw_deg), ctx.get("cell_from_base"))
     pre = (box[0], box[1], args.pre_z)
     grasp = (box[0], box[1], args.grasp_z)
     moved = _arm_move(client, ctx, args, "pre-position", rotation, pre,
@@ -371,7 +431,8 @@ def stage_pick(client, ctx, args):
 
 def stage_place(client, ctx, args):
     """Move over the frame, lower near the rim, optionally seat and release."""
-    rotation = _rotation_cell_tcp(math.radians(args.place_yaw_deg))
+    rotation = _rotation_cell_tcp(
+        math.radians(args.place_yaw_deg), ctx.get("cell_from_base"))
     if not args.skip_hover:
         hover = (args.place_x, args.place_y, args.pre_z)
         moved = _arm_move(client, ctx, args, "place hover", rotation, hover,
@@ -400,8 +461,103 @@ def stage_place(client, ctx, args):
     return 0 if moved is not None else 1
 
 
+def stage_run(client, ctx, args):
+    """Run recover -> pick -> place as one supervised session."""
+    for stage in (stage_recover, stage_pick, stage_place):
+        code = stage(client, ctx, args)
+        if code != 0:
+            return code
+    return 0
+
+
+def _dry_run_plan(client, ctx, args):
+    """Plan the requested stages from the measured state; no command is sent."""
+    profile = ctx["profile"]
+    chain = ctx["chain"]
+    registry = ctx["registry"]
+    tool = ctx["tool"]
+    state = client.state()
+    start = _state_joints(state, profile)
+    print("start joints_deg: {}".format(
+        [round(math.degrees(v), 2) for v in start]), flush=True)
+
+    def plan(label, cell, rotation, steps, velocity, clearance):
+        nonlocal start
+        started = time.perf_counter()
+        plan_result, goal = _plan_segment(
+            registry, chain, profile, tool, start, cell, rotation,
+            steps=steps, velocity=velocity, table_clearance=clearance)
+        _record(
+            ctx, "plan", label, (time.perf_counter() - started) * 1e3,
+            points=len(plan_result.points),
+            duration_s=round(plan_result.duration_s, 3),
+            max_position_error_mm=round(
+                plan_result.max_position_error_m * 1e3, 3))
+        print("{}: goal base {} duration {:.2f}s".format(
+            label, np.round(goal[:3, 3], 4).tolist(),
+            plan_result.duration_s), flush=True)
+        start = list(plan_result.final_positions)
+
+    cell_from_base = ctx.get("cell_from_base")
+    if args.stage in ("pick", "run"):
+        rotation = _rotation_cell_tcp(
+            math.radians(args.box_yaw_deg), cell_from_base)
+        plan("pre-position", (args.box_x, args.box_y, args.pre_z),
+             rotation, 10, 0.10, 0.02)
+        plan("descend", (args.box_x, args.box_y, args.grasp_z),
+             rotation, 8, 0.04, 0.005)
+        plan("lift", (args.box_x, args.box_y, args.pre_z),
+             rotation, 6, 0.05, 0.005)
+    if args.stage in ("place", "run"):
+        rotation = _rotation_cell_tcp(
+            math.radians(args.place_yaw_deg), cell_from_base)
+        if not args.skip_hover:
+            plan("place hover", (args.place_x, args.place_y, args.pre_z),
+                 rotation, 10, 0.06, 0.02)
+            if args.stage == "place" and args.phase == "hover":
+                return 0
+        if not args.skip_pre_insert:
+            plan("pre-insert", (args.place_x, args.place_y,
+                                args.pre_insert_z),
+                 rotation, 6, 0.03, 0.01)
+            if args.stage == "place" and args.phase == "pre-insert":
+                return 0
+        plan("seat", (args.place_x, args.place_y, args.place_z),
+             rotation, 5, 0.015, 0.004)
+        plan("retreat", (args.place_x, args.place_y, args.pre_z),
+             rotation, 6, 0.05, 0.005)
+    return 0
+
+
+def _write_report(ctx, args, status):
+    """Write the optional machine-readable session report."""
+    if not args.report:
+        return
+    payload = {
+        "stage": args.stage,
+        "holder": args.holder,
+        "status": "completed" if status == 0 else "failed",
+        "return_code": int(status),
+        "targets": {
+            "box": {"x": args.box_x, "y": args.box_y,
+                    "yaw_deg": args.box_yaw_deg,
+                    "source": args.box_target or "cli"},
+            "place": {"x": args.place_x, "y": args.place_y,
+                      "yaw_deg": args.place_yaw_deg,
+                      "source": args.place_target or "cli"},
+        },
+        "started_at": ctx.get("started_at"),
+        "finished_at": datetime.datetime.now(
+            datetime.timezone.utc).isoformat(),
+        "timings": ctx.get("timings", []),
+    }
+    Path(args.report).write_text(
+        json.dumps(payload, indent=2, sort_keys=True), encoding="utf-8")
+    print("report: {}".format(args.report), flush=True)
+
+
 STAGES = {"arm": stage_arm, "recover": stage_recover, "pick": stage_pick,
-          "place": stage_place}
+          "place": stage_place, "run": stage_run}
 
 
 def main(argv=None):
@@ -420,9 +576,13 @@ def main(argv=None):
     parser.add_argument("--box-x", type=float, default=0.2094)
     parser.add_argument("--box-y", type=float, default=0.1288)
     parser.add_argument("--box-yaw-deg", type=float, default=1.48)
+    parser.add_argument("--box-target", default=None,
+                        help="perception target JSON; overrides box x/y/yaw")
     parser.add_argument("--place-x", type=float, default=0.2060)
     parser.add_argument("--place-y", type=float, default=0.0145)
     parser.add_argument("--place-yaw-deg", type=float, default=0.63)
+    parser.add_argument("--place-target", default=None,
+                        help="perception target JSON; overrides place x/y/yaw")
     parser.add_argument("--place-z", type=float, default=0.007)
     parser.add_argument("--pre-z", type=float, default=0.10)
     parser.add_argument("--grasp-z", type=float, default=0.007)
@@ -437,10 +597,21 @@ def main(argv=None):
     parser.add_argument("--recover-j3-deg", type=float, default=-2.0)
     parser.add_argument("--recover-duration", type=float, default=3.0)
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--report", default=None,
+                        help="write a JSON timing/session report to this path")
     args = parser.parse_args(argv)
     if args.execute and args.confirm != SafetyLimits().arm_confirm_phrase:
         parser.error("--execute requires --confirm {!r}".format(
             SafetyLimits().arm_confirm_phrase))
+    if args.stage == "run" and args.phase != "seat":
+        parser.error("--stage run always seats; --phase is only for place")
+
+    if args.box_target:
+        args.box_x, args.box_y, args.box_yaw_deg = _target_pose(
+            args.box_target)
+    if args.place_target:
+        args.place_x, args.place_y, args.place_yaw_deg = _target_pose(
+            args.place_target)
 
     token = _token(args.token_file)
     if not token:
@@ -456,35 +627,29 @@ def main(argv=None):
         "chain": chain,
         "registry": registry,
         "tool": tool,
+        "cell_from_base": registry.transform(
+            registry.root_frame, registry.base_frame),
         "contract": ContractVersion.from_dict(contract_data["contract"]),
         "contract_data": contract_data,
         "profile_hash": str(contract_data.get("profile_hash", "")),
+        "started_at": datetime.datetime.now(
+            datetime.timezone.utc).isoformat(),
+        "timings": [],
     }
-    if args.dry_run and args.stage != "pick":
-        parser.error("--dry-run is only implemented for pick")
-    if args.dry_run:
-        state = client.state()
-        start = _state_joints(state, profile)
-        print("start joints_deg: {}".format(
-            [round(math.degrees(v), 2) for v in start]), flush=True)
-        rotation = _rotation_cell_tcp(math.radians(args.box_yaw_deg))
-        for label, cell, steps, velocity, clearance in (
-            ("pre-position", (args.box_x, args.box_y, args.pre_z),
-             10, 0.10, 0.02),
-            ("descend", (args.box_x, args.box_y, args.grasp_z),
-             8, 0.04, 0.005),
-        ):
-            plan, goal = _plan_segment(
-                registry, chain, profile, tool, start, cell, rotation,
-                steps=steps, velocity=velocity, table_clearance=clearance)
-            print("{}: goal base {} duration {:.2f}s".format(
-                label, np.round(goal[:3, 3], 4).tolist(), plan.duration_s),
-                flush=True)
-            start = list(plan.final_positions)
-        return 0
-    if not args.execute:
+    if args.dry_run and args.stage not in ("pick", "place", "run"):
+        parser.error("--dry-run is implemented for pick, place and run")
+    if not args.execute and not args.dry_run:
         parser.error("pass --execute (with --confirm) or --dry-run")
-    return STAGES[args.stage](client, ctx, args)
+
+    code = 1
+    try:
+        if args.dry_run:
+            code = _dry_run_plan(client, ctx, args)
+        else:
+            code = STAGES[args.stage](client, ctx, args)
+    finally:
+        _write_report(ctx, args, code)
+    return code
 
 
 if __name__ == "__main__":
