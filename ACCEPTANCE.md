@@ -8,11 +8,15 @@
 > plan-only check, the ArmPi Ultra image rebuild/publish, the gateway
 > `/v1/ws/state` path, the teleop intake, the skill-intent intake, the
 > domain-42 state relay, the Cartesian planner/transport MVE client, and the
-> fixed-cell PiPER X read-only/gateway/stop-path/`JOINT_STEP` bring-up.
+> fixed-cell PiPER X read-only/gateway/stop-path/`JOINT_STEP` bring-up. The
+> 2026-12-01 additions are the supervised pick/place trial, the failed tray
+> retry, the 10-trial transport hover, the depth-target dry run, the close/lift
+> gate, the mid-motion lease-loss hold, the read-only ROKAE xCore AR5 backend,
+> the AR5 dual-arm profile and the offline R3 streaming executor.
 > The completed gates pass; S14/G8 execution, S7/S9, teleop hardware,
-> multi-joint trajectory execution, a clean hardware `JOINT_STEP`, the
-> transport hardware session and the PiPER domain-41 runtime have not run on
-> hardware, so the system acceptance is not complete.
+> multi-joint trajectory execution, a repeatable supervised pick/place, stop
+> latency, the PiPER domain-41 runtime and the production streaming runtime
+> have not run on hardware, so the system acceptance is not complete.
 > No motion was sent by this documentation change.
 
 ## 1. Acceptance layers
@@ -60,6 +64,14 @@
 | R38 small-range calibration | L5 | partial — j2/j3/j4 ±2° tracked 1:1, settle errors 0.003–0.084° | `deploy/piper-cell/evidence/20261129_r38_calibration/` |
 | PiPER stop-path fix and fault latch | L1 | pass, mock — hold-at-measured, fallback, kind gate and `SAFETY_FAULT` tests; hardware validation pending | `tests/`; `deploy/piper-cell/evidence/20261129_stop_path_failure/` |
 | PiPER `JOINT_STEP` executor and domain-41 goal | L1 | pass, mock — 14 executor tests + 6 tests_ros (step COMPLETED, validate, STEP_LIMIT, START_STATE, unknown joint, unsupported kind) | `tests/test_piper_executor.py`; `tests_ros/test_piper_runtime.py` |
+| PiPER supervised pick/place MVE | L5 | pass — one trial: grasp, transport, seat, release; all motions `COMPLETED` with bus verification; no repeatability or accuracy claim | `deploy/piper-cell/evidence/20261201_pick_place/` |
+| PiPER tray pick/place retry | L5 | **failed at place** — pick and lift completed, but the tray did not seat or align; no further attempt; the seating is open-loop | `deploy/piper-cell/evidence/20261201_tray_retry_pick_place/` |
+| Transport hover repeatability | L5 | pass — 10/10 hovers `COMPLETED`; bus-FK ε p95 0.690 mm; ε + camera η-repeat p95 0.72 mm; not a grasp | `deploy/piper-cell/evidence/20261201_transport_repeat10/` |
+| Depth-target MVE dry run | L3 | pass, plan only — full seven-segment plan; no `/v1/motion/*` command; the translucent tray depth payload is rejected | `deploy/piper-cell/evidence/20261201_depth_target_dry_run/` |
+| PiPER close/lift gate | L1 | pass, offline — lift is refused unless the close feedback is in the accepted band | `deploy/piper-cell/evidence/20261201_close_lift_gate/`; `tests/test_piper_executor.py` |
+| PiPER mid-motion lease-loss hold | L5 | pass — one supervised run; hold at the measured pose, firmware stayed in CAN mode, no sag | `e2e/reports/20261201_piper_lease_loss_hold/` |
+| ROKAE xCore read-only backend | L5 | partial, read-only — connects, reads NRT joint position/velocity/torque and disconnects on both AR5 controllers; no power or motion | `ros2_ws/src/jcheng_rt_executor/docs/ROKAE-BACKEND.md`; `configs/robots/ar5/` |
+| R3 timed-segment streaming executor | L1–L2 | pass, offline/mock — 12 core + 4 watchdog + 8 C++ + 11 Python cases; loopback plan/hold smoke; production runtime unchanged | `ros2_ws/src/jcheng_rt_executor/`; `tests_ros/test_streaming_loopback.py` |
 | Deployed gateway stop-fix check | L0 | **finding, open** — the 2026-11-30 Orin deployment copy printed 0 for `def piper_hold_pose`; redeploy/rebuild/restart required before arming | `docs/TRANSPORT-MVE-SESSION.md` |
 
 ## 3. Verified claims
@@ -216,18 +228,40 @@
   `duration_s` and keeps the per-frame bus confirmation. `GRIPPER` remains
   `UNKNOWN_KIND`. The domain-41 runtime goal handler accepts `JOINT_STEP` too.
   14 executor tests and 6 tests_ros pass on the mock.
-- **Hardware: not a completed step.** One supervised 3.0 s step was validated
-  and started on the Orin, then aborted by the Studio's then-fixed 2 s execute
-  timeout. The Studio released the lease mid-motion, the executor's per-frame
-  lease gate rejected the next frame, the no-feedback quick stop ran, and the
-  unbraked arm sagged outside the envelope. The Studio timeout is fixed in
-  `jcheng-studio` #23; the arm needs physical recovery and a clean step run.
+- **Hardware: one clean step (2026-12-01).** The earlier 3.0 s step was aborted
+  by the Studio's then-fixed 2 s execute timeout; the Studio released the lease
+  mid-motion and the unbraked arm sagged outside the envelope. After the fix,
+  one supervised 3.0 s `JOINT_STEP` completed with `bus verified final target`
+  (`jcheng-studio/evidence/20261201_piper_m2b_step/`). It is one run, not a
+  repeatability or stop-latency series.
 - `jcheng_system_core.kinematics` (10 tests) and the transport client (9 tests)
   pass offline. The gateway round trip uses `PiperStack` with
   `FakePiperBridge`; the target parser accepts the median centre within 5 mm.
-- **Unverified:** every real transport/hover, the post-execute bus TCP error
-  against a real arm, and the cell/tool verification labels (cell partially
-  verified, tool unverified).
+- **Unverified before 2026-12-01:** every real transport/hover, the post-execute
+  bus TCP error against a real arm, and the cell/tool verification labels (cell
+  partially verified, tool unverified). The 2026-12-01 hover and pick/place
+  sessions partially close the hover measurement; see the next section.
+
+### PiPER supervised 2026-12-01 evidence
+
+- **Transport hover:** 10/10 supervised hovers completed. Bus-FK ε p95 was
+  0.690 mm; the ε + camera η-repeat p95 was 0.72 mm. This is repeatability of a
+  hover, not a grasp, cell accuracy or transport result.
+- **Pick/place:** one supervised trial completed one grasp, transport, seat into
+  the printed frame and release, with bus-verified motions
+  (`deploy/piper-cell/evidence/20261201_pick_place/`). The trial found and fixed
+  a cell-to-base inversion and an HTTP timeout/lease bug.
+- **Tray retry:** **failed at the place** — pick and lift completed, but the
+  tray did not seat or align; the seat is open-loop and the operator confirmed
+  the failure (`deploy/piper-cell/evidence/20261201_tray_retry_pick_place/`).
+- **Depth target dry run:** a seven-segment plan was generated from a depth
+  payload with no `/v1/motion/*` command; the translucent tray depth payload is
+  rejected by the size gate (`deploy/piper-cell/evidence/20261201_depth_target_dry_run/`).
+- **Lease loss:** a deliberate mid-step lease release held at the measured pose
+  with the firmware in CAN mode, not a quick stop
+  (`e2e/reports/20261201_piper_lease_loss_hold/`).
+- **ROKAE xCore:** read-only joint state was read on both AR5 controllers; no
+  power or motion. The AR5 dual-arm profile is a description only.
 
 ## 4. Not verified
 
@@ -244,11 +278,13 @@
 | Unattended operation | Requires an operator; vendor restart moves the arm | Not suitable for unattended motion |
 | Teleop hardware / PiPER X L3 | Only mock and domain-43 simulation bridge paths exist | No teleop hardware or PiPER X claim |
 | PiPER domain-41 DDS runtime | Authored offline; no launch, unit, deploy or hardware run | The DDS `ExecuteMotion` surface is unproven |
-| PiPER multi-joint / pick-and-place | One 0.02 rad single-joint trajectory only | Trajectory following, gripper and stop latency are unproven |
+| PiPER multi-joint / repeatable pick-and-place | One supervised pick/place trial passed and a later tray retry failed at the seat; no repeatability, seating-verification or stop-latency measurement exists | The single pass is not a success rate; the failed retry shows the open-loop seat can miss |
 | PiPER stop-path fix on hardware | Mock tests only; the deployed 2026-11-30 copy also lacked `piper_hold_pose` | The hold/fallback behaviour may differ on the controller |
-| PiPER `JOINT_STEP` hardware | One real step aborted mid-motion and the arm left the envelope; no clean completed run | The step path has no positive hardware evidence yet |
-| Transport MVE hardware session | Offline/fake-bridge only; checklist prepared, no session run | The hover, cell/tool transforms and bus TCP error are unproven on the arm |
+| PiPER `JOINT_STEP` repeatability | One clean 3.0 s step completed on 2026-12-01; no repeat or stop-latency series | The step path has one positive hardware record, not a rate |
+| Transport MVE full sequence | 10/10 supervised hovers and a dry run passed; no supervised full transport with stop-latency | The hover, cell/tool transforms and bus TCP error are only partially proven |
+| PiPER seating verification | The place is open-loop; the 2026-12-01 tray retry did not seat and was confirmed only by the operator | A success cannot be detected without an operator or a sensor |
 | Domain-42 state relay deployment | Local Jazzy two-context test only | DDS discovery and timing on the real cell are unproven |
+| R3 streaming executor production path | Offline/mock only; the production runtime and `MotionArbiter` path are unchanged | Multi-joint streaming and RT behaviour are unproven |
 | R38 joint extremes, velocity/acceleration, gripper | Not measured | Profile limits stay simulation-only |
 
 ## 5. Limitations
@@ -256,17 +292,25 @@
 - M3 evidence is mock; M4 is read-only; M5.2 core motions, the S17 real
   plan-only check and the PiPER gateway/trajectory runs are the hardware
   results.
-- The PiPER trajectory is one 0.02 rad joint move; it is not a pick-and-place
-  and does not measure stop latency.
+- The PiPER trajectory evidence is one 0.02 rad joint move, one supervised
+  single-trial pick/place, one failed tray retry and ten hover repeats; there is
+  no repeatable pick/place, seating verification or stop-latency series.
 - R38 remains partial: joint extremes, velocity/acceleration at speed and the
   gripper are unmeasured, so the `piper_x` limits are simulation-only.
 - The PiPER stop is a software hold/quick stop, not an e-stop; the 2026-11-29
   failure showed the vendor e-stop path can sag the arm, and the 2026-11-30
   deployed copy still needs the stop-fix redeploy.
-- The PiPER `JOINT_STEP` path is mock-verified only; the one real step was
-  aborted and the arm left the envelope, so no completed hardware step exists.
-- The transport MVE is a hover plan, not a grasp; the cell transform is
-  partially verified, the tool is unverified and no hardware session has run.
+- The PiPER `JOINT_STEP` path has one clean 3.0 s hardware step; it is not a
+  repeatability or stop-latency result, and the deployed copy must be rebuilt
+  with the current fix before the next run.
+- The transport MVE has 10/10 hover repeats and a depth-target dry run; a full
+  supervised transport with a verified seat has not run, the cell transform is
+  partially verified and the tool is unverified.
+- The 2026-12-01 pick/place trial found and fixed a cell-to-base inversion and a
+  timeout/lease bug; the fix is covered by a regression assertion, but the
+  session is not a metrology result.
+- R3 streaming is offline/mock only; the production runtime and arbiter path are
+  unchanged.
 - S17 used KDL rather than the vendor's TRAC-IK because no arm64 TRAC-IK package
   exists; the planning result is real, but the IK plugin differs from the vendor
   configuration.
@@ -276,9 +320,9 @@
 - The base is open-loop with no odometry.
 - The license review is pending; no `LICENSE` exists.
 
-## 5.1 Post-acceptance note — skill-intent intake (2026-11-30)
+## 5.1 Post-acceptance note — skill-intent intake and contract pins (2026-12-01)
 
-`jcheng-interfaces` v0.6.0 (the `SkillIntent` release) is pinned in
+`jcheng-interfaces` v0.6.0 (the `ethernet_arm` profile release) is pinned in
 `configs/contract.yaml`, the lock and the CI tag clones. The `jcheng_runtime`
 now subscribes to `/jcheng/intent/skill`, validates the proposal, resolves the
 active arm lease (the policy holds none) and converts the chunk into bounded
@@ -297,6 +341,7 @@ restarted from the v0.6.0 code; the lock pins applications `f2254919`, studio
 |---|---|---|
 | Operator (ArmPi/M6 acceptance) | JerichoCheng | 2026-11-25 |
 | Operator (PiPER bring-up evidence) | JerichoCheng | 2026-11-29 |
+| Operator (PiPER pick/place, hover and lease-loss evidence) | JerichoCheng | 2026-12-01 |
 | Reviewer | pending | — |
 
 ## 7. Machine-readable report

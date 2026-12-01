@@ -82,7 +82,16 @@ All notable changes to this project are documented here. Format based on
   plan/validate/execute timings with `--report`. The cell -> base rotation is
   applied explicitly instead of assuming the measured identity rotation. Tests
   cover the rotation composition, target top-face validation, stage order and
-  the report shape; no new hardware run is claimed.
+  the report shape. The first supervised trial (2026-12-01) completed one
+  grasp, transport, seat and release with bus-verified motions
+  (`deploy/piper-cell/evidence/20261201_pick_place/`); a later tray retry
+  picked and lifted but did **not** seat or align
+  (`deploy/piper-cell/evidence/20261201_tray_retry_pick_place/`). Neither is a
+  repeatability or accuracy result.
+- Transport hover repeatability (2026-12-01): ten supervised hovers completed
+  10/10; bus-FK ε p95 was 0.690 mm and the ε + camera η-repeat p95 was 0.72 mm.
+  This is servo/camera repeatability, not a grasp or cell-accuracy result
+  (`deploy/piper-cell/evidence/20261201_transport_repeat10/`).
 
 - PiPER supplementary external stop (2026-12-01, non-certified): the host now
   labels `arm_status=0x01` from an external CAN `0x150=0x01` physical E-stop as
