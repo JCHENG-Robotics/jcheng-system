@@ -51,7 +51,10 @@ All notable changes to this project are documented here. Format based on
   `jcheng_runtime` and the loopback test uses it; the production node and
   `MotionArbiter` are still unchanged. A node-level limit smoke starts the
   executor with `q_min/q_max/v_max/a_max`: an out-of-range plan is rejected as
-  FAULT and an in-range plan completes.
+  FAULT and an in-range plan completes. R3e3b adds the arbiter streaming slot:
+  `start_streaming` reuses lease/latch/validation, `tick` writes the single
+  terminal from the session outcome, and `stop` waits for the hold ack; 6 mock
+  cases cover completion, lease loss, stop/ack/timeout, fault and busy.
   No vendor SDK, hardware or production runtime/VLA wiring is included yet; the
   wall timer is a smoke path, not an RT guarantee.
 
