@@ -232,3 +232,24 @@ def test_execute_returns_none_when_the_motion_is_not_completed():
     assert grasp._execute(FakeClient("UNKNOWN"), object(), "lift") is None
     completed = grasp._execute(FakeClient("COMPLETED"), object(), "lift")
     assert completed["outcome"] == "COMPLETED"
+
+
+def test_close_travel_parses_the_gripper_feedback():
+    message = ("gripper target 0.0000 m, effort 1.00 N.m; "
+               "feedback angle 58.100")
+    assert grasp._close_travel_mm({"message": message}) == pytest.approx(58.1)
+    assert grasp._close_travel_mm(
+        {"message": message.replace("58.100", "54.100")}) == pytest.approx(54.1)
+    assert grasp._close_travel_mm(
+        {"message": "feedback angle 47.100"}) == pytest.approx(47.1)
+    assert grasp._close_travel_mm({"message": "no feedback"}) is None
+    assert grasp._close_travel_mm({"message": "feedback angle nan"}) is None
+    assert grasp._close_travel_mm(None) is None
+
+
+def test_close_travel_gate_is_fail_closed():
+    assert grasp._close_travel_ok(58.1, 57.0, 59.5)
+    assert grasp._close_travel_ok(57.0, 57.0, 59.5)
+    assert grasp._close_travel_ok(59.5, 57.0, 59.5)
+    for travel in (56.6, 54.1, 47.1, 59.6, None):
+        assert not grasp._close_travel_ok(travel, 57.0, 59.5)

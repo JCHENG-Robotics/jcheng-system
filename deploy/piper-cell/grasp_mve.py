@@ -36,6 +36,7 @@ import datetime
 import json
 import math
 from pathlib import Path
+import re
 import sys
 import time
 
@@ -329,6 +330,36 @@ def _close_gripper(client, ctx, args):
         client.release_lease(lease["lease_id"], args.holder)
 
 
+_CLOSE_FEEDBACK_RE = re.compile(
+    r"feedback angle\s+([-+]?(?:\d+(?:\.\d*)?|\.\d+))")
+
+
+def _close_travel_mm(result):
+    """Return the 0x2A8 gripper feedback travel in mm, or None.
+
+    The executor's GRIPPER result message carries the feedback angle as
+    ``feedback angle <mm>``. A missing or non-finite value is treated as a
+    failed grasp by the pick gate.
+    """
+    if not isinstance(result, dict):
+        return None
+    match = _CLOSE_FEEDBACK_RE.search(str(result.get("message", "")))
+    if match is None:
+        return None
+    try:
+        travel = float(match.group(1))
+    except ValueError:
+        return None
+    return travel if math.isfinite(travel) else None
+
+
+def _close_travel_ok(travel_mm, good_min_mm, good_max_mm):
+    """Fail closed when the close travel is missing or outside the band."""
+    if travel_mm is None or not math.isfinite(travel_mm):
+        return False
+    return good_min_mm <= travel_mm <= good_max_mm
+
+
 def _arm_move(client, ctx, args, label, rotation, goal_cell, *, steps,
               velocity, table_clearance):
     registry = ctx["registry"]
@@ -419,6 +450,29 @@ def stage_pick(client, ctx, args):
         flush=True)
     closed = _close_gripper(client, ctx, args)
     if closed is None:
+        return 1
+    travel = _close_travel_mm(closed)
+    accepted = _close_travel_ok(
+        travel, args.close_good_min, args.close_good_max)
+    _record(ctx, "gate", "close travel", 0.0, travel_mm=travel,
+            good_min_mm=args.close_good_min,
+            good_max_mm=args.close_good_max, accepted=accepted)
+    print("close travel: {} (band {:.1f}..{:.1f} mm) -> {}".format(
+        "missing" if travel is None else "{:.3f} mm".format(travel),
+        args.close_good_min, args.close_good_max,
+        "accept" if accepted else "REJECT"), flush=True)
+    if not accepted:
+        print("close travel outside the grasp band; opening and retreating "
+              "without lift", flush=True)
+        if _open_gripper(client, ctx, args) is None:
+            print("gripper open failed; leaving the arm at the grasp pose",
+                  flush=True)
+            return 1
+        retreat = (box[0], box[1], args.pre_z)
+        if _arm_move(client, ctx, args, "gate retreat", rotation, retreat,
+                     steps=6, velocity=0.05, table_clearance=0.005) is None:
+            print("gate retreat failed; the arm stays at the retreat pose",
+                  flush=True)
         return 1
     lift = (box[0], box[1], args.pre_z)
     moved = _arm_move(client, ctx, args, "lift", rotation, lift,
@@ -622,6 +676,12 @@ def main(argv=None):
     parser.add_argument("--skip-pre-insert", action="store_true")
     parser.add_argument("--open-rad", type=float, default=0.0995)
     parser.add_argument("--close-duration", type=float, default=1.2)
+    parser.add_argument("--close-good-min", type=float, default=57.0,
+                        help="minimum 0x2A8 close travel (mm) for a valid "
+                             "grasp; the pick refuses to lift outside the band")
+    parser.add_argument("--close-good-max", type=float, default=59.5,
+                        help="maximum 0x2A8 close travel (mm) for a valid "
+                             "grasp; the pick refuses to lift outside the band")
     parser.add_argument("--recover-j2-deg", type=float, default=2.0)
     parser.add_argument("--recover-j3-deg", type=float, default=-2.0)
     parser.add_argument("--recover-duration", type=float, default=3.0)
@@ -634,6 +694,9 @@ def main(argv=None):
             SafetyLimits().arm_confirm_phrase))
     if args.stage == "run" and args.phase != "seat":
         parser.error("--stage run always seats; --phase is only for place")
+    if not 0.0 <= args.close_good_min <= args.close_good_max <= 100.0:
+        parser.error(
+            "--close-good-min/max must satisfy 0 <= min <= max <= 100 mm")
 
     if args.target_source == "depth" and not args.box_target:
         parser.error("--target-source depth requires --box-target")

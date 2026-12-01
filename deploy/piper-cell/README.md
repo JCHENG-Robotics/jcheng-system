@@ -261,6 +261,14 @@ ran one grasp, one transport and one seat on 2026-12-01
 ([`evidence/20261201_pick_place/`](evidence/20261201_pick_place/)). It is one
 trial, not a repeatability or accuracy claim.
 
+- The pick stage refuses to lift unless the `0x2A8` close feedback is inside
+  `--close-good-min`..`--close-good-max` (default 57.0..59.5 mm travel). A
+  missing or out-of-band close opens the jaws and retreats without lifting.
+  The 2026-12-01 retry closed at 54.1 mm (and an earlier attempt at 47.1 mm),
+  lifted anyway, jammed and sagged the arm; 58.1 mm is the reference good
+  grasp. See
+  [`evidence/20261201_close_lift_gate/`](evidence/20261201_close_lift_gate/).
+
 - `--box-target` and `--place-target` accept the perception target JSON
   (`jcheng_perception_core.known_rectangle` / `scripts/box_target.py`). The
   target `+x` is the long axis and the MVE derives the yaw from the transform;
