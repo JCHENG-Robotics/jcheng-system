@@ -1,10 +1,10 @@
 schema_version: 1
 interfaces:
-  version: 0.5.0
-  tag: v0.5.0
-  commit: ffc227249ebaec2fb669b99ea9802d21cab4b6bf
+  version: 0.6.0
+  tag: v0.6.0
+  commit: 29fc545da819aab1e3eca8f0ad68419c03f9c71b
   contract:
     major: 0
-    minor: 5
+    minor: 6
     patch: 0
-    contract_hash: sha256:d2185f4036e1c246c51d916c98c601811b7b9f458abeb770a9f7dab36e972027
+    contract_hash: sha256:60e9afd29a19fcc67318350b92287a38aca8ec26da2e4d7a7f4e800eacef48cb

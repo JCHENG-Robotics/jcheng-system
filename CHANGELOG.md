@@ -8,6 +8,13 @@ All notable changes to this project are documented here. Format based on
 
 ### Added
 
+- Adopted `jcheng-interfaces` v0.6.0 (2026-12-01): `configs/contract.yaml`,
+  `locks/ecosystem.lock.yaml`, CI tag clones and docs move to
+  `v0.6.0` / `29fc545` / `sha256:60e9afd2…`. The lock pins the merged consumer
+  mains (applications `f225491`, studio `ced544b`, teleop `a84b4e5`) on
+  `>=0.6,<0.7`. `PROFILE_KINDS` accepts `ethernet_arm`, and
+  `configs/robots/ar5/` adds the site-derived dual-AR5 profile plus its minimal
+  kinematic URDF. The profile is a description, not a motion authorization.
 - ROKAE xCore read-only backend (2026-12-01): `RokaeBackend` connects, reads
   NRT joint position/velocity/torque and disconnects; `rokae_readonly_probe` is
   a standalone probe gated by `JCHENG_ENABLE_ROKAE`. Verified on ti5robot

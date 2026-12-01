@@ -1,0 +1,154 @@
+<?xml version="1.0"?>
+<!--
+  Minimal AR5 dual-arm kinematic model.
+
+  Generated from the site truth on ti5robot:
+    RESS_0.8.6/src/k27-control/config/hardware/model.conf
+      sha256:e973c4529fc8701d549856a783b7ac0c105432926eca5f487f8c46f8c122c93d
+    RESS_0.8.6/src/k27-control/config/hardware/hardware.conf (soft limits)
+      sha256:94bb938b3fca776dc289088a08100fe13d4468f9b4f4b222e8224038fdeec100
+
+  It contains the 7-joint chain origins/axes and the 0.09 m flange offset from
+  model.conf, with the commissioned soft limits from hardware.conf. It has no
+  meshes, collision geometry, inertials, base mount or calibration; those are
+  not in the site files and must not be guessed. The left/right chain values are
+  identical because model.conf defines one arm model shared by both sides.
+
+  This file is a minimal description for the ecosystem profile; it is not a
+  vendor URDF and carries no motion authorization.
+-->
+<robot name="rokae_ar5_dual">
+
+  <!-- left chain -->
+  <link name="left_arm_base"/>
+  <link name="left_link_1"/>
+  <link name="left_link_2"/>
+  <link name="left_link_3"/>
+  <link name="left_link_4"/>
+  <link name="left_link_5"/>
+  <link name="left_link_6"/>
+  <link name="left_link_7"/>
+  <link name="left_tcp"/>
+
+  <joint name="left_joint_1" type="revolute">
+    <parent link="left_arm_base"/>
+    <child link="left_link_1"/>
+    <origin xyz="0 0 0" rpy="0 0 0"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="-3.07" upper="3.07" effort="108" velocity="1.5"/>
+  </joint>
+  <joint name="left_joint_2" type="revolute">
+    <parent link="left_link_1"/>
+    <child link="left_link_2"/>
+    <origin xyz="0 0 0.1745" rpy="0 0 0"/>
+    <axis xyz="0 1 0"/>
+    <limit lower="-2.06" upper="2.06" effort="108" velocity="1.5"/>
+  </joint>
+  <joint name="left_joint_3" type="revolute">
+    <parent link="left_link_2"/>
+    <child link="left_link_3"/>
+    <origin xyz="0 0 0.332" rpy="0 0 0"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="-3.07" upper="3.07" effort="66" velocity="1.5"/>
+  </joint>
+  <joint name="left_joint_4" type="revolute">
+    <parent link="left_link_3"/>
+    <child link="left_link_4"/>
+    <origin xyz="0.0105 0 0" rpy="0 0 0"/>
+    <axis xyz="0 1 0"/>
+    <limit lower="-1.01" upper="2.49" effort="66" velocity="1.5"/>
+  </joint>
+  <joint name="left_joint_5" type="revolute">
+    <parent link="left_link_4"/>
+    <child link="left_link_5"/>
+    <origin xyz="-0.0105 0 0.278" rpy="0 0 0"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="-3.07" upper="3.07" effort="19" velocity="1.5"/>
+  </joint>
+  <joint name="left_joint_6" type="revolute">
+    <parent link="left_link_5"/>
+    <child link="left_link_6"/>
+    <origin xyz="0 0 0" rpy="0 0 0"/>
+    <axis xyz="0 1 0"/>
+    <limit lower="-0.84" upper="0.84" effort="19" velocity="1.5"/>
+  </joint>
+  <joint name="left_joint_7" type="revolute">
+    <parent link="left_link_6"/>
+    <child link="left_link_7"/>
+    <origin xyz="0 0 0" rpy="0 0 0"/>
+    <axis xyz="1 0 0"/>
+    <limit lower="-0.84" upper="0.84" effort="19" velocity="1.5"/>
+  </joint>
+  <joint name="left_tcp_joint" type="fixed">
+    <parent link="left_link_7"/>
+    <child link="left_tcp"/>
+    <origin xyz="0 0 0.09" rpy="0 0 0"/>
+  </joint>
+
+  <!-- right chain (same arm model; base mount is body truth, not in model.conf) -->
+  <link name="right_arm_base"/>
+  <link name="right_link_1"/>
+  <link name="right_link_2"/>
+  <link name="right_link_3"/>
+  <link name="right_link_4"/>
+  <link name="right_link_5"/>
+  <link name="right_link_6"/>
+  <link name="right_link_7"/>
+  <link name="right_tcp"/>
+
+  <joint name="right_joint_1" type="revolute">
+    <parent link="right_arm_base"/>
+    <child link="right_link_1"/>
+    <origin xyz="0 0 0" rpy="0 0 0"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="-3.07" upper="3.07" effort="108" velocity="1.5"/>
+  </joint>
+  <joint name="right_joint_2" type="revolute">
+    <parent link="right_link_1"/>
+    <child link="right_link_2"/>
+    <origin xyz="0 0 0.1745" rpy="0 0 0"/>
+    <axis xyz="0 1 0"/>
+    <limit lower="-2.06" upper="2.06" effort="108" velocity="1.5"/>
+  </joint>
+  <joint name="right_joint_3" type="revolute">
+    <parent link="right_link_2"/>
+    <child link="right_link_3"/>
+    <origin xyz="0 0 0.332" rpy="0 0 0"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="-3.07" upper="3.07" effort="66" velocity="1.5"/>
+  </joint>
+  <joint name="right_joint_4" type="revolute">
+    <parent link="right_link_3"/>
+    <child link="right_link_4"/>
+    <origin xyz="0.0105 0 0" rpy="0 0 0"/>
+    <axis xyz="0 1 0"/>
+    <limit lower="-1.01" upper="2.49" effort="66" velocity="1.5"/>
+  </joint>
+  <joint name="right_joint_5" type="revolute">
+    <parent link="right_link_4"/>
+    <child link="right_link_5"/>
+    <origin xyz="-0.0105 0 0.278" rpy="0 0 0"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="-3.07" upper="3.07" effort="19" velocity="1.5"/>
+  </joint>
+  <joint name="right_joint_6" type="revolute">
+    <parent link="right_link_5"/>
+    <child link="right_link_6"/>
+    <origin xyz="0 0 0" rpy="0 0 0"/>
+    <axis xyz="0 1 0"/>
+    <limit lower="-0.84" upper="0.84" effort="19" velocity="1.5"/>
+  </joint>
+  <joint name="right_joint_7" type="revolute">
+    <parent link="right_link_6"/>
+    <child link="right_link_7"/>
+    <origin xyz="0 0 0" rpy="0 0 0"/>
+    <axis xyz="1 0 0"/>
+    <limit lower="-0.84" upper="0.84" effort="19" velocity="1.5"/>
+  </joint>
+  <joint name="right_tcp_joint" type="fixed">
+    <parent link="right_link_7"/>
+    <child link="right_tcp"/>
+    <origin xyz="0 0 0.09" rpy="0 0 0"/>
+  </joint>
+
+</robot>

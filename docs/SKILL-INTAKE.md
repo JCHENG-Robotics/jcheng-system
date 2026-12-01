@@ -1,7 +1,7 @@
 # Skill-intent intake (M3, mock core + runtime)
 
 > Status: **core and runtime subscriber implemented (2026-11-30), mock/simulation
-> only.** `jcheng-interfaces` v0.5.0 is pinned in `configs/contract.yaml` and the
+> only.** `jcheng-interfaces` v0.6.0 is pinned in `configs/contract.yaml` and the
 > lock; the domain-42 state relay is implemented in this repository
 > (`docs/STATE-RELAY.md`) and the camera relay in `jcheng-perception`. Neither
 > is deployed on a real cell, and the learning node's camera-key binding is a
@@ -80,7 +80,7 @@ unchanged; it does not relabel a non-measured sample.
   cell's actual camera sources: a deployment decision, not a rename.
 - Any hardware execution, lease acquisition by the policy, or motion claim.
 - A production deployment restart: the runtime and the deployed gateway must
-  be started from the v0.5.0 code after this migration.
+  be started from the v0.6.0 code after this migration.
 
 ## 5. Tests
 

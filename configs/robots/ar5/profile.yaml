@@ -1,0 +1,55 @@
+# AR5 dual-arm system profile (robot-profile v2, kind ethernet_arm).
+#
+# Source truth:
+#   ti5robot RESS_0.8.6 config/hardware/model.conf
+#     sha256:e973c4529fc8701d549856a783b7ac0c105432926eca5f487f8c46f8c122c93d
+#   ti5robot RESS_0.8.6 config/hardware/hardware.conf
+#     sha256:94bb938b3fca776dc289088a08100fe13d4468f9b4f4b222e8224038fdeec100
+#   generated kinematic URDF: ar5_min.urdf
+#     sha256:0602244a62c01c4d35dd5a0987dcb7f260ed0056879d788c2c17f8973fd2137e
+#
+# The soft limits below are the commissioned site envelope, not the model
+# limits. Velocity/acceleration are the site control caps from arm_runtime.conf
+# (1.5 rad/s, 8.0 rad/s^2), used conservatively as profile caps.
+#
+# The URDF is a minimal kinematic description generated from the site
+# model.conf, not a vendor mesh/collision model. Both arms are 7-DoF and reach
+# the controller over ROKAE xCore Ethernet RT; this profile declares the arm,
+# not a calibrated workspace or a hardware-ready motion authorization.
+schema_version: 2
+kind: ethernet_arm
+robot: rokae_ar5
+profile_version: 0.1.0
+chains:
+  - id: left
+    role: left
+    base_link: left_arm_base
+    tip_link: left_tcp
+  - id: right
+    role: right
+    base_link: right_arm_base
+    tip_link: right_tcp
+joints:
+  - {name: left_joint_1, chain: left, index: 1, lower_rad: -3.07, upper_rad: 3.07, max_velocity_rad_s: 1.5, max_acceleration_rad_s2: 8.0}
+  - {name: left_joint_2, chain: left, index: 2, lower_rad: -2.06, upper_rad: 2.06, max_velocity_rad_s: 1.5, max_acceleration_rad_s2: 8.0}
+  - {name: left_joint_3, chain: left, index: 3, lower_rad: -3.07, upper_rad: 3.07, max_velocity_rad_s: 1.5, max_acceleration_rad_s2: 8.0}
+  - {name: left_joint_4, chain: left, index: 4, lower_rad: -1.01, upper_rad: 2.49, max_velocity_rad_s: 1.5, max_acceleration_rad_s2: 8.0}
+  - {name: left_joint_5, chain: left, index: 5, lower_rad: -3.07, upper_rad: 3.07, max_velocity_rad_s: 1.5, max_acceleration_rad_s2: 8.0}
+  - {name: left_joint_6, chain: left, index: 6, lower_rad: -0.84, upper_rad: 0.84, max_velocity_rad_s: 1.5, max_acceleration_rad_s2: 8.0}
+  - {name: left_joint_7, chain: left, index: 7, lower_rad: -0.84, upper_rad: 0.84, max_velocity_rad_s: 1.5, max_acceleration_rad_s2: 8.0}
+  - {name: right_joint_1, chain: right, index: 1, lower_rad: -3.07, upper_rad: 3.07, max_velocity_rad_s: 1.5, max_acceleration_rad_s2: 8.0}
+  - {name: right_joint_2, chain: right, index: 2, lower_rad: -2.06, upper_rad: 2.06, max_velocity_rad_s: 1.5, max_acceleration_rad_s2: 8.0}
+  - {name: right_joint_3, chain: right, index: 3, lower_rad: -3.07, upper_rad: 3.07, max_velocity_rad_s: 1.5, max_acceleration_rad_s2: 8.0}
+  - {name: right_joint_4, chain: right, index: 4, lower_rad: -1.01, upper_rad: 2.49, max_velocity_rad_s: 1.5, max_acceleration_rad_s2: 8.0}
+  - {name: right_joint_5, chain: right, index: 5, lower_rad: -3.07, upper_rad: 3.07, max_velocity_rad_s: 1.5, max_acceleration_rad_s2: 8.0}
+  - {name: right_joint_6, chain: right, index: 6, lower_rad: -0.84, upper_rad: 0.84, max_velocity_rad_s: 1.5, max_acceleration_rad_s2: 8.0}
+  - {name: right_joint_7, chain: right, index: 7, lower_rad: -0.84, upper_rad: 0.84, max_velocity_rad_s: 1.5, max_acceleration_rad_s2: 8.0}
+profiles:
+  moveit: {max_velocity_rad_s: 1.5, max_acceleration_rad_s2: 8.0}
+  pose: {max_velocity_rad_s: 0.5}
+  step: {max_step_rad: 0.35, min_duration_s: 0.5, max_duration_s: 10.0}
+  fast: {max_velocity_rad_s: 2.0, max_acceleration_rad_s2: 10.0, requires_measured_verification: true}
+source_hashes:
+  urdf: "sha256:0602244a62c01c4d35dd5a0987dcb7f260ed0056879d788c2c17f8973fd2137e"
+  site_model_conf: "sha256:e973c4529fc8701d549856a783b7ac0c105432926eca5f487f8c46f8c122c93d"
+  site_hardware_conf: "sha256:94bb938b3fca776dc289088a08100fe13d4468f9b4f4b222e8224038fdeec100"

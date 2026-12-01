@@ -4,15 +4,15 @@
 
 The privileged runtime and system integration point for JCHENG Robotics.
 
-> Status: **Experimental** — v0.3.0-dev0 (on `jcheng-interfaces` v0.5.0) as of
-> 2026-11-30. M4 read-only hardware, M5.2 core motion, M6 offline
+> Status: **Experimental** — v0.3.0-dev0 (on `jcheng-interfaces` v0.6.0) as of
+> 2026-12-01. M4 read-only hardware, M5.2 core motion, M6 offline
 > replay/real MoveIt plan-only, the teleop intake and the test-only domain-43
 > simulation bridge are verified on the mock/simulation. The fixed-cell PiPER X
 > path has an offline domain-41 runtime and HTTP gateway; the gateway was
 > started on the Orin read-only and moved the follower once through the system
 > layer (0.02 rad on joint2, partially verified). R38 is partially resolved
 > (small range only), and the PiPER stop path is fixed offline with hardware
-> validation pending. The skill-intent intake (v0.5.0 `SkillIntent` runtime),
+> validation pending. The skill-intent intake (v0.6.0 `SkillIntent` runtime),
 > the domain-42 state relay and the Cartesian planner/transport MVE client are
 > implemented and mock/local-Jazzy tested; none is deployed on a real cell.
 > The PiPER `JOINT_STEP` executor is mock-verified; one supervised 3.0 s step
@@ -72,8 +72,8 @@ HTTP client
   `jcheng_hardware`.
 - Completion comes from a bus read, not from the command cache; a bus failure
   latches `UNKNOWN`.
-- The contract hash is pinned to interfaces v0.5.0:
-  `sha256:d2185f4036e1c246c51d916c98c601811b7b9f458abeb770a9f7dab36e972027`.
+- The contract hash is pinned to interfaces v0.6.0:
+  `sha256:60e9afd29a19fcc67318350b92287a38aca8ec26da2e4d7a7f4e800eacef48cb`.
 
 ### 2.1 M4 read-only chain
 
@@ -196,11 +196,11 @@ source /opt/ros/humble/setup.bash
 colcon build --base-paths ros2_ws/src
 source install/setup.bash
 
-# 278 offline tests (core, scenarios, read-only, vendor, PiPER mock)
+# 337 offline tests (core, scenarios, read-only, vendor, PiPER mock)
 python3 -m pytest -q
 
-# ROS transport tests (needs a built interfaces v0.5.0 + ROS install):
-# 28 passed / 2 skipped locally on Jazzy, 2026-11-30
+# ROS transport tests (needs a built interfaces v0.6.0 + ROS install):
+# 28 passed / 2 skipped locally on Jazzy, 2026-11-30 (interfaces v0.5.0)
 python3 -m pytest -q tests_ros
 
 # M5.1 mock runtime (lease, safety, validation, action; no hardware)
