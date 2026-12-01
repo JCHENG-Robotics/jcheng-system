@@ -9,6 +9,7 @@ uint8 STATE_FAULT=3
 uint32 applied_segment
 uint32 applied_knot
 bool underrun
+bool completed
 uint64 hold_applied_epoch
 uint8 fault_code
 float64[7] measured_q

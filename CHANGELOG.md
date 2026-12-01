@@ -17,11 +17,14 @@ All notable changes to this project are documented here. Format based on
   timer and fake backend, and a fail-closed feedback watchdog. R3d replaces
   cubic with quintic (q/v/a endpoints), carries `a0`/`a1` in `Segment` and the
   domain-41 message, and adds a sampled limit envelope (joint range, |v|, |a|)
-  plus plan time/position continuity checks. 12 core + 4 watchdog + 8
-  quintic/limit cases pass under `colcon test`; a loopback smoke verified
-  plan -> report (`state=1`) and hold -> `state=2`, `hold_applied_epoch=2`.
-  No vendor SDK, hardware, quintic/limit envelope or Python StreamingSession
-  is included yet; the wall timer is a smoke path, not an RT guarantee.
+  plus plan time/position continuity checks. R3e adds the ROS-free
+  `jcheng_system_core.streaming_session` (plan epoch, hold request/ack, single
+  terminal `COMPLETED/ABORTED/FAULT/UNKNOWN`) and a `completed` flag on
+  `ExecutionReport`. 12 core + 4 watchdog + 8 quintic/limit C++ cases and 11
+  Python session cases pass; a loopback smoke verified plan -> report
+  (`state=1`) and hold -> `state=2`, `hold_applied_epoch=2`.
+  No vendor SDK, hardware or rclpy/MotionArbiter wiring is included yet; the
+  wall timer is a smoke path, not an RT guarantee.
 
 - Pick/place session tooling (2026-12-01): `deploy/piper-cell/grasp_mve.py`
   accepts the perception target JSON (`--box-target`/`--place-target`), runs

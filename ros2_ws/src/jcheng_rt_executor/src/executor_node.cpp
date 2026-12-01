@@ -212,6 +212,9 @@ class ExecutorNode : public rclcpp_lifecycle::LifecycleNode {
     if (core_.holding()) {
       return Report::STATE_HOLD;
     }
+    if (core_.completed()) {
+      return Report::STATE_IDLE;
+    }
     if (core_.total() == 0) {
       return Report::STATE_IDLE;
     }
@@ -233,6 +236,7 @@ class ExecutorNode : public rclcpp_lifecycle::LifecycleNode {
     r.applied_segment = static_cast<std::uint32_t>(core_.index());
     r.applied_knot = static_cast<std::uint32_t>(core_.index());
     r.underrun = core_.underruns() > 0;
+    r.completed = core_.completed();
     r.hold_applied_epoch = core_.hold_epoch();
     r.fault_code = fault_ ? 1 : 0;
     r.measured_q = core_.last_command().q;
