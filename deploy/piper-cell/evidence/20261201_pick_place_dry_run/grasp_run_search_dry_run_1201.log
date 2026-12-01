@@ -1,0 +1,9 @@
+start joints_deg: [-4.57, 0.41, -0.54, 7.27, 2.26, -3.25]
+pre-position: goal base [0.2596, 0.1017, 0.0894] duration 14.68s
+descend: goal base [0.2596, 0.1017, -0.0036] duration 8.85s
+lift: goal base [0.2596, 0.1017, 0.0894] duration 7.09s
+place hover: goal base [0.262, 0.0145, 0.0894] duration 5.79s
+pre-insert: goal base [0.262, 0.0145, 0.0084] duration 10.48s
+seat: goal base [0.262, 0.0145, -0.0036] duration 3.25s
+retreat: goal base [0.262, 0.0145, 0.0894] duration 7.27s
+report: /home/ckw/p1-verify-20261201/grasp_run_search_dry_run_1201.json

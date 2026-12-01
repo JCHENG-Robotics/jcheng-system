@@ -1,0 +1,80 @@
+{
+  "finished_at": "2026-12-01T06:53:29.249482+00:00",
+  "holder": "jericho",
+  "return_code": 0,
+  "stage": "run",
+  "started_at": "2026-12-01T06:53:28.826732+00:00",
+  "status": "completed",
+  "targets": {
+    "box": {
+      "source": "/home/ckw/p1-verify-20261201/box_target_live_offset.json",
+      "x": 0.24922889452001315,
+      "y": 0.21421214170169023,
+      "yaw_deg": -4.406247340061383
+    },
+    "place": {
+      "source": "cli",
+      "x": 0.206,
+      "y": 0.0145,
+      "yaw_deg": 0.63
+    }
+  },
+  "timings": [
+    {
+      "duration_s": 17.94,
+      "elapsed_ms": 124.463,
+      "label": "pre-position",
+      "max_position_error_mm": 0.438,
+      "phase": "plan",
+      "points": 11
+    },
+    {
+      "duration_s": 7.834,
+      "elapsed_ms": 47.774,
+      "label": "descend",
+      "max_position_error_mm": 0.226,
+      "phase": "plan",
+      "points": 9
+    },
+    {
+      "duration_s": 6.28,
+      "elapsed_ms": 36.048,
+      "label": "lift",
+      "max_position_error_mm": 0.399,
+      "phase": "plan",
+      "points": 7
+    },
+    {
+      "duration_s": 10.743,
+      "elapsed_ms": 109.465,
+      "label": "place hover",
+      "max_position_error_mm": 0.002,
+      "phase": "plan",
+      "points": 11
+    },
+    {
+      "duration_s": 10.478,
+      "elapsed_ms": 35.632,
+      "label": "pre-insert",
+      "max_position_error_mm": 0.371,
+      "phase": "plan",
+      "points": 7
+    },
+    {
+      "duration_s": 3.247,
+      "elapsed_ms": 30.339,
+      "label": "seat",
+      "max_position_error_mm": 0.012,
+      "phase": "plan",
+      "points": 6
+    },
+    {
+      "duration_s": 7.269,
+      "elapsed_ms": 35.911,
+      "label": "retreat",
+      "max_position_error_mm": 0.492,
+      "phase": "plan",
+      "points": 7
+    }
+  ]
+}
