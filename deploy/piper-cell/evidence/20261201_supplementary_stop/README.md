@@ -78,6 +78,25 @@ Result: **42 passed** on 2026-12-01. Coverage added:
    pose.
 6. Only after 1–5 pass, repeat at low payload; do not test at height.
 
+### 5.1 Read-only monitor
+
+Start this before pressing the button. It polls `/v1/state` and `/v1/safety`
+and never sends motion, stop, `0x02` or `0x471`:
+
+```bash
+export JCHENG_PIPER_GATEWAY_TOKEN=...
+python3 supplementary_stop_monitor.py \
+  --confirm I_HAVE_A_CLEAR_WORKSPACE_AND_SUPPORT \
+  --duration 15 \
+  --candump-log /tmp/candump-follower.log \
+  --output supplementary_stop_monitor.json
+```
+
+It records the joint sag, the first time the non-certified label appears and
+the final latch. Inspect the candump window: no `0x150` with data byte `0x02`
+should appear, and no `0x471` should follow the stop. The script is an
+observer only; it does not press the button or send CAN.
+
 ## 6. Related
 
 - [2026-11-29 stop-path failure](../20261129_stop_path_failure/README.md)
