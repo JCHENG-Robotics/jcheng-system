@@ -1,0 +1,113 @@
+{
+  "finished_at": "2026-12-01T10:39:49.730526+00:00",
+  "holder": "jericho",
+  "return_code": 0,
+  "stage": "pick",
+  "started_at": "2026-12-01T10:39:05.178146+00:00",
+  "status": "completed",
+  "targets": {
+    "box": {
+      "boundary_rms_mm": null,
+      "dimensions_m": [
+        0.128,
+        0.086
+      ],
+      "fill": null,
+      "height_m": 0.017,
+      "notes": [],
+      "source": "/tmp/retry2_target.json",
+      "target_source": "colour",
+      "x": 0.16595772025921787,
+      "y": 0.10260058536294378,
+      "yaw_deg": 3.442680310914666,
+      "yaw_source": null
+    },
+    "place": {
+      "source": "cli",
+      "x": 0.206,
+      "y": 0.0145,
+      "yaw_deg": 0.63
+    }
+  },
+  "timings": [
+    {
+      "duration_s": 24.488,
+      "elapsed_ms": 51.71,
+      "label": "pre-position",
+      "max_position_error_mm": 0.408,
+      "phase": "plan",
+      "points": 13
+    },
+    {
+      "approved": true,
+      "elapsed_ms": 44.234,
+      "label": "pre-position",
+      "phase": "validate",
+      "reason_code": "OK"
+    },
+    {
+      "elapsed_ms": 24852.657,
+      "label": "pre-position",
+      "motion_s": 24.488,
+      "outcome": "COMPLETED",
+      "phase": "execute"
+    },
+    {
+      "duration_s": 9.292,
+      "elapsed_ms": 27.011,
+      "label": "descend",
+      "max_position_error_mm": 0.292,
+      "phase": "plan",
+      "points": 9
+    },
+    {
+      "approved": true,
+      "elapsed_ms": 51.165,
+      "label": "descend",
+      "phase": "validate",
+      "reason_code": "OK"
+    },
+    {
+      "elapsed_ms": 9559.707,
+      "label": "descend",
+      "motion_s": 9.292,
+      "outcome": "COMPLETED",
+      "phase": "execute"
+    },
+    {
+      "approved": true,
+      "elapsed_ms": 85.026,
+      "label": "gripper close",
+      "phase": "validate",
+      "reason_code": "OK"
+    },
+    {
+      "elapsed_ms": 1252.442,
+      "label": "gripper close",
+      "outcome": "COMPLETED",
+      "phase": "execute"
+    },
+    {
+      "duration_s": 7.437,
+      "elapsed_ms": 27.296,
+      "label": "lift",
+      "max_position_error_mm": 0.499,
+      "phase": "plan",
+      "points": 7
+    },
+    {
+      "approved": true,
+      "elapsed_ms": 85.023,
+      "label": "lift",
+      "phase": "validate",
+      "reason_code": "OK"
+    },
+    {
+      "elapsed_ms": 7607.115,
+      "label": "lift",
+      "motion_s": 7.437,
+      "outcome": "COMPLETED",
+      "phase": "execute"
+    }
+  ]
+}

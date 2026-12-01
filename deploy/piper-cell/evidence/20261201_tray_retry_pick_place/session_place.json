@@ -1,0 +1,126 @@
+{
+  "finished_at": "2026-12-01T10:40:28.656230+00:00",
+  "holder": "jericho",
+  "return_code": 0,
+  "stage": "place",
+  "started_at": "2026-12-01T10:39:57.810432+00:00",
+  "status": "completed",
+  "targets": {
+    "box": {
+      "source": "cli",
+      "target_source": "colour",
+      "x": 0.2094,
+      "y": 0.1288,
+      "yaw_deg": 1.48
+    },
+    "place": {
+      "source": "cli",
+      "x": 0.206,
+      "y": 0.0145,
+      "yaw_deg": 0.63
+    }
+  },
+  "timings": [
+    {
+      "duration_s": 6.312,
+      "elapsed_ms": 29.992,
+      "label": "place hover",
+      "max_position_error_mm": 0.198,
+      "phase": "plan",
+      "points": 11
+    },
+    {
+      "approved": true,
+      "elapsed_ms": 86.835,
+      "label": "place hover",
+      "phase": "validate",
+      "reason_code": "OK"
+    },
+    {
+      "elapsed_ms": 6677.071,
+      "label": "place hover",
+      "motion_s": 6.312,
+      "outcome": "COMPLETED",
+      "phase": "execute"
+    },
+    {
+      "duration_s": 10.489,
+      "elapsed_ms": 21.07,
+      "label": "pre-insert",
+      "max_position_error_mm": 0.372,
+      "phase": "plan",
+      "points": 7
+    },
+    {
+      "approved": true,
+      "elapsed_ms": 86.011,
+      "label": "pre-insert",
+      "phase": "validate",
+      "reason_code": "OK"
+    },
+    {
+      "elapsed_ms": 10699.603,
+      "label": "pre-insert",
+      "motion_s": 10.489,
+      "outcome": "COMPLETED",
+      "phase": "execute"
+    },
+    {
+      "duration_s": 3.335,
+      "elapsed_ms": 19.09,
+      "label": "seat",
+      "max_position_error_mm": 0.012,
+      "phase": "plan",
+      "points": 6
+    },
+    {
+      "approved": true,
+      "elapsed_ms": 44.775,
+      "label": "seat",
+      "phase": "validate",
+      "reason_code": "OK"
+    },
+    {
+      "elapsed_ms": 3550.743,
+      "label": "seat",
+      "motion_s": 3.335,
+      "outcome": "COMPLETED",
+      "phase": "execute"
+    },
+    {
+      "approved": true,
+      "elapsed_ms": 44.561,
+      "label": "gripper open",
+      "phase": "validate",
+      "reason_code": "OK"
+    },
+    {
+      "elapsed_ms": 1010.5,
+      "label": "gripper open",
+      "outcome": "COMPLETED",
+      "phase": "execute"
+    },
+    {
+      "duration_s": 7.287,
+      "elapsed_ms": 20.416,
+      "label": "retreat",
+      "max_position_error_mm": 0.499,
+      "phase": "plan",
+      "points": 7
+    },
+    {
+      "approved": true,
+      "elapsed_ms": 86.847,
+      "label": "retreat",
+      "phase": "validate",
+      "reason_code": "OK"
+    },
+    {
+      "elapsed_ms": 7515.054,
+      "label": "retreat",
+      "motion_s": 7.287,
+      "outcome": "COMPLETED",
+      "phase": "execute"
+    }
+  ]
+}

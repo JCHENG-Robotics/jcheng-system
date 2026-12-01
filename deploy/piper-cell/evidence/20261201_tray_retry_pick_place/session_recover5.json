@@ -1,0 +1,51 @@
+{
+  "finished_at": "2026-12-01T10:37:16.432310+00:00",
+  "holder": "jericho",
+  "return_code": 0,
+  "stage": "recover",
+  "started_at": "2026-12-01T10:37:06.641425+00:00",
+  "status": "completed",
+  "targets": {
+    "box": {
+      "source": "cli",
+      "target_source": "colour",
+      "x": 0.2094,
+      "y": 0.1288,
+      "yaw_deg": 1.48
+    },
+    "place": {
+      "source": "cli",
+      "x": 0.206,
+      "y": 0.0145,
+      "yaw_deg": 0.63
+    }
+  },
+  "timings": [
+    {
+      "approved": true,
+      "elapsed_ms": 87.466,
+      "label": "recover",
+      "phase": "validate",
+      "reason_code": "OK"
+    },
+    {
+      "elapsed_ms": 8049.775,
+      "label": "recover",
+      "outcome": "COMPLETED",
+      "phase": "execute"
+    },
+    {
+      "approved": true,
+      "elapsed_ms": 84.875,
+      "label": "gripper open",
+      "phase": "validate",
+      "reason_code": "OK"
+    },
+    {
+      "elapsed_ms": 1093.126,
+      "label": "gripper open",
+      "outcome": "COMPLETED",
+      "phase": "execute"
+    }
+  ]
+}
