@@ -1,0 +1,23 @@
+{
+  "finished_at": "2026-12-01T06:46:09.857071+00:00",
+  "holder": "jericho",
+  "return_code": 1,
+  "stage": "run",
+  "started_at": "2026-12-01T06:46:09.854298+00:00",
+  "status": "failed",
+  "targets": {
+    "box": {
+      "source": "/home/ckw/p1-verify-20261201/box_target_live_actual.json",
+      "x": 0.2489999999999998,
+      "y": 0.2139999999999999,
+      "yaw_deg": -4.400000000000045
+    },
+    "place": {
+      "source": "cli",
+      "x": 0.206,
+      "y": 0.0145,
+      "yaw_deg": 0.63
+    }
+  },
+  "timings": []
+}
