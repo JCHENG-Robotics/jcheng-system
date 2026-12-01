@@ -267,6 +267,9 @@ has no lease, motion, event or write path.
 - The current field button is a self-made direct 24V power cut (owner-stated,
   unverified): it is not the CAN `0x150` path, has no known rating and is not
   certified. Pressing it removes power; the unbraked arm can drop.
+- The vendor host `急停` button / `arm_status=0x01` state, teach/mode switching
+  and motor enable/disable are software/mode stops, not safety E-stops; they
+  do not remove power and are not a PL/SIL claim.
 - The 2026-11-30 deployed Orin gateway copy still had the old quick-stop plus
   re-send-target path (`piper_hold_pose` absent). It must be redeployed from a
   commit that contains the stop fix, rebuilt and restarted before any supervised
