@@ -255,8 +255,8 @@ def test_validate_rejects_an_unsupported_kind(runtime) -> None:
     _arm(node)
     lease = _lease(node)
     command = _command(node, lease.lease_id)
-    command.kind = "GRIPPER"
-    command.profile = "gripper"
+    command.kind = "SPIN"
+    command.profile = "step"
     response = node._validate(
         ValidateMotion.Request(command=command), ValidateMotion.Response()
     )
