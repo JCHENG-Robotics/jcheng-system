@@ -1,8 +1,9 @@
 """R3e2 loopback: Python StreamingSession <-> real C++ executor node.
 
 This test starts `jcheng_rt_executor` on an isolated domain, drives it through
-`configure`/`activate`, and uses rclpy to implement the `ExecutorPort`. It
-covers the two boundary behaviours that unit tests cannot:
+`configure`/`activate`, and uses the production `RosExecutorPort` from
+`jcheng_runtime.streaming_port`. It covers the two boundary behaviours that
+unit tests cannot:
 
 1. plan -> the C++ core executes -> `completed` report -> COMPLETED;
 2. hold -> the C++ core applies the epoch barrier -> hold ack -> ABORTED.
@@ -17,7 +18,6 @@ Run it with the workspace sourced:
 
 from __future__ import annotations
 
-import array
 import os
 import shutil
 import subprocess
@@ -29,106 +29,23 @@ rclpy = pytest.importorskip("rclpy")
 from lifecycle_msgs.msg import Transition  # noqa: E402
 from lifecycle_msgs.srv import ChangeState  # noqa: E402
 from rclpy.node import Node  # noqa: E402
-from rclpy.qos import HistoryPolicy, QoSProfile, ReliabilityPolicy  # noqa: E402
 
 try:
-    from jcheng_rt_executor_msgs.msg import ExecutionPlan as PlanMsg  # noqa: E402
-    from jcheng_rt_executor_msgs.msg import ExecutionReport as ReportMsg  # noqa: E402
-    from jcheng_rt_executor_msgs.msg import HoldCommand as HoldMsg  # noqa: E402
-    from jcheng_rt_executor_msgs.msg import Segment as SegmentMsg  # noqa: E402
+    from jcheng_runtime.streaming_port import RosExecutorPort  # noqa: E402
+    from jcheng_system_core.streaming_session import (  # noqa: E402
+        PlanSegment,
+        StreamingOutcome,
+        StreamingSession,
+    )
 except Exception:  # pragma: no cover - exercised only without a built workspace
     pytest.skip(
-        "jcheng_rt_executor_msgs is not importable; build the workspace first",
+        "jcheng_rt_executor_msgs/jcheng_runtime is not importable; build the workspace first",
         allow_module_level=True,
     )
 
-from jcheng_system_core.streaming_session import (  # noqa: E402
-    ExecutionReport,
-    PlanSegment,
-    StreamingOutcome,
-    StreamingSession,
-)
-
 DOMAIN_ID = "187"
 NODE_NAME = "jcheng_rt_executor"
-PLAN_TOPIC = f"/{NODE_NAME}/plan"
-HOLD_TOPIC = f"/{NODE_NAME}/hold"
-REPORT_TOPIC = f"/{NODE_NAME}/report"
 CHANGE_STATE_SRV = f"/{NODE_NAME}/change_state"
-
-STATE_NAMES = {0: "IDLE", 1: "EXECUTING", 2: "HOLD", 3: "FAULT"}
-
-
-def _qos() -> QoSProfile:
-    return QoSProfile(
-        depth=10,
-        history=HistoryPolicy.KEEP_LAST,
-        reliability=ReliabilityPolicy.RELIABLE,
-    )
-
-
-def _arr(values, width: int) -> array.array:
-    if values:
-        return array.array("d", values)
-    return array.array("d", [0.0] * width)
-
-
-class RosPort:
-    """ExecutorPort backed by rclpy publishers; reports feed the session."""
-
-    def __init__(self, node: Node) -> None:
-        self._node = node
-        self.session: StreamingSession | None = None
-        self._plan_pub = node.create_publisher(PlanMsg, PLAN_TOPIC, _qos())
-        self._hold_pub = node.create_publisher(HoldMsg, HOLD_TOPIC, _qos())
-        self._report_sub = node.create_subscription(
-            ReportMsg, REPORT_TOPIC, self._on_report, _qos()
-        )
-
-    def send_plan(self, plan) -> bool:
-        msg = PlanMsg()
-        msg.plan_id = plan.plan_id
-        msg.executor_epoch = plan.epoch
-        msg.chain_id = plan.chain_id
-        msg.start_time_ns = plan.start_time_ns
-        msg.commit_horizon_ns = plan.commit_horizon_ns
-        for segment in plan.segments:
-            out = SegmentMsg()
-            out.t0_ns = segment.t0_ns
-            out.t1_ns = segment.t1_ns
-            width = len(segment.q0)
-            out.q0 = _arr(segment.q0, width)
-            out.q1 = _arr(segment.q1, width)
-            out.v0 = _arr(segment.v0, width)
-            out.v1 = _arr(segment.v1, width)
-            out.a0 = _arr(segment.a0, width)
-            out.a1 = _arr(segment.a1, width)
-            msg.segments.append(out)
-        self._plan_pub.publish(msg)
-        return True
-
-    def send_hold(self, epoch: int, reason: str) -> bool:
-        msg = HoldMsg()
-        msg.executor_epoch = epoch
-        msg.reason = 1  # REASON_OPERATOR
-        self._hold_pub.publish(msg)
-        return True
-
-    def _on_report(self, msg: ReportMsg) -> None:
-        if self.session is None:
-            return
-        self.session.on_report(
-            ExecutionReport(
-                plan_id=msg.plan_id,
-                epoch=msg.executor_epoch,
-                state=STATE_NAMES.get(msg.state, "UNKNOWN"),
-                applied_segment=msg.applied_segment,
-                underrun=bool(msg.underrun),
-                completed=bool(msg.completed),
-                hold_applied_epoch=msg.hold_applied_epoch,
-                fault_code=msg.fault_code,
-            )
-        )
 
 
 def _spin_until(node: Node, predicate, timeout_s: float = 3.0) -> bool:
@@ -219,8 +136,8 @@ def executor():
             process.wait(timeout=3)
 
 
-def _session(executor: Node, initial_epoch: int) -> tuple[StreamingSession, RosPort]:
-    port = RosPort(executor)
+def _session(executor: Node, initial_epoch: int) -> StreamingSession:
+    port = RosExecutorPort(executor)
     session = StreamingSession(
         port,
         time.monotonic,
@@ -228,12 +145,12 @@ def _session(executor: Node, initial_epoch: int) -> tuple[StreamingSession, RosP
         plan_prefix="loop",
         initial_epoch=initial_epoch,
     )
-    port.session = session
-    return session, port
+    port.bind_session(session)
+    return session
 
 
 def test_plan_completes(executor: Node) -> None:
-    session, _port = _session(executor, initial_epoch=100)
+    session = _session(executor, initial_epoch=100)
     start_ns = time.monotonic_ns() + 200_000_000
     plan = session.plan(
         [PlanSegment(0, 50_000_000, (0.0,) * 7, (0.01,) * 7)],
@@ -246,7 +163,7 @@ def test_plan_completes(executor: Node) -> None:
 
 
 def test_hold_aborts(executor: Node) -> None:
-    session, _port = _session(executor, initial_epoch=200)
+    session = _session(executor, initial_epoch=200)
     start_ns = time.monotonic_ns() + 200_000_000
     plan = session.plan(
         [PlanSegment(0, 500_000_000, (0.0,) * 7, (0.02,) * 7)],
