@@ -13,7 +13,7 @@ import yaml
 from .models import ContractVersion
 
 DEFAULT_CHAIN = "arm"
-PROFILE_KINDS = ("bus_servo", "can_arm", "ethercat_arm")
+PROFILE_KINDS = ("bus_servo", "can_arm", "ethercat_arm", "ethernet_arm")
 
 
 def _sha256_file(path: Path) -> str:

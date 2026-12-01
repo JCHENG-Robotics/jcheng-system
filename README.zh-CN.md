@@ -4,12 +4,12 @@
 
 JCHENG Robotics 的特权运行时与系统集成点。
 
-> 状态：**实验性** — v0.3.0-dev0（契约采用 `jcheng-interfaces` v0.5.0），
-> 截至 2026-11-30。M4 只读实机、M5.2 核心运动、M6 离线回放/真实 MoveIt
+> 状态：**实验性** — v0.3.0-dev0（契约采用 `jcheng-interfaces` v0.6.0），
+> 截至 2026-12-01。M4 只读实机、M5.2 核心运动、M6 离线回放/真实 MoveIt
 > plan-only、teleop intake 与仅测试用域 43 仿真桥已在 mock/仿真上验证。固定单元
 > PiPER X 路径已有离线域 41 运行时与 HTTP 网关；网关已在 Orin 上以只读方式启动，
 > 并通过系统层带动 follower 一次（joint2 0.02 rad，部分验证）。R38 仅小范围部分
-> 解决；PiPER 停止路径已离线修复，实机验证待做。skill-intent intake（v0.5.0
+> 解决；PiPER 停止路径已离线修复，实机验证待做。skill-intent intake（v0.6.0
 > `SkillIntent` 运行时）、域 42 状态中继与 Cartesian planner/transport MVE
 > 客户端已实现并在 mock/本地 Jazzy 测试；均未部署到真实单元。PiPER
 > `JOINT_STEP` 执行器已通过 mock 验证；一次受监督的 3.0 s step 在 Orin 上启动后
@@ -63,8 +63,8 @@ HTTP client
 
 - 只有硬件桥发布命令；guard 允许的发布者为 `jcheng_hardware`。
 - 完成判定来自总线读数，不来自命令缓存；总线失败锁存 `UNKNOWN`。
-- 契约哈希固定为 interfaces v0.5.0：
-  `sha256:d2185f4036e1c246c51d916c98c601811b7b9f458abeb770a9f7dab36e972027`。
+- 契约哈希固定为 interfaces v0.6.0：
+  `sha256:60e9afd29a19fcc67318350b92287a38aca8ec26da2e4d7a7f4e800eacef48cb`。
 
 ### 2.1 M4 只读链路
 
@@ -143,11 +143,11 @@ source /opt/ros/humble/setup.bash
 colcon build --base-paths ros2_ws/src
 source install/setup.bash
 
-# 278 项离线测试（核心、场景、只读、vendor、PiPER mock）
+# 337 项离线测试（核心、场景、只读、vendor、PiPER mock）
 python3 -m pytest -q
 
-# ROS 传输测试（需要已构建的 interfaces v0.5.0 与 ROS 环境）：
-# 2026-11-30 本地 Jazzy：28 passed / 2 skipped
+# ROS 传输测试（需要已构建的 interfaces v0.6.0 与 ROS 环境）：
+# 2026-11-30 本地 Jazzy：28 passed / 2 skipped（interfaces v0.5.0）
 python3 -m pytest -q tests_ros
 
 # M5.1 Mock 运行时（租约/安全/校验/action；不连接硬件）

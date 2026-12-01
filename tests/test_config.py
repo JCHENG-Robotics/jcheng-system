@@ -15,9 +15,9 @@ def test_profile_and_contract(root: Path) -> None:
     assert profile.profile_hash.startswith("sha256:")
     assert profile.config_hash.startswith("sha256:")
     assert contract.version.major == 0
-    assert contract.version.minor == 5
+    assert contract.version.minor == 6
     assert contract.version.contract_hash.startswith("sha256:")
-    assert contract.interfaces_tag == "v0.5.0"
+    assert contract.interfaces_tag == "v0.6.0"
 
 
 def test_piper_v2_profile(root: Path) -> None:
@@ -37,6 +37,23 @@ def test_piper_v2_profile(root: Path) -> None:
     assert profile.gripper["unit"] == "m"
     assert profile.gripper_open_rad == 0.0995
     assert profile.gripper_closed_rad == 0.0
+
+
+def test_ar5_dual_arm_profile(root: Path) -> None:
+    profile = RobotProfile.from_file(
+        root / "configs" / "robots" / "ar5" / "profile.yaml"
+    )
+    assert profile.kind == "ethernet_arm"
+    assert profile.raw["robot"] == "rokae_ar5"
+    assert profile.chains is not None and set(profile.chains) == {"left", "right"}
+    assert len(profile.joint_names) == 14
+    assert profile.joint_names[:7] == [f"left_joint_{index}" for index in range(1, 8)]
+    assert profile.joint_names[7:] == [f"right_joint_{index}" for index in range(1, 8)]
+    assert profile.joint("left_joint_7").index == 7
+    assert profile.joint("left_joint_1").chain == "left"
+    assert profile.joint("right_joint_1").chain == "right"
+    assert profile.workspace is None
+    assert profile.source_hashes["urdf"].startswith("sha256:")
 
 
 def test_v2_rejects_servo_id_on_can_arm(tmp_path: Path, root: Path) -> None:
