@@ -8,6 +8,19 @@ All notable changes to this project are documented here. Format based on
 
 ### Added
 
+- Measured place-slot target for the PiPER cell (2026-12-01):
+  `deploy/piper-cell/targets/place_slot_20261201.json` records the
+  seated-tray slot `(0.19908, 0.00044)` m, yaw `0.973 deg`, rim height
+  4.8 mm. It is +6.9 mm x / +14.1 mm y from the old touch-fit default
+  `(0.2060, 0.0145)` and is passed with `--place-target`; the CLI default is
+  not to be used for this fixture. The measurement is in
+  `jcheng-perception/evidence/slot_target_20261201/` (Partially verified: one
+  seated image; the fresh empty-fixture check shows the base had not moved at
+  the pixel level). The PiPER-cell README also records the SDK-by-serial
+  capture path: on the two-Orbbec host the 335L colour can enumerate as a
+  BA81 raw `/dev/video10` node, so the cell uses `depth_capture.py --serial`
+  plus `box_target.py --image` rather than `--device`.
+
 - ROKAE xCore read-only backend (2026-12-01): `RokaeBackend` connects, reads
   NRT joint position/velocity/torque and disconnects; `rokae_readonly_probe` is
   a standalone probe gated by `JCHENG_ENABLE_ROKAE`. Verified on ti5robot

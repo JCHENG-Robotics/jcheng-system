@@ -1,0 +1,108 @@
+{
+  "schema": "jcheng.cell_target.slot_measurement.v1",
+  "frame": "cell",
+  "center_m": [
+    0.19908059984364815,
+    0.0004376009635326835,
+    0.0048
+  ],
+  "yaw_deg": 0.9734023759896989,
+  "transform": [
+    [
+      0.999855689112478,
+      -0.01698825916366184,
+      0.0,
+      0.19908059984364815
+    ],
+    [
+      0.01698825916366184,
+      0.999855689112478,
+      0.0,
+      0.0004376009635326835
+    ],
+    [
+      0.0,
+      0.0,
+      1.0,
+      0.0048
+    ],
+    [
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ]
+  ],
+  "length_m": 0.128,
+  "width_m": 0.086,
+  "height_m": 0.0048,
+  "measured_length_mm": 126.34828326111946,
+  "measured_width_mm": 75.15102927275935,
+  "line_fit": {
+    "near_rms_mm": 0.5315272673498748,
+    "near_max_mm": 1.0378267546032123,
+    "near_inliers": 31,
+    "long_sides": [
+      {
+        "rms_mm": 0.7987530120590062,
+        "max_mm": 1.596926844091053,
+        "inliers": 47
+      },
+      {
+        "rms_mm": 0.8406489005666823,
+        "max_mm": 1.7925302854905012,
+        "inliers": 66
+      }
+    ],
+    "far_short": {
+      "rms_mm": 0.7333349408926627,
+      "max_mm": 1.594798115033028,
+      "inliers": 31
+    }
+  },
+  "source": "seated tray: black near rim + tray top-face sides, known 128x86 mm pocket",
+  "tray_mask_area_px": 2971.5,
+  "roi_cell_m": [
+    0.145,
+    0.29,
+    -0.06,
+    0.075
+  ],
+  "rim_z_m": 0.0048,
+  "top_z_m": 0.017,
+  "stamp": "2026-12-01T12:37:55.030756+00:00",
+  "algorithm": "jcheng-perception slot_target.py v1",
+  "image": {
+    "path": "color.png",
+    "sha256": "dcca891650f7719d05c4f79969fd9ba7d3661c64d844bee167cb30cc2914ca6f",
+    "size_px": [
+      640,
+      480
+    ]
+  },
+  "capture_meta": {
+    "serial": "CP2C8630023G",
+    "device_name": "Orbbec Gemini 335L",
+    "sdk": "2.7.6",
+    "firmware": "1.4.60",
+    "connection": "USB3.2",
+    "depth_profile": [
+      640,
+      480,
+      30,
+      "OBFormat.Y16"
+    ],
+    "color_profile": [
+      640,
+      480,
+      30,
+      "OBFormat.MJPG"
+    ],
+    "align_mode": "D2C_SW",
+    "depth_scale_reported_mm": 1.0,
+    "depth_scale": null,
+    "host_time": "2026-12-01T11:46:07.445605+00:00"
+  },
+  "config": "cell_piper_x.yaml",
+  "intrinsics": "top_intrinsics_result.json"
+}
