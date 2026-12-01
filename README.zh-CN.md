@@ -201,6 +201,8 @@ pong；客户端 close 结束流；其他客户端数据被忽略。该流没有
 - 外部物理急停可发送 CAN `0x150=0x01`；host 将 `arm_status=0x01` 标记为
   “supplementary stop (non-certified, not a safety function)”并锁存，绝不自动发送
   `0x150=0x02` 或 `0x471`。手臂可能下沉，恢复为手动流程。
+- 当前现场按钮是自己做的直接切 24V 断电（owner 陈述，未验证）：不是 CAN
+  `0x150` 路径，没有已知额定值，也未认证。按下会断电，无抱闸的臂可能掉落。
 - 平台没有急停/抱闸/独立编码器/自碰撞模型。
 - M4 只读链路没有命令发布者、没有写服务、没有串口/设备访问。
 - `/controller_manager/joint_states` 只标记 `commanded`，不能作为完成依据。

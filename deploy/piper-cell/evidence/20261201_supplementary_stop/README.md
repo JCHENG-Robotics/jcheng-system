@@ -1,10 +1,11 @@
 # 2026-12-01 — PiPER supplementary external stop (non-certified)
 
-> Status: **offline implementation + tests only.** No hardware run, no
-> external-controller test and no certification. This record does not claim an
-> E-stop, a safety function, PL or SIL. The existing 2026-11-29 stop-path
-> evidence still governs the hardware risk: `0x150=0x01` is a damping stop,
-> not a hold, and the arm sagged about 34° on j4/j5.
+> Status: **offline implementation + tests only; current field wiring recorded
+> as owner-stated and unverified.** No hardware run, no external-controller
+> test and no certification. This record does not claim an E-stop, a safety
+> function, PL or SIL. The existing 2026-11-29 stop-path evidence still
+> governs the hardware risk: `0x150=0x01` is a damping stop, not a hold, and
+> the arm sagged about 34° on j4/j5.
 
 ## 1. What this change adds
 
@@ -97,7 +98,26 @@ the final latch. Inspect the candump window: no `0x150` with data byte `0x02`
 should appear, and no `0x471` should follow the stop. The script is an
 observer only; it does not press the button or send CAN.
 
-## 6. Related
+## 6. Current field wiring (owner-stated, 2026-12-01)
+
+The physical E-stop currently installed is a **self-made red mushroom button
+wired in series with the 24V supply**; pressing it removes power and twisting
+it restores power. There is no nameplate, model, contact rating or
+power-supply label; no safety relay or contactor is installed. The wiring has
+not been inspected or tested by this repository.
+
+This is a **direct power-cut action consistent with a Category 0 stop**, not
+the CAN `0x150` path and not a certified Category 0 safety function. It is
+recorded here only so the existence of a physical E-stop is not lost:
+
+- the arm and gripper lose power; the unbraked arm can drop;
+- the host sees `BUS_READ_FAILED` / `STATE_STALE`, not the supplementary stop
+  label;
+- do not test at height or with a payload until the button contact rating and
+  the 24V supply are known;
+- no PL/SIL or ISO 13850 claim is made.
+
+## 7. Related
 
 - [2026-11-29 stop-path failure](../20261129_stop_path_failure/README.md)
 - [2026-12-01 lease-loss hold](../../../e2e/reports/20261201_piper_lease_loss_hold/README.md)

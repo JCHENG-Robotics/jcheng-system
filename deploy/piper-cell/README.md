@@ -203,6 +203,14 @@ stop-latency test, no gripper and no DDS runtime.
 > `docs/PIPER-EXECUTOR.md` §6.2. This is not an ISO 13850 E-stop and carries
 > no certification.
 
+> **Current field wiring (2026-12-01, owner-stated).** The installed physical
+> E-stop is a self-made red mushroom that cuts the 24V supply directly
+> (twist to reset). It is not the CAN `0x150` path; there is no
+> nameplate/rating and no safety relay/contactor, and the wiring is not
+> verified. Pressing it removes power from the arm and gripper, and the
+> unbraked arm can drop. Do not test at height or with a payload until the
+> button and supply ratings are known.
+
 ## 8. Rollback
 
 ```bash

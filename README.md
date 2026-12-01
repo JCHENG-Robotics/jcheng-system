@@ -264,6 +264,9 @@ has no lease, motion, event or write path.
   `arm_status=0x01` as `supplementary stop (non-certified, not a safety
   function)`, latches it, and never auto-sends `0x150=0x02` or `0x471`. The arm
   can sag; recovery is manual.
+- The current field button is a self-made direct 24V power cut (owner-stated,
+  unverified): it is not the CAN `0x150` path, has no known rating and is not
+  certified. Pressing it removes power; the unbraked arm can drop.
 - The 2026-11-30 deployed Orin gateway copy still had the old quick-stop plus
   re-send-target path (`piper_hold_pose` absent). It must be redeployed from a
   commit that contains the stop fix, rebuilt and restarted before any supervised
