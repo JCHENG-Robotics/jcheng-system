@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import math
 from pathlib import Path
 import threading
@@ -9,6 +10,7 @@ import time
 
 from jcheng_system_core.authority import LeaseManager
 from jcheng_system_core.config import RobotProfile, load_contract
+from jcheng_system_core.evidence import EvidenceStore
 from jcheng_system_core.guard import PublisherGuard
 from jcheng_system_core.hardware_authority import HardwareAuthority
 from jcheng_system_core.models import MotionCommand, RobotState
@@ -135,6 +137,7 @@ def _setup(
     ignore_targets: bool = False,
     arm_status: int = ARM_STATUS_NORMAL,
     clamp_targets: bool = False,
+    evidence_path: Path | None = None,
 ):
     profile = RobotProfile.from_file(ROOT / "configs" / "robots" / "piper_x" / "profile.yaml")
     contract = load_contract(ROOT / "configs" / "contract.yaml")
@@ -180,6 +183,7 @@ def _setup(
         safety=safety,
         authority=authority,
         bridge=bridge,
+        evidence=EvidenceStore(clock, evidence_path),
         rate_hz=50,
         tolerance_deg=1.0,
         settle_s=0.2,
@@ -460,3 +464,80 @@ def test_stop_falls_back_to_quick_stop_without_feedback() -> None:
     assert result.accepted is True
     assert "fallback" in result.message
     assert bridge.quick_stops >= 1
+
+
+def _evidence_records(path: Path) -> list[dict]:
+    return [
+        json.loads(line)
+        for line in path.read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+
+
+def test_completed_motion_writes_evidence(tmp_path: Path) -> None:
+    # The system layer's own evidence was empty on the 2026-12-01 M2b run
+    # because the PiPER executor never called record_motion. A terminal result
+    # must now carry an evidence id and one JSONL motion record.
+    path = tmp_path / "evidence.jsonl"
+    profile, contract, executor, bridge, lease = _setup(evidence_path=path)
+    result = executor.execute(_command(profile, contract, lease))
+    assert result.outcome == "COMPLETED", result
+    assert result.evidence_id.startswith("ev-")
+    records = _evidence_records(path)
+    assert len(records) == 1
+    record = records[0]
+    assert record["kind"] == "motion"
+    assert record["evidence_id"] == result.evidence_id
+    assert record["contract_hash"] == contract.version.contract_hash
+    assert record["request"]["kind"] == "JOINT_TRAJECTORY"
+    assert record["validation"]["approved"] is True
+    assert record["result"]["outcome"] == "COMPLETED"
+    assert record["result"]["bus_verified"] is True
+    assert record["observations"][0]["outcome"] == "COMPLETED"
+
+
+def test_unknown_motion_writes_evidence(tmp_path: Path) -> None:
+    path = tmp_path / "evidence.jsonl"
+    profile, contract, executor, bridge, lease = _setup(
+        ignore_targets=True, evidence_path=path
+    )
+    result = executor.execute(
+        _command(profile, contract, lease, duration_s=0.2, target_rad=0.1)
+    )
+    assert result.outcome == "UNKNOWN", result
+    assert result.evidence_id.startswith("ev-")
+    records = _evidence_records(path)
+    assert len(records) == 1
+    assert records[0]["result"]["outcome"] == "UNKNOWN"
+    assert records[0]["observations"][0]["bus_verified"] is False
+
+
+def test_aborted_motion_writes_evidence(tmp_path: Path) -> None:
+    path = tmp_path / "evidence.jsonl"
+    profile, contract, executor, bridge, lease = _setup(evidence_path=path)
+    command = _command(profile, contract, lease, duration_s=0.6, target_rad=0.1)
+    results = []
+    worker = threading.Thread(target=lambda: results.append(executor.execute(command)))
+    worker.start()
+    deadline = time.monotonic() + 2.0
+    while not bridge.sent and time.monotonic() < deadline:
+        time.sleep(0.001)
+    executor.request_stop()
+    worker.join(3.0)
+    assert not worker.is_alive()
+    assert results[0].outcome == "ABORTED", results[0]
+    assert results[0].evidence_id.startswith("ev-")
+    records = _evidence_records(path)
+    assert len(records) == 1
+    assert records[0]["result"]["outcome"] == "ABORTED"
+
+
+def test_rejected_motion_writes_no_evidence(tmp_path: Path) -> None:
+    path = tmp_path / "evidence.jsonl"
+    profile, contract, executor, bridge, lease = _setup(evidence_path=path)
+    command = _command(profile, contract, lease)
+    command.lease_id = "missing"
+    result = executor.execute(command)
+    assert result.outcome == "REJECTED", result
+    assert result.evidence_id == ""
+    assert _evidence_records(path) == []

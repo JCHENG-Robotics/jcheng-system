@@ -103,6 +103,15 @@ frame.
 An `UNKNOWN` result must be cleared only after a fresh bus read confirms the
 actual pose; this core does not auto-clear.
 
+Every terminal result produced after `HardwareAuthority.validate_arm` approved
+the command (`COMPLETED`, `ABORTED`, `UNKNOWN`) is written to the stack's
+`EvidenceStore` as a `motion` JSONL record when an evidence path is configured;
+`REJECTED` writes nothing. The record carries the request, the validation
+report, the result and its observation, and the result's `evidence_id`.
+Before 2026-12-01 the executor never called `record_motion`, so the gateway
+evidence file stayed at 0 lines during the M2b real step; the deployed Orin
+copy must be rebuilt/restarted to pick this up.
+
 ## 6. Safety case (this increment)
 
 - The system layer remains the only motion authority; the bridge is not
@@ -229,6 +238,10 @@ Hardware validation is pending arm recovery. Evidence:
   `MOTION_OUTCOME_UNKNOWN`.
 - `test_missing_lease_rejects_before_any_frame`: no bridge write without a
   lease.
+- `test_completed_motion_writes_evidence`, `test_unknown_motion_writes_evidence`,
+  `test_aborted_motion_writes_evidence`: a terminal result writes one `motion`
+  JSONL record with its `evidence_id`; `test_rejected_motion_writes_no_evidence`
+  proves a pre-motion reject writes nothing.
 - `test_piper_bridge.py`: leader channel refused, follower frames delegated,
   last feedback cached, close idempotent.
 - `test_piper_gateway_stack.py`: health advertises hardware, validate approves

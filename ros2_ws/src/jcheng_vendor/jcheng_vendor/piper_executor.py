@@ -30,6 +30,7 @@ import time
 
 from jcheng_system_core.config import RobotProfile
 from jcheng_system_core.errors import ErrorCode, MotionRejected
+from jcheng_system_core.evidence import EvidenceStore
 from jcheng_system_core.hardware_authority import HardwareAuthority
 from jcheng_system_core.models import (
     ContractVersion,
@@ -91,6 +92,7 @@ class PiperTrajectoryExecutor:
         safety: SafetySupervisor,
         authority: HardwareAuthority,
         bridge: PiperBridge | None = None,
+        evidence: EvidenceStore | None = None,
         rate_hz: int = 20,
         speed_pct: int = 10,
         tolerance_deg: float = 0.5,
@@ -103,6 +105,8 @@ class PiperTrajectoryExecutor:
         self.safety = safety
         self.authority = authority
         self.bridge = bridge or authority.bridge
+        self.evidence = evidence
+        self._evidence_lock = threading.Lock()
         self.rate_hz = max(5, int(rate_hz))
         self.speed_pct = max(1, min(20, int(speed_pct)))
         self.tolerance_deg = float(tolerance_deg)
@@ -249,6 +253,7 @@ class PiperTrajectoryExecutor:
         bus_verified: bool,
         state: PiperChannelState | None,
         cache: bool = True,
+        report: ValidationReport | None = None,
     ) -> MotionResult:
         result = MotionResult(
             intent_id=command.intent_id,
@@ -261,6 +266,11 @@ class PiperTrajectoryExecutor:
             calibration_invalidated=False,
             completed_at=now,
         )
+        if self.evidence is not None and report is not None:
+            with self._evidence_lock:
+                result.evidence_id = self.evidence.record_motion(
+                    command, report, result, operator="operator"
+                )
         if cache:
             self._idempotency[command.idempotency_key] = (
                 command.payload_hash(),
@@ -329,7 +339,11 @@ class PiperTrajectoryExecutor:
         return held
 
     def _aborted(
-        self, command: MotionCommand, now: float, message: str
+        self,
+        command: MotionCommand,
+        now: float,
+        message: str,
+        report: ValidationReport | None = None,
     ) -> MotionResult:
         self._hold_at_measured(0.2)
         self.safety.end_motion()
@@ -341,6 +355,7 @@ class PiperTrajectoryExecutor:
             message=message,
             bus_verified=False,
             state=None,
+            report=report,
         )
 
     def _unknown(
@@ -349,6 +364,7 @@ class PiperTrajectoryExecutor:
         now: float,
         message: str,
         state: PiperChannelState | None,
+        report: ValidationReport | None = None,
     ) -> MotionResult:
         self.safety.latch(ErrorCode.MOTION_OUTCOME_UNKNOWN, message)
         if state is not None:
@@ -377,6 +393,7 @@ class PiperTrajectoryExecutor:
             message=message,
             bus_verified=False,
             state=state,
+            report=report,
         )
 
     # ---- validation ------------------------------------------------------
@@ -495,22 +512,24 @@ class PiperTrajectoryExecutor:
             self._active = command
             self._stop_event.clear()
         try:
-            return self._run(command, now)
+            return self._run(command, now, report)
         except MotionRejected as exc:
             # A mid-run authority rejection (lease, guard, safety) aborts the
             # motion; the outcome is unknown only if frames were already sent.
-            return self._aborted(command, self._now(), str(exc))
+            return self._aborted(command, self._now(), str(exc), report)
         finally:
             with self._active_lock:
                 self._active = None
 
-    def _run(self, command: MotionCommand, now: float) -> MotionResult:
+    def _run(
+        self, command: MotionCommand, now: float, report: ValidationReport
+    ) -> MotionResult:
         self.authority.piper_enable_joints(command, self._now(now))
         self.authority.piper_enter_can_mode(command, self.speed_pct, self._now(now))
         try:
             state = self._read()
         except MotionRejected as exc:
-            return self._unknown(command, self._now(), str(exc), None)
+            return self._unknown(command, self._now(), str(exc), None, report)
         self._update_safety(state, self._now())
         if state.status is None or state.status.ctrl_mode not in (
             CTRL_MODE_STANDBY,
@@ -521,6 +540,7 @@ class PiperTrajectoryExecutor:
                 self._now(),
                 f"unexpected ctrl_mode {state.status.ctrl_mode if state.status else None}",
                 state,
+                report,
             )
         previous = self._joint_mdeg(state)
         try:
@@ -535,7 +555,7 @@ class PiperTrajectoryExecutor:
         try:
             self.authority.piper_send_joint_targets(command, previous, self._now())
         except MotionRejected as exc:
-            return self._unknown(command, self._now(), str(exc), state)
+            return self._unknown(command, self._now(), str(exc), state, report)
 
         previous_time = 0.0
         period = 1.0 / self.rate_hz
@@ -546,7 +566,7 @@ class PiperTrajectoryExecutor:
             next_tick = time.monotonic()
             for tick in range(1, ticks + 1):
                 if self._stop_event.is_set() or self.safety.current_state().stop_latched:
-                    return self._aborted(command, self._now(), "software stop")
+                    return self._aborted(command, self._now(), "software stop", report)
                 fraction = tick / ticks
                 target_now = tuple(
                     int(round(start + (goal - start) * fraction))
@@ -558,7 +578,7 @@ class PiperTrajectoryExecutor:
                     )
                     state = self._read()
                 except MotionRejected as exc:
-                    return self._unknown(command, self._now(), str(exc), None)
+                    return self._unknown(command, self._now(), str(exc), None, report)
                 self._update_safety(state, self._now())
                 measured = self._joint_mdeg(state)
                 deviation = max(
@@ -572,6 +592,7 @@ class PiperTrajectoryExecutor:
                         f"joint deviation {deviation:.2f} deg exceeds "
                         f"{self.tolerance_deg:.1f} deg",
                         state,
+                        report,
                     )
                 next_tick += period
                 delay = next_tick - time.monotonic()
@@ -592,7 +613,7 @@ class PiperTrajectoryExecutor:
                 self.authority.piper_send_joint_targets(command, previous, self._now())
                 state = self._read()
             except MotionRejected as exc:
-                return self._unknown(command, self._now(), str(exc), state)
+                return self._unknown(command, self._now(), str(exc), state, report)
             deviation = max(
                 abs(measured - goal) / 1000.0
                 for measured, goal in zip(self._joint_mdeg(state), previous)
@@ -603,6 +624,7 @@ class PiperTrajectoryExecutor:
                 self._now(),
                 f"final settle deviation {deviation:.2f} deg",
                 state,
+                report,
             )
         self.authority.piper_hold()
         self.safety.end_motion()
@@ -614,6 +636,7 @@ class PiperTrajectoryExecutor:
             message="bus verified final target",
             bus_verified=True,
             state=state,
+            report=report,
         )
 
     # ---- gateway surface ------------------------------------------------

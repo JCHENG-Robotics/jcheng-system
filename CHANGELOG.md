@@ -71,6 +71,15 @@ All notable changes to this project are documented here. Format based on
 
 ### Fixed
 
+- PiPER executor motion evidence (2026-12-01): a terminal result after approval
+  (`COMPLETED`, `ABORTED`, `UNKNOWN`) now writes a `motion` record to the
+  stack's `EvidenceStore` and carries `evidence_id`; a pre-motion `REJECTED`
+  writes nothing. The gateway evidence JSONL was 0 lines on the M2b real step
+  because the executor never called `record_motion`. Tests:
+  `test_completed_motion_writes_evidence`, `test_unknown_motion_writes_evidence`,
+  `test_aborted_motion_writes_evidence`,
+  `test_rejected_motion_writes_no_evidence`. The deployed Orin copy needs a
+  rebuild/restart before the next real run.
 - PiPER mid-motion lease loss holds instead of quick-stopping (2026-12-01): the
   no-state `_unknown` path used to send the vendor quick stop directly, which
   drops position control and can let the unbraked arm sag out of the envelope

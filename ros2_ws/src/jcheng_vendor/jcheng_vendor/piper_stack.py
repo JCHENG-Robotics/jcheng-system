@@ -199,6 +199,7 @@ class PiperStack:
             safety=safety,
             authority=hardware_authority,
             bridge=hardware,
+            evidence=evidence,
             settle_s=settle_s,
         )
         authority.set_stop_hook(
