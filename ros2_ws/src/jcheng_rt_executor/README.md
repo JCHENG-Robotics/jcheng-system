@@ -11,9 +11,11 @@ admitted plans and reports.
 |---|---|
 | `include/jcheng_rt_executor/executor_core.hpp` | Segment / Command / `ExecutorCore` |
 | `include/jcheng_rt_executor/feedback_watchdog.hpp` | fail-closed feedback watchdog |
+| `include/jcheng_rt_executor/limit_envelope.hpp` | sampled joint/velocity/acceleration envelope |
 | `src/executor_node.cpp` | lifecycle node: plan/hold/feedback in, report/heartbeat out |
-| `test/test_executor_core.cpp` | 12 plain-C++ cases, incl. a 60 s streaming run |
+| `test/test_executor_core.cpp` | 12 core cases, incl. a 60 s streaming run |
 | `test/test_feedback_watchdog.cpp` | 4 watchdog cases |
+| `test/test_limit_envelope.cpp` | 8 quintic + limit-envelope cases |
 | `../jcheng_rt_executor_msgs/` | internal domain-41 messages (not a public contract) |
 
 ## What it implements
@@ -26,6 +28,9 @@ admitted plans and reports.
 - epoch fence: a plan is accepted only with a strictly newer epoch;
 - refill: `append(epoch, segments)` extends the future without touching the cursor;
 - completion: the core reports it; it never writes a public terminal result;
+- quintic Hermite (q/v/a endpoints) in the core;
+- a sampled limit envelope (joint range, |v|, |a|) plus plan time/position
+  continuity checks, as a defence-in-depth second check;
 - feedback watchdog: no feedback is expired (fail-closed), and expiry forces a
   HOLD/FAULT in the node when `require_feedback=true`.
 
@@ -49,7 +54,8 @@ Parameters: `require_feedback` (default false in fake mode), `feedback_timeout_m
   `rt_max_gap_us` in the smoke run was ~1.2 ms, which is why this is a smoke
   node, not the RT path.
 - No lease, safety latch, admission or terminal writer (Python owns these).
-- No quintic interpolator or joint-limit envelope yet; the core uses cubic Hermite.
+- The node does not enforce the limit envelope yet; Python admission remains the
+  authority and the C++ check is defence-in-depth (R3e).
 - No Python `StreamingSession` integration yet.
 - `measured_q` is the last commanded position with `measured_quality=0`
   (unknown), not a measurement.

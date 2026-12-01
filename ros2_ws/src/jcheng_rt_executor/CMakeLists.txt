@@ -38,6 +38,10 @@ if(BUILD_TESTING)
   add_executable(test_feedback_watchdog test/test_feedback_watchdog.cpp)
   target_link_libraries(test_feedback_watchdog jcheng_rt_executor_core)
   add_test(NAME feedback_watchdog COMMAND test_feedback_watchdog)
+
+  add_executable(test_limit_envelope test/test_limit_envelope.cpp)
+  target_link_libraries(test_limit_envelope jcheng_rt_executor_core)
+  add_test(NAME limit_envelope COMMAND test_limit_envelope)
 endif()
 
 install(DIRECTORY include/ DESTINATION include)

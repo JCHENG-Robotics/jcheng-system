@@ -131,6 +131,8 @@ class ExecutorNode : public rclcpp_lifecycle::LifecycleNode {
       s.q1 = in.q1;
       s.v0 = in.v0;
       s.v1 = in.v1;
+      s.a0 = in.a0;
+      s.a1 = in.a1;
       segments.push_back(s);
     }
     if (!core_.submit(msg->executor_epoch, segments, true)) {

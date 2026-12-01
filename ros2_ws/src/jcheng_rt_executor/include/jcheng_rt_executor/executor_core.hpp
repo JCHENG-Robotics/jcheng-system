@@ -31,6 +31,8 @@ struct Segment {
   Joints q1{};
   Joints v0{};
   Joints v1{};
+  Joints a0{};
+  Joints a1{};
 
   [[nodiscard]] double duration_s() const {
     return static_cast<double>(t1_ns - t0_ns) / 1e9;
@@ -40,31 +42,56 @@ struct Segment {
 struct Command {
   Joints q{};
   Joints v{};
+  Joints a{};
 };
 
 namespace detail {
 
-inline void hermite(const Segment& seg, double s, Command* out) {
+inline void quintic(const Segment& seg, double s, Command* out) {
   s = std::clamp(s, 0.0, 1.0);
   const double s2 = s * s;
   const double s3 = s2 * s;
-  const double h00 = 2.0 * s3 - 3.0 * s2 + 1.0;
-  const double h10 = s3 - 2.0 * s2 + s;
-  const double h01 = -2.0 * s3 + 3.0 * s2;
-  const double h11 = s3 - s2;
-  const double dh00 = 6.0 * s2 - 6.0 * s;
-  const double dh10 = 3.0 * s2 - 4.0 * s + 1.0;
-  const double dh01 = -6.0 * s2 + 6.0 * s;
-  const double dh11 = 3.0 * s2 - 2.0 * s;
+  const double s4 = s3 * s;
+  const double s5 = s4 * s;
+
+  const double h0 = 1.0 - 10.0 * s3 + 15.0 * s4 - 6.0 * s5;
+  const double h1 = s - 6.0 * s3 + 8.0 * s4 - 3.0 * s5;
+  const double h2 = 0.5 * s2 - 1.5 * s3 + 1.5 * s4 - 0.5 * s5;
+  const double h3 = 10.0 * s3 - 15.0 * s4 + 6.0 * s5;
+  const double h4 = -4.0 * s3 + 7.0 * s4 - 3.0 * s5;
+  const double h5 = 0.5 * s3 - s4 + 0.5 * s5;
+
+  const double dh0 = -30.0 * s2 + 60.0 * s3 - 30.0 * s4;
+  const double dh1 = 1.0 - 18.0 * s2 + 32.0 * s3 - 15.0 * s4;
+  const double dh2 = s - 4.5 * s2 + 6.0 * s3 - 2.5 * s4;
+  const double dh3 = 30.0 * s2 - 60.0 * s3 + 30.0 * s4;
+  const double dh4 = -12.0 * s2 + 28.0 * s3 - 15.0 * s4;
+  const double dh5 = 1.5 * s2 - 4.0 * s3 + 2.5 * s4;
+
+  const double d2h0 = -60.0 * s + 180.0 * s2 - 120.0 * s3;
+  const double d2h1 = -36.0 * s + 96.0 * s2 - 60.0 * s3;
+  const double d2h2 = 1.0 - 9.0 * s + 18.0 * s2 - 10.0 * s3;
+  const double d2h3 = 60.0 * s - 180.0 * s2 + 120.0 * s3;
+  const double d2h4 = -24.0 * s + 84.0 * s2 - 60.0 * s3;
+  const double d2h5 = 3.0 * s - 12.0 * s2 + 10.0 * s3;
+
   const double t = seg.duration_s();
   if (t <= 0.0) {
     out->q = seg.q1;
     out->v = kZeroJoints;
+    out->a = kZeroJoints;
     return;
   }
+  const double t2 = t * t;
   for (std::size_t i = 0; i < out->q.size(); ++i) {
-    out->q[i] = h00 * seg.q0[i] + h10 * t * seg.v0[i] + h01 * seg.q1[i] + h11 * t * seg.v1[i];
-    out->v[i] = (dh00 * seg.q0[i] + dh10 * t * seg.v0[i] + dh01 * seg.q1[i] + dh11 * t * seg.v1[i]) / t;
+    out->q[i] = h0 * seg.q0[i] + t * h1 * seg.v0[i] + t2 * h2 * seg.a0[i] +
+                h3 * seg.q1[i] + t * h4 * seg.v1[i] + t2 * h5 * seg.a1[i];
+    out->v[i] = (dh0 * seg.q0[i] + t * dh1 * seg.v0[i] + t2 * dh2 * seg.a0[i] +
+                 dh3 * seg.q1[i] + t * dh4 * seg.v1[i] + t2 * dh5 * seg.a1[i]) /
+                t;
+    out->a[i] = (d2h0 * seg.q0[i] + t * d2h1 * seg.v0[i] + t2 * d2h2 * seg.a0[i] +
+                 d2h3 * seg.q1[i] + t * d2h4 * seg.v1[i] + t2 * d2h5 * seg.a1[i]) /
+                t2;
   }
 }
 
@@ -73,11 +100,12 @@ inline Command sample(const Segment& seg, std::int64_t now_ns) {
   if (seg.t1_ns <= seg.t0_ns) {
     out.q = seg.q1;
     out.v = kZeroJoints;
+    out.a = kZeroJoints;
     return out;
   }
   const double s = static_cast<double>(now_ns - seg.t0_ns) /
                    static_cast<double>(seg.t1_ns - seg.t0_ns);
-  hermite(seg, s, &out);
+  quintic(seg, s, &out);
   return out;
 }
 
