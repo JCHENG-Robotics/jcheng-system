@@ -1,20 +1,19 @@
 # Tray pick/place retry — 2026-12-01 (supervised)
 
-> **Status: PASS (supervised, multi-attempt; the tray is seated in the frame).**
-> The session needed three pick attempts and two place attempts:
-> 1. the first pick failed (the colour target 6.3 mm off; close 47.1 mm; lift
->    `UNKNOWN`; arm sag ~98 deg to the park), recovered with a motor enable +
->    CAN;
-> 2. the first retry picked correctly (close 58.1 mm; lift) but the place
->    slid the tray out of the frame (tray yaw 6.25 deg vs the frame 0.63 deg;
->    the place rotated 5.6 deg; the frame pose was the CLI default and the
->    place is open-loop);
-> 3. the tray was rotated to yaw -0.39 deg and the measured pose was
->    compensated by the operator-reported +3 cm in y; the final pick closed
->    at **57.8 mm** and the place seated the tray (place rotation ~1 deg).
-> The final capture (`tray_seated_crop_1201.png`) shows the tray in the
-> frame. One supervised session, not a repeatability claim; the place is
-> open-loop and the seating check is a capture, not a sensor.
+> **Status: FAILED at the place (the tray is not seated / not aligned).**
+> The pick and lift succeeded (close 57.8 mm; lift COMPLETED) and the place
+> commands (hover, pre-insert, seat, open, retreat) all returned COMPLETED,
+> but the operator confirms the tray did **not** go into the frame and is
+> not aligned. The capture after place 2 was misread as "seated"; it shows
+> the tray on/at the frame, not inside. Per the operator, **no further
+> attempt was made**. The session: attempt 1 failed (target 6.3 mm off;
+> close 47.1 mm; lift `UNKNOWN`; arm sag ~98 deg; recovered with 0x471 +
+> 0x151); retry 1 (close 58.1 mm) and place 1 slid the tray out; the tray
+> was rotated to yaw -0.39 deg and a reported 3 cm offset was compensated
+> (+0.030 m in y); retry 2 closed at 57.8 mm and place 2 did not seat. The
+> place is open-loop, the frame pose is the CLI default and the seating is
+> not verified by a sensor. No repeatability or accuracy claim; the
+> software stop is not an e-stop.
 
 ## 1. Environment
 
@@ -92,10 +91,11 @@ software stop is not an e-stop.
     the arm stayed at the descend pose with the jaws open.
 12. **Place 2.** Hover, pre-insert, seat, open (99.2 mm), retreat all
     COMPLETED at the frame default `(0.2060, 0.0145)` yaw 0.63; the place
-    rotation was ~1.0 deg. The capture (`tray_seated_crop_1201.png`) shows
-    the tray in the frame; the gateway was disarmed: `DISARMED`, latch
-    clear, final state `[3.2, 81.23, -59.11, 72.98, 0, 2.56]` deg,
-    measured/fresh.
+    rotation was ~1.0 deg. A capture (`tray_after_place2_crop_1201.png`)
+    shows the tray on/at the frame; the **operator confirms it did not go
+    in and is not aligned**. No further attempt was made; the gateway was
+    disarmed: `DISARMED`, latch clear, final state
+    `[3.2, 81.23, -59.11, 72.98, 0, 2.56]` deg, measured/fresh.
 
 ## 3. Root cause of the failed attempt
 
@@ -177,7 +177,7 @@ separately.
 | `after_sag_crop_1201.png` | table/arm after the sag (no bystander) |
 | `tray_at_release_crop_1201.png` | tray at the frame right after place 1 (10:41Z) |
 | `tray_after_place1_crop_1201.png` | tray on the table after place 1 (slid out) |
-| `tray_seated_crop_1201.png` | final tray seated in the frame |
+| `tray_after_place2_crop_1201.png` | tray on/at the frame after place 2 (not seated) |
 
 The raw gateway JSONL (`/home/ckw/jcheng-piper-gateway.jsonl`) and the
 gateway logs remain on the Orin; they are not committed.
