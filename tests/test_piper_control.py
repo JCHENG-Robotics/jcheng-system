@@ -7,6 +7,7 @@ import struct
 import pytest
 
 from jcheng_vendor.piper_control import (
+    CAN_ID_GRIPPER,
     CAN_ID_JOINT_12,
     CAN_ID_JOINT_34,
     CAN_ID_JOINT_56,
@@ -15,6 +16,7 @@ from jcheng_vendor.piper_control import (
     CAN_ID_MOTOR_ENABLE,
     PiperControlBus,
     PiperControlError,
+    encode_gripper_ctrl,
     encode_joint_targets,
     encode_motion_ctrl_1,
     encode_motion_ctrl_2,
@@ -82,13 +84,13 @@ def _bus() -> tuple[PiperControlBus, _FakeSocket]:
     return bus, fake
 
 
-def test_send_allowlist_refuses_gripper_and_unknown_ids() -> None:
+def test_send_allowlist_accepts_the_gripper_and_refuses_unknown_ids() -> None:
     bus, fake = _bus()
-    with pytest.raises(PiperControlError):
-        bus.send_frame(0x159, bytes(8))
+    assert bus.send_gripper(0, 1000) == 1
     with pytest.raises(PiperControlError):
         bus.send_frame(0x2A1, bytes(8))
-    assert fake.sent == []
+    assert len(fake.sent) == 1
+    assert struct.unpack("=I", fake.sent[0][:4])[0] & 0x7FF == CAN_ID_GRIPPER
 
 
 def test_joint_targets_send_three_frames_in_order() -> None:
@@ -114,3 +116,20 @@ def test_enable_and_mode_frames() -> None:
     bus.quick_stop()
     assert struct.unpack("=I", fake.sent[-1][:4])[0] & 0x7FF == CAN_ID_MOTION_CTRL_1
     assert fake.sent[-1][8:10] == b"\x01\x00"
+
+
+def test_gripper_ctrl_layout() -> None:
+    assert CAN_ID_GRIPPER == 0x159
+    assert encode_gripper_ctrl(0, 0) == bytes.fromhex("00 00 00 00 00 00 01 00")
+    assert encode_gripper_ctrl(99500, 1000) == bytes.fromhex(
+        "00 01 84 AC 03 E8 01 00"
+    )
+    assert encode_gripper_ctrl(50000, 500, 0x03, 0xAE) == bytes.fromhex(
+        "00 00 C3 50 01 F4 03 AE"
+    )
+    with pytest.raises(PiperControlError, match="angle"):
+        encode_gripper_ctrl(99501, 1000)
+    with pytest.raises(PiperControlError, match="effort"):
+        encode_gripper_ctrl(0, 5001)
+    with pytest.raises(PiperControlError, match="status_code"):
+        encode_gripper_ctrl(0, 1000, 0x04)

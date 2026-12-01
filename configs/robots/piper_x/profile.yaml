@@ -1,8 +1,14 @@
 # Simulation-only system profile for the 6-DoF PiPER X arm (robot-profile v2).
-# No gripper, workspace or table plane: the arm geometry is not measured here and
+# No workspace or table plane: the arm geometry is not measured here and
 # pose/workspace checks fail closed without a workspace. Values come from the MIT
 # URDF at agx_arm_urdf@680fa925; J6 uses the conservative +/-2.88 rad. This is not
 # a hardware claim.
+#
+# Gripper: parallel prismatic jaw, travel 0..0.0995 m (0x159 angle 0..99500 in
+# 0.001 mm), default effort 1 N.m (vendor range 0..5 N.m). The travel is the
+# vendor command stroke; the physical gap is closed 25.4 mm / open 126.53 mm.
+# This profile enables the GRIPPER command; the arm/gripper feedback and the
+# exact position verification are calibrated in the supervised session.
 schema_version: 2
 kind: can_arm
 robot: piper_x
@@ -13,6 +19,15 @@ chains:
     base_link: base_link
     tip_link: link6
     moveit_group: arm
+gripper:
+  type: parallel_prismatic
+  unit: m
+  lower: 0.0
+  upper: 0.0995
+  closed: 0.0
+  open: 0.0995
+  max_velocity: 0.05
+  effort_nm: 1.0
 joints:
   - {name: joint1, chain: arm, index: 1, lower_rad: -2.6179938, upper_rad: 2.6179938, max_velocity_rad_s: 1.5, max_acceleration_rad_s2: 1.0}
   - {name: joint2, chain: arm, index: 2, lower_rad: 0.0, upper_rad: 3.1415926, max_velocity_rad_s: 1.5, max_acceleration_rad_s2: 1.0}
@@ -24,6 +39,7 @@ profiles:
   moveit: {max_velocity_rad_s: 1.5, max_acceleration_rad_s2: 1.0}
   pose: {max_velocity_rad_s: 0.5}
   step: {max_step_rad: 0.35, min_duration_s: 0.5, max_duration_s: 10.0}
+  gripper: {min_rad: 0.0, max_rad: 0.0995, max_velocity_rad_s: 0.05, verify_bus: true}
   fast: {max_velocity_rad_s: 2.0, max_acceleration_rad_s2: 5.0, requires_measured_verification: true}
 source_hashes:
   urdf: "sha256:93eb2a84d01df81566a3c1ed275626d93a1c4275564a30c7899a35a672e265bb"

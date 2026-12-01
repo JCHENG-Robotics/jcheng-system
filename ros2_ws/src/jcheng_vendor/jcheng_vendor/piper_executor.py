@@ -53,6 +53,8 @@ TRAJECTORY_KIND = "JOINT_TRAJECTORY"
 TRAJECTORY_PROFILES = {"moveit", "fast"}
 STEP_KIND = "JOINT_STEP"
 STEP_PROFILES = {"step", "pose"}
+GRIPPER_KIND = "GRIPPER"
+GRIPPER_PROFILES = {"gripper"}
 
 
 class PiperBridge:
@@ -67,6 +69,16 @@ class PiperBridge:
         raise NotImplementedError
 
     def send_joint_targets(self, joints_mdeg: tuple[int, ...]) -> int:
+        raise NotImplementedError
+
+    def send_gripper(
+        self,
+        angle_001mm: int,
+        effort_001nm: int,
+        status_code: int = 0x01,
+        set_zero: int = 0x00,
+    ) -> int:
+        """Send the 0x159 gripper target; status 0x01 enables the gripper."""
         raise NotImplementedError
 
     def read_state(self, timeout_s: float = 0.2) -> PiperChannelState:
@@ -405,10 +417,48 @@ class PiperTrajectoryExecutor:
         if command.kind == STEP_KIND:
             self._check_step(command)
             return
+        if command.kind == GRIPPER_KIND:
+            self._check_gripper(command)
+            return
         raise MotionRejected(
             ErrorCode.UNKNOWN_KIND,
-            f"PiPER executor supports {TRAJECTORY_KIND} and {STEP_KIND} only",
+            f"PiPER executor supports {TRAJECTORY_KIND}, {STEP_KIND} and {GRIPPER_KIND} only",
         )
+
+    def _check_gripper(self, command: MotionCommand) -> None:
+        """A gripper command is one travel target with the profile effort."""
+        if command.profile not in GRIPPER_PROFILES:
+            raise MotionRejected(
+                ErrorCode.UNKNOWN_PROFILE,
+                f"profile {command.profile!r} is not a gripper profile",
+            )
+        if self.profile.gripper is None:
+            raise MotionRejected(
+                ErrorCode.CONFIG_INVALID, "robot profile has no gripper"
+            )
+        gripper = command.gripper
+        if gripper is None:
+            raise MotionRejected(
+                ErrorCode.INVALID_COMMAND, "gripper command is required"
+            )
+        config = self.profile.profiles.get("gripper", {})
+        lower = float(config.get("min_rad", self.profile.gripper_closed_rad))
+        upper = float(config.get("max_rad", self.profile.gripper_open_rad))
+        position = float(gripper.position_rad)
+        if not math.isfinite(position) or not (
+            lower - 1e-9 <= position <= upper + 1e-9
+        ):
+            raise MotionRejected(
+                ErrorCode.JOINT_LIMIT, "gripper position outside limits"
+            )
+        if not math.isfinite(float(gripper.duration_s)) or gripper.duration_s <= 0:
+            raise MotionRejected(
+                ErrorCode.INVALID_COMMAND, "gripper duration_s must be positive"
+            )
+        if not gripper.verify_bus:
+            raise MotionRejected(
+                ErrorCode.INVALID_COMMAND, "gripper requires bus verification"
+            )
 
     def _check_trajectory(self, command: MotionCommand) -> None:
         if command.profile not in TRAJECTORY_PROFILES:
@@ -512,6 +562,8 @@ class PiperTrajectoryExecutor:
             self._active = command
             self._stop_event.clear()
         try:
+            if command.kind == GRIPPER_KIND:
+                return self._run_gripper(command, now, report)
             return self._run(command, now, report)
         except MotionRejected as exc:
             # A mid-run authority rejection (lease, guard, safety) aborts the
@@ -639,6 +691,70 @@ class PiperTrajectoryExecutor:
             report=report,
         )
 
+    def _run_gripper(
+        self, command: MotionCommand, now: float, report: ValidationReport
+    ) -> MotionResult:
+        """Send one 0x159 gripper target and verify the 0x2A8 feedback."""
+        gripper = command.gripper
+        if gripper is None or self.profile.gripper is None:
+            return self._rejected(
+                command, ErrorCode.INVALID_COMMAND.value, "gripper command missing", now
+            )
+        try:
+            state = self._read()
+        except MotionRejected as exc:
+            return self._unknown(command, self._now(), str(exc), None, report)
+        self._update_safety(state, self._now())
+        if state.status is None or state.status.ctrl_mode not in (
+            CTRL_MODE_STANDBY,
+            CTRL_MODE_CAN,
+        ):
+            return self._unknown(
+                command,
+                self._now(),
+                f"unexpected ctrl_mode {state.status.ctrl_mode if state.status else None}",
+                state,
+                report,
+            )
+        position = float(gripper.position_rad)
+        effort_nm = float(self.profile.gripper.get("effort_nm", 1.0))
+        angle = int(round(position * 1e6))
+        effort = int(round(effort_nm * 1000))
+        try:
+            self.bridge.send_gripper(angle, effort, 0x01, 0x00)
+        except Exception as exc:  # noqa: BLE001 - bridge boundary
+            return self._unknown(
+                command, self._now(), f"gripper write failed: {exc}", state, report
+            )
+        deadline = time.monotonic() + max(float(gripper.duration_s), 0.05)
+        while time.monotonic() < deadline:
+            if self._stop_event.is_set() or self.safety.current_state().stop_latched:
+                return self._aborted(command, self._now(), "software stop", report)
+            time.sleep(0.02)
+        try:
+            after = self._read()
+        except MotionRejected as exc:
+            return self._unknown(command, self._now(), str(exc), None, report)
+        self._update_safety(after, self._now())
+        verified = after.gripper is not None
+        message = (
+            f"gripper target {position:.4f} m, effort {effort_nm:.2f} N.m; "
+            f"feedback angle {after.gripper.angle_deg:.3f}"
+            if verified and after.gripper is not None
+            else "gripper target sent; no 0x2A8 feedback"
+        )
+        self.safety.end_motion()
+        return self._result(
+            command,
+            self._now(),
+            outcome="COMPLETED" if verified else "UNKNOWN",
+            code=ErrorCode.OK.value if verified else ErrorCode.STATE_STALE.value,
+            message=message,
+            bus_verified=verified,
+            state=after,
+            report=report,
+        )
+
     # ---- gateway surface ------------------------------------------------
 
     @property
@@ -663,18 +779,18 @@ class PiperTrajectoryExecutor:
         )
 
     def validate(self, command: MotionCommand, now: float | None = None):
-        """Validate a trajectory or joint step, or reject an unsupported kind.
+        """Validate a trajectory, joint step or gripper command.
 
-        The safety supervisor knows GRIPPER too; without this local kind check
-        the HTTP/DDS validate route could approve a command this executor can
-        never run (the PiPER bridge never enables motor 7, so no gripper).
+        The local kind check keeps the HTTP/DDS validate route from approving a
+        command this executor cannot run; the gripper is the 0x159 path with
+        its own status/effort and 0x2A8 feedback.
         """
         now = self._now(now)
-        if command.kind not in (TRAJECTORY_KIND, STEP_KIND):
+        if command.kind not in (TRAJECTORY_KIND, STEP_KIND, GRIPPER_KIND):
             return self._rejected_report(
                 now,
                 ErrorCode.UNKNOWN_KIND.value,
-                f"PiPER executor supports {TRAJECTORY_KIND} and {STEP_KIND} only",
+                f"PiPER executor supports {TRAJECTORY_KIND}, {STEP_KIND} and {GRIPPER_KIND} only",
             )
         try:
             self._check_command(command)
