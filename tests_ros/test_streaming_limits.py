@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import os
 import shutil
+import signal
 import subprocess
 import time
 
@@ -84,6 +85,31 @@ def _package_available() -> bool:
     return completed.returncode == 0
 
 
+def _stop_executor(process: subprocess.Popen) -> None:
+    """Stop `ros2 run` and the executor it spawned.
+
+    `ros2 run` waits on the executable without forwarding SIGTERM, so killing
+    only the launcher leaves the C++ node alive on the test domain and the next
+    fixture instance competes with its stale `change_state` service. The child
+    runs in its own session, so signal the whole process group.
+    """
+    if process.poll() is None:
+        try:
+            os.killpg(process.pid, signal.SIGTERM)
+        except ProcessLookupError:
+            pass
+        try:
+            process.wait(timeout=3)
+        except subprocess.TimeoutExpired:
+            try:
+                os.killpg(process.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            process.wait(timeout=3)
+    if process.stdout is not None:
+        process.stdout.close()
+
+
 @pytest.fixture()
 def limited_executor(tmp_path):
     if not _package_available():
@@ -111,6 +137,7 @@ def limited_executor(tmp_path):
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,
+        start_new_session=True,
     )
 
     node = Node("streaming_limits_test")
@@ -119,7 +146,7 @@ def limited_executor(tmp_path):
         output = ""
         if process.poll() is not None:
             output = process.communicate(timeout=2)[0] or ""
-        process.terminate()
+        _stop_executor(process)
         node.destroy_node()
         rclpy.shutdown()
         pytest.fail(f"executor lifecycle service never appeared\n{output}")
@@ -141,12 +168,7 @@ def limited_executor(tmp_path):
         node.destroy_node()
         if rclpy.ok():
             rclpy.shutdown()
-        process.terminate()
-        try:
-            process.wait(timeout=3)
-        except subprocess.TimeoutExpired:
-            process.kill()
-            process.wait(timeout=3)
+        _stop_executor(process)
 
 
 def _session(executor: Node, initial_epoch: int) -> StreamingSession:
