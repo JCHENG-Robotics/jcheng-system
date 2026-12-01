@@ -20,16 +20,8 @@ from jcheng_runtime.node import RuntimeNode  # noqa: E402
 def runtime(root: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("JCHENG_ROOT", str(root))
     if not rclpy.ok():
-        rclpy.init(
-            args=[
-                "--ros-args",
-                "-p",
-                "robot:=ar5",
-                "-p",
-                "streaming_executor:=true",
-            ]
-        )
-    node = RuntimeNode()
+        rclpy.init()
+    node = RuntimeNode(robot="ar5", streaming_executor=True)
     try:
         yield node
     finally:
