@@ -1,0 +1,74 @@
+{
+  "bundle": "20261201_transport_mve",
+  "date": "2026-12-01",
+  "kind": "transport_mve_hover",
+  "hardware_claimed": true,
+  "authorization": "operator jericho, on site, per-session (stop-path check + pre-position + hover)",
+  "environment": {
+    "system_tree": "/home/ckw/jcheng-system (main 4018356)",
+    "gateway": "source-run piper_gateway_node PID 5706, 127.0.0.1:8768",
+    "contract": "0.5.0",
+    "contract_hash": "sha256:d2185f4036e1c246c51d916c98c601811b7b9f458abeb770a9f7dab36e972027",
+    "profile_hash": "sha256:65bc9254cc9804f7ccf1d2b1cc23b620fd1e2059842341416ed037d72090fc1e",
+    "state": "measured/fresh",
+    "cell_registry": "cell_piper_x_20261130",
+    "cell_verification": "Partially verified",
+    "tool": "tcp_left 150 mm (Unverified: jaw axis unmeasured)"
+  },
+  "stop_path": {
+    "command": "joint1 +1 deg over 2.0 s, moveit profile",
+    "stop_at_s": 0.8,
+    "stop_message": "measured pose hold sent",
+    "physical_stop": "unverified",
+    "execute_outcome": "ABORTED",
+    "execute_reason": "SAFETY_STOP_LATCHED",
+    "joint1_delta_deg": 0.339,
+    "other_joints_delta_deg": 0.0,
+    "hold_drift_deg": 0.0,
+    "result": "PASS"
+  },
+  "target": {
+    "frame": "board",
+    "center_cell_m": [0.4349658798291809, 0.004554737407768889, 0.010281238685983185],
+    "reprojection_rms_px": 0.17906954622255714,
+    "samples": 15,
+    "spread_p95_mm": 0.0858523269108256,
+    "stamp": "2026-12-01T02:13:26.749940+00:00"
+  },
+  "prepose": {
+    "reason": "start tool axis horizontal; no top-down hover IK-feasible",
+    "start_joints_rad": [0.1104, 0.0, 0.0, 0.0517, -0.0583, 0.0255],
+    "target_joints_rad": [0.00447833545498531, 1.6807755085971154, -1.4405258452497602, 1.426394331329403, 0.00823045243154828, 0.026207719771042106],
+    "duration_s": 28.01,
+    "velocity_rad_s": 0.06,
+    "outcome": "COMPLETED",
+    "final_joints_rad": [0.0056, 1.6808, -1.4405, 1.4281, 0.0074, 0.0255]
+  },
+  "transport": {
+    "start_tcp_m": [0.3402, 0.0005, 0.1201],
+    "goal_tcp_m": [0.3788, 0.0054, 0.0709],
+    "clearance_m": 0.05,
+    "plan_points": 9,
+    "duration_s": 2.68,
+    "velocity_rad_s": 0.06,
+    "max_ik_residual_mm": 0.075,
+    "validate": "approved",
+    "outcome": "COMPLETED",
+    "bus_verified": true,
+    "final_joints_rad": [0.016859880574265223, 1.8410256548811788, -1.473406954533613, 1.2978442850755034, 0.007400196028455957, 0.03768165855055758],
+    "post_state_tcp_error_mm": 0.35,
+    "safety_after": "ARMED_IDLE, no violations; disarmed by operator"
+  },
+  "defect": {
+    "summary": "GatewayClient.acquire_lease got a ContractVersion and called dict(contract)",
+    "effect": "TypeError before any motion command; no frame sent",
+    "fix": "_contract_payload accepts an object with to_dict() or a mapping; round-trip test passes the object",
+    "orin_hotfix": "transport.py patched; transport.py.bak-stopcheck remains in the deployed tree"
+  },
+  "gaps": [
+    "hover only, not a grasp; jaw axis/effort unmeasured",
+    "cell->base Partially verified (design datum replay 10.6 mm max)",
+    "one trial; Eq. 12 needs repeated transports, independent eta and a handoff target",
+    "pre-position is a large joint-space motion and should become a first-class planner stage"
+  ]
+}

@@ -140,3 +140,13 @@ bit equality (`fix(transport): accept the target median centre`).
 
 This is an offline plan, not a hardware result.
 
+## First supervised hover (2026-12-01)
+
+The session ran: stop-path check **PASS** (joint1 +0.339 deg, hold drift
+0.0 deg, no sag), a 28 s joint-space pre-position to the top-down pose, and
+the transport hover **COMPLETED** with the measured post-state TCP error
+**0.35 mm**. Target and commands are in
+`deploy/piper-cell/evidence/20261201_transport_mve/`. It is one hover, not a
+grasp or a full transport; Eq. 12 still needs repeated transports and an
+independent η.
+

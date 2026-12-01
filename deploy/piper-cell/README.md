@@ -214,9 +214,10 @@ be released.
 `jcheng-perception/scripts/cell_target.py`), the measured cell registry and the
 Cartesian planner into a bounded `JOINT_TRAJECTORY` and submits it through the
 gateway. Default is plan-only; `--execute` needs the arm confirmation phrase.
-The gateway round trip is tested against the in-process PiPER stack with a fake
-bridge; no real transport has run. See
+The first supervised hover ran on 2026-12-01 (post-state TCP error 0.35 mm;
+`evidence/20261201_transport_mve/`). See
 [`../../docs/TRANSPORT-MVE.md`](../../docs/TRANSPORT-MVE.md).
 
 The §7 stop-path warning still applies to any motion: the hold-at-measured fix
-is not hardware-verified yet.
+was hardware-verified on a small move on 2026-12-01 (joint1 +0.339°, hold drift
+0.0°), but the stop remains software-only and is not an e-stop.
