@@ -8,6 +8,18 @@ All notable changes to this project are documented here. Format based on
 
 ### Added
 
+- R3 timed-segment executor (2026-12-01): `ros2_ws/src/jcheng_rt_executor`
+  is a ROS-free, SDK-free C++17 core behind the D12-C hybrid boundary. It owns
+  only the physical execution state (one-ahead preload, exact-start promotion,
+  underrun hold, HOLD/epoch fence, no RT debt repayment) and never leases,
+  admits or writes a terminal result. R3c adds `jcheng_rt_executor_msgs`
+  (domain-41 internal messages), a thin rclcpp lifecycle node with a 1 kHz wall
+  timer and fake backend, and a fail-closed feedback watchdog. 12 core cases +
+  4 watchdog cases pass under `colcon test`; a loopback smoke verified
+  plan -> report (`state=1`) and hold -> `state=2`, `hold_applied_epoch=2`.
+  No vendor SDK, hardware, quintic/limit envelope or Python StreamingSession
+  is included yet; the wall timer is a smoke path, not an RT guarantee.
+
 - Pick/place session tooling (2026-12-01): `deploy/piper-cell/grasp_mve.py`
   accepts the perception target JSON (`--box-target`/`--place-target`), runs
   `recover -> pick -> place` as one supervised `run` stage, plans pick/place/run

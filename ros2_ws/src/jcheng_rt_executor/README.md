@@ -1,0 +1,86 @@
+# jcheng_rt_executor
+
+R3 of the D12-C hybrid boundary: the ROS-free executor core, its domain-41
+messages, and a thin rclcpp lifecycle node. Leases, safety, admission and
+terminal results stay in the Python control plane; this package only executes
+admitted plans and reports.
+
+## What is here
+
+| Path | Purpose |
+|---|---|
+| `include/jcheng_rt_executor/executor_core.hpp` | Segment / Command / `ExecutorCore` |
+| `include/jcheng_rt_executor/feedback_watchdog.hpp` | fail-closed feedback watchdog |
+| `src/executor_node.cpp` | lifecycle node: plan/hold/feedback in, report/heartbeat out |
+| `test/test_executor_core.cpp` | 12 plain-C++ cases, incl. a 60 s streaming run |
+| `test/test_feedback_watchdog.cpp` | 4 watchdog cases |
+| `../jcheng_rt_executor_msgs/` | internal domain-41 messages (not a public contract) |
+
+## What it implements
+
+- one-ahead preload: at most one prepared successor, promoted at its exact start;
+- underrun fail-closed: hold the endpoint, zero velocity, no time catch-up;
+- HOLD/epoch barrier: `hold(epoch)` drops the prepared successor, freezes output,
+  zeroes velocity and records `hold_applied_epoch`;
+- no RT debt repayment: a late callback advances at most `max_debt_cycles`;
+- epoch fence: a plan is accepted only with a strictly newer epoch;
+- refill: `append(epoch, segments)` extends the future without touching the cursor;
+- completion: the core reports it; it never writes a public terminal result;
+- feedback watchdog: no feedback is expired (fail-closed), and expiry forces a
+  HOLD/FAULT in the node when `require_feedback=true`.
+
+## Node interface (domain 41, internal)
+
+| Direction | Topic | Type |
+|---|---|---|
+| in | `~/plan` | `jcheng_rt_executor_msgs/ExecutionPlan` |
+| in | `~/hold` | `jcheng_rt_executor_msgs/HoldCommand` |
+| in | `~/feedback` | `jcheng_rt_executor_msgs/JointFeedback` |
+| out | `~/report` | `jcheng_rt_executor_msgs/ExecutionReport` |
+| out | `~/heartbeat` | `jcheng_rt_executor_msgs/Heartbeat` |
+
+Parameters: `require_feedback` (default false in fake mode), `feedback_timeout_ms`
+(default 20), `report_divider` (10 → 100 Hz), `heartbeat_divider` (100 → 10 Hz).
+
+## What it deliberately does not do
+
+- No vendor SDK, xCore, CAN or hardware. The backend is fake.
+- No real 1 kHz guarantee: the node uses an rclcpp wall timer. The measured
+  `rt_max_gap_us` in the smoke run was ~1.2 ms, which is why this is a smoke
+  node, not the RT path.
+- No lease, safety latch, admission or terminal writer (Python owns these).
+- No quintic interpolator or joint-limit envelope yet; the core uses cubic Hermite.
+- No Python `StreamingSession` integration yet.
+- `measured_q` is the last commanded position with `measured_quality=0`
+  (unknown), not a measurement.
+
+## Build and test
+
+```bash
+g++ -std=c++17 -Iinclude test/test_executor_core.cpp -o /tmp/test_executor_core
+/tmp/test_executor_core
+
+colcon build --base-paths ros2_ws/src --packages-select jcheng_rt_executor_msgs jcheng_rt_executor
+colcon test --packages-select jcheng_rt_executor_msgs jcheng_rt_executor
+colcon test-result --verbose
+```
+
+Loopback smoke (isolated domain):
+
+```bash
+export ROS_DOMAIN_ID=77
+ros2 run jcheng_rt_executor executor_node &
+ros2 lifecycle set /jcheng_rt_executor configure
+ros2 lifecycle set /jcheng_rt_executor activate
+ros2 topic echo /jcheng_rt_executor/report
+# publish an ExecutionPlan with executor_epoch=1, then a HoldCommand with epoch=2
+```
+
+## Design constraints
+
+1. The core never calls a vendor API, allocates in a hot path, or logs.
+2. `submit` assumes the caller has already admitted the plan; the core only
+   enforces the epoch fence.
+3. The node reports; it never decides `COMPLETED`.
+4. A future vendor backend replaces the fake tick source; the core and the
+   Python boundary stay unchanged.
