@@ -81,8 +81,11 @@ frame.
 6. Interpolate each trajectory segment at the executor rate (default 20 Hz),
    sending every frame through the authority's per-frame gate.
 7. After each frame, read feedback, refresh safety and compare every joint to
-   the commanded target. A deviation above the tolerance (default 0.5 deg)
-   latches `MOTION_OUTCOME_UNKNOWN` and sends the quick stop.
+   the commanded target. A deviation above the tolerance (default 0.5 deg), a
+   lost lease or another per-frame rejection latches `MOTION_OUTCOME_UNKNOWN`.
+   With no frame state the executor re-reads the bus and holds at the measured
+   pose; the vendor quick stop is only the fallback when the read or the hold
+   fails.
 8. After each trajectory point, settle until the bus-confirmed pose is within
    tolerance.
 9. Hold the final target, `safety.end_motion()`, return `COMPLETED` with
@@ -107,11 +110,14 @@ actual pose; this core does not auto-clear.
 - The leader channel is never referenced; the executor is follower-only.
 - Enabling is per-motor 1-6; motor 7 (gripper) is never enabled or commanded.
 - Every frame is followed by a feedback read; completion is not based on time.
-- A stop does not require a lease and holds at the measured pose; the vendor
-  quick stop is a feedback-loss fallback only.
+- A stop or a mid-motion lease loss does not require a lease and holds at the
+  measured pose; the vendor quick stop is only the fallback when the bus read
+  or the hold fails. Verified on hardware 2026-12-01 with a deliberate
+  mid-step lease release: the firmware stayed in CAN mode / `arm_status=0x00`
+  and the pose was stable (`e2e/reports/20261201_piper_lease_loss_hold/`).
 - The software stop is **not** a physical e-stop. The platform has no brake,
-  encoder or self-collision model; the hold-at-measured fix is mock-tested
-  but not yet hardware-verified.
+  encoder or self-collision model; the hold is a firmware position hold, not a
+  brake.
 - The profile limits are the URDF values and remain simulation-only. R38 is
   **partially resolved**: the 2026-11-29 small-range calibration measured a
   shared command/feedback zero and 1:1 tracking on j2/j3/j4 (errors

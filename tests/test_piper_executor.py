@@ -242,6 +242,28 @@ def test_stop_after_frames_aborts() -> None:
     worker.join(3.0)
     assert not worker.is_alive()
     assert results[0].outcome == "ABORTED", results[0]
+
+
+def test_lease_loss_mid_motion_holds_instead_of_quick_stop() -> None:
+    # The per-frame lease gate rejects the next frame when the lease is gone;
+    # the no-state _unknown path must re-read and hold at the measured pose,
+    # not send the vendor quick stop (which can let the arm sag).
+    profile, contract, executor, bridge, lease = _setup()
+    command = _command(profile, contract, lease, duration_s=0.6, target_rad=0.1)
+    results = []
+    worker = threading.Thread(target=lambda: results.append(executor.execute(command)))
+    worker.start()
+    deadline = time.monotonic() + 2.0
+    while not bridge.sent and time.monotonic() < deadline:
+        time.sleep(0.001)
+    executor.authority.authority.release(lease.lease_id, holder="operator")
+    worker.join(3.0)
+    assert not worker.is_alive()
+    assert results[0].outcome == "UNKNOWN", results[0]
+    assert "lease" in results[0].message
+    assert bridge.quick_stops == 0
+    assert bridge.hold_poses >= 1
+    assert executor.safety.current_state().stop_latched is True
     assert bridge.quick_stops == 0
     assert bridge.hold_poses >= 1
 
