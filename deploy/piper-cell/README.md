@@ -273,11 +273,20 @@ trial, not a repeatability or accuracy claim.
   (`jcheng_perception_core.known_rectangle` / `scripts/box_target.py`). The
   target `+x` is the long axis and the MVE derives the yaw from the transform;
   `center_m` and the transform must agree within 5 mm. The perception CLI can
-  now search the whole table without an operator seed
-  (`box_target.py --device /dev/video6 --frames 1 --json`); its JSON has the
-  same fields, so the MVE parser is unchanged. The 2026-12-01 paired
-  search -> dry-run evidence is in
+  now search the whole table without an operator seed; on the two-Orbbec host
+  capture with `depth_capture.py --serial CP2C8630023G` and pass
+  `box_target.py --image color.png --json` (the 335L colour can enumerate as a
+  BA81 raw `/dev/video10` node, so `--device` is a single-camera bench path).
+  The 2026-12-01 paired search -> dry-run evidence is in
   [`evidence/20261201_pick_place_dry_run/`](evidence/20261201_pick_place_dry_run/).
+- [`targets/place_slot_20261201.json`](targets/place_slot_20261201.json) is
+  the 2026-12-01 seated-tray slot measurement: cell
+  `(0.19908, 0.00044)` m, yaw `0.973 deg`, rim height 4.8 mm. Pass it with
+  `--place-target`; it is +6.9 mm x / +14.1 mm y from the old CLI default
+  `(0.2060, 0.0145)`, which must not be used for this fixture. Status:
+  **Partially verified** (one seated image, no repeatability); the perception
+  evidence is `jcheng-perception/evidence/slot_target_20261201/`. Re-measure
+  if the fixture, the top camera or the cell frame moves.
 - `--target-source depth` (with `--box-target`) accepts the top-camera depth
   payload (`scripts/depth_target.py --json`). `target_source.py` requires the
   `depth_top_rectangle` frame, a 50..300 mm footprint, a 5..150 mm height,
