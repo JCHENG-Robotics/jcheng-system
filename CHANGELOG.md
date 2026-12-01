@@ -8,6 +8,22 @@ All notable changes to this project are documented here. Format based on
 
 ### Added
 
+- Depth target source for the PiPER-cell MVEs (2026-12-01):
+  `deploy/piper-cell/target_source.py` parses a perception target with
+  `--target-source colour|depth` and applies a fail-closed footprint gate to
+  depth payloads (`depth_top_rectangle` frame, 50..300 mm footprint,
+  5..150 mm height, `fill >= 0.50`, `boundary_rms_mm <= 25`, known
+  `yaw_source`, centre inside the cell window, optional
+  `--box-length/--box-width` size check). `grasp_mve.py` and
+  `transport_mve.py` use it; the colour path is unchanged and the depth path
+  never falls back to a seed or CLI pose. A real-gateway
+  `grasp_mve.py --stage run --dry-run` with a depth target planned all seven
+  segments (52.4 s, no motion); `transport_mve.py` planned its hover and the
+  gateway refused the validate with `SAFETY_STOP_LATCHED` (teach mode), as
+  expected. The opaque board is rejected by the boundary gate. Evidence:
+  `deploy/piper-cell/evidence/20261201_depth_target_dry_run/`. The 128 x 86 mm
+  reagent tray was not in the cell; its own measurement is pending.
+
 - R3 timed-segment executor (2026-12-01): `ros2_ws/src/jcheng_rt_executor`
   is a ROS-free, SDK-free C++17 core behind the D12-C hybrid boundary. It owns
   only the physical execution state (one-ahead preload, exact-start promotion,
