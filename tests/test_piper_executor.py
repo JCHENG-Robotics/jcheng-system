@@ -53,10 +53,12 @@ class FakePiperBridge:
         profile: RobotProfile,
         ignore_targets: bool = False,
         arm_status: int = ARM_STATUS_NORMAL,
+        clamp_targets: bool = False,
     ) -> None:
         self.profile = profile
         self.ignore_targets = ignore_targets
         self.arm_status = arm_status
+        self.clamp_targets = clamp_targets
         self.fail_reads = False
         self.joints = dict(START_DEG)
         self.sent: list[tuple[int, ...]] = []
@@ -77,10 +79,17 @@ class FakePiperBridge:
     def send_joint_targets(self, joints_mdeg: tuple[int, ...]) -> int:
         self.sent.append(tuple(joints_mdeg))
         if not self.ignore_targets:
-            self.joints = {
-                name: joints_mdeg[index] / 1000.0
-                for index, name in enumerate(self.profile.joint_names)
-            }
+            measured = {}
+            for index, name in enumerate(self.profile.joint_names):
+                degree = joints_mdeg[index] / 1000.0
+                if self.clamp_targets:
+                    joint = self.profile.joint(name)
+                    degree = min(
+                        max(degree, math.degrees(joint.lower_rad)),
+                        math.degrees(joint.upper_rad),
+                    )
+                measured[name] = degree
+            self.joints = measured
         return 6
 
     def hold_pose(self, joints_mdeg: tuple[int, ...]) -> int:
@@ -122,14 +131,21 @@ def _robot_state(profile: RobotProfile, clock: Clock) -> RobotState:
     )
 
 
-def _setup(ignore_targets: bool = False, arm_status: int = ARM_STATUS_NORMAL):
+def _setup(
+    ignore_targets: bool = False,
+    arm_status: int = ARM_STATUS_NORMAL,
+    clamp_targets: bool = False,
+):
     profile = RobotProfile.from_file(ROOT / "configs" / "robots" / "piper_x" / "profile.yaml")
     contract = load_contract(ROOT / "configs" / "contract.yaml")
     clock = Clock()
     safety = SafetySupervisor(profile, contract.version, clock, SafetyLimits())
     leases = LeaseManager(contract.version, clock)
     bridge = FakePiperBridge(
-        profile, ignore_targets=ignore_targets, arm_status=arm_status
+        profile,
+        ignore_targets=ignore_targets,
+        arm_status=arm_status,
+        clamp_targets=clamp_targets,
     )
     safety.update_state(_robot_state(profile, clock), clock.now())
     safety.arm(
@@ -338,6 +354,41 @@ def test_step_rejects_an_unknown_joint() -> None:
     assert result.reason_code == "INVALID_COMMAND"
     assert bridge.sent == []
     assert bridge.enable_calls == 0
+
+
+def test_step_clamps_an_out_of_envelope_start() -> None:
+    # A stop can leave the arm just outside the profile (j2 < 0, j3 > 0). The
+    # firmware clamps such targets, so an unclamped start would make the
+    # measured pose differ from the interpolated setpoint by more than the
+    # executor tolerance. The executor must clamp the start and target.
+    profile, contract, executor, bridge, lease = _setup(clamp_targets=True)
+    bridge.joints["joint2"] = -0.4
+    bridge.joints["joint3"] = 0.9
+    now = executor.clock.now()
+    measured = RobotState(
+        joint_names=list(profile.joint_names),
+        positions=[math.radians(bridge.joints[name]) for name in profile.joint_names],
+        velocities=[0.0] * len(profile.joint_names),
+        gripper_position=0.0,
+        base_duty=[0.0, 0.0, 0.0, 0.0],
+        battery_voltage=0.0,
+        profile_hash=profile.profile_hash,
+        truth="measured",
+        verification="bus",
+        fresh=True,
+        stamp=now,
+    )
+    executor.safety.update_state(measured, now)
+    result = executor.execute(
+        _step_command(
+            profile, contract, lease, joint="joint3", target_rad=0.0, duration_s=3.0
+        )
+    )
+    assert result.outcome == "COMPLETED", result
+    assert result.bus_verified is True
+    first = bridge.sent[0]
+    assert first[1] == 0  # joint2 clamped from -0.4 deg to the 0 limit
+    assert first[2] == 0  # joint3 clamped from +0.9 deg to the 0 limit
 
 
 def test_validate_rejects_an_unsupported_kind() -> None:

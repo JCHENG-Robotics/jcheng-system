@@ -23,8 +23,9 @@ All notable changes to this project are documented here. Format based on
   Hardware note: one real 3.0 s step was validated and started on the Orin, then
   aborted by the Studio's then-fixed 2 s execute timeout (fixed in
   `jcheng-studio` #23); the lease release mid-motion drove the executor's
-  quick-stop path and the arm left the envelope. The `JOINT_STEP` path itself is
-  mock-verified; a clean supervised run is pending the physical recovery.
+  quick-stop path and the arm left the envelope. The successful run on
+  2026-12-01 used the clamp below: j1 +0.05 rad over 3.0 s, `COMPLETED` with
+  bus verification. The clamp is in this same change.
 - Cartesian-to-joint planner and cell-target transport MVE client (2026-11-30):
   `jcheng_system_core.kinematics` plans a bounded measured-to-goal line with
   IK fail-closed and a local base-frame workspace/table guard;
@@ -70,6 +71,14 @@ All notable changes to this project are documented here. Format based on
 
 ### Fixed
 
+- PiPER `JOINT_STEP` start clamp (2026-12-01): the executor clamps the step's
+  measured start and target to the profile joint limits before interpolation.
+  Without it, a start left just outside the envelope (j2 < 0, j3 > 0) made the
+  firmware clamp every interpolated target; the measured pose then deviated
+  from the commanded one by 0.56° (> the 0.5° tolerance) and the step latched
+  `UNKNOWN`. Tests: `tests/test_piper_executor.py`. Verified by a supervised
+  3.0 s step (`COMPLETED`, bus verified) in `jcheng-studio`
+  `evidence/20261201_piper_m2b_step/`.
 - Transport target parsing (2026-11-30): the perception client reports the
   **median centre** over samples but the **best-frame transform**, so the
   transport target parser now allows a 5 mm sanity bound instead of requiring

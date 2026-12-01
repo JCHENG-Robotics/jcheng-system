@@ -178,7 +178,12 @@ Hardware validation is pending arm recovery. Evidence:
    measured-start, single-target move at `duration_s`; `GRIPPER` goals are
    still rejected (`UNKNOWN_KIND`) because the bridge never enables motor 7.
    The safety supervisor's start-state window (0.08 rad) also bounds one step
-   even though the profile allows `max_step_rad: 0.35`.
+   even though the profile allows `max_step_rad: 0.35`. Since 2026-12-01 the
+   executor clamps the step's measured start and target to the profile joint
+   limits before interpolating: a start just outside the envelope (j2 < 0,
+   j3 > 0) would otherwise be clamped by the firmware while the commanded
+   interpolation still ran outside it, tripping the 0.5° per-frame tolerance.
+   A supervised 3.0 s step with the clamp completed with bus verification.
 4. **Done in this change (HTTP process/deploy):** `PiperGatewayNode`
    (`jcheng_piper_gateway`) serves the stack on loopback and refuses to start
    without `enable_motion:=true` and a token. `deploy/piper-cell/` gains a
