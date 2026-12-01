@@ -6,6 +6,7 @@ from collections import defaultdict, deque
 from dataclasses import dataclass
 import threading
 import time
+from typing import Sequence
 
 from .authority import LeaseManager
 from .config import RobotProfile
@@ -21,6 +22,7 @@ from .models import (
     ValidationReport,
 )
 from .safety import SafetySupervisor
+from .streaming_session import PlanSegment, StreamingOutcome, StreamingSession
 from .timebase import Clock
 
 
@@ -30,6 +32,7 @@ class ActiveMotion:
     report: ValidationReport
     started_at: float
     terminal: MotionResult | None = None
+    streaming: StreamingSession | None = None
 
 
 class MotionArbiter:
@@ -137,6 +140,66 @@ class MotionArbiter:
             if self._active is active:
                 self._active = None
 
+    def _complete_streaming(
+        self,
+        active: ActiveMotion,
+        outcome: StreamingOutcome,
+        now: float,
+    ) -> MotionResult:
+        """Write the one terminal for a streaming plan from the session outcome."""
+        session = active.streaming
+        measured = list(self.hardware.state(now).positions)
+        bus_verified = False
+        if session is not None and session.last_report is not None:
+            report = session.last_report
+            if report.measured_q:
+                measured = list(report.measured_q)
+            bus_verified = int(report.measured_quality) > 0
+
+        if outcome is StreamingOutcome.COMPLETED:
+            self.safety.end_motion()
+            result = self._complete_once(
+                active,
+                now,
+                outcome="COMPLETED",
+                code=ErrorCode.OK.value,
+                message="streaming plan completed",
+                bus_verified=bus_verified,
+                calibration_invalidated=False,
+                measured_positions=measured,
+            )
+        elif outcome is StreamingOutcome.ABORTED:
+            code = (
+                ErrorCode.LEASE_REVOKED.value
+                if session is not None and session.hold_reason == "LEASE"
+                else ErrorCode.SAFETY_STOP_LATCHED.value
+            )
+            result = self._complete_once(
+                active,
+                now,
+                outcome="ABORTED",
+                code=code,
+                message="streaming plan aborted",
+                bus_verified=False,
+                calibration_invalidated=False,
+                measured_positions=measured,
+            )
+        else:
+            message = "streaming session fault or unknown outcome"
+            self.safety.latch(ErrorCode.MOTION_OUTCOME_UNKNOWN, message)
+            result = self._complete_once(
+                active,
+                now,
+                outcome="UNKNOWN",
+                code=ErrorCode.MOTION_OUTCOME_UNKNOWN.value,
+                message=message,
+                bus_verified=False,
+                calibration_invalidated=False,
+                measured_positions=measured,
+            )
+        self._clear_active(active)
+        return result
+
     # ---- validation ----
 
     def validate(self, command: MotionCommand, now: float | None = None) -> ValidationReport:
@@ -201,6 +264,95 @@ class MotionArbiter:
             try:
                 self.hardware.publish(command, now)
             except BusReadFailed as exc:
+                self.safety.latch(ErrorCode.MOTION_OUTCOME_UNKNOWN, str(exc))
+                result = self._complete_once(
+                    active,
+                    now,
+                    outcome="UNKNOWN",
+                    code=ErrorCode.MOTION_OUTCOME_UNKNOWN.value,
+                    message=str(exc),
+                    bus_verified=False,
+                    calibration_invalidated=False,
+                    measured_positions=self.hardware.state(now).positions,
+                )
+                self._clear_active(active)
+                return result
+        return None
+
+    def start_streaming(
+        self,
+        command: MotionCommand,
+        session: StreamingSession,
+        segments: Sequence[PlanSegment],
+        start_time_ns: int,
+        now: float | None = None,
+    ) -> MotionResult | None:
+        """Admit a timed plan and hand it to the C++ executor.
+
+        The arbiter keeps the lease/latch/validation and the single terminal
+        writer; the session owns plan epochs, hold requests and their acks. No
+        hardware publish happens on this path.
+        """
+        now = self._now(now)
+        with self._lock:
+            cached = self._idempotency.get(command.idempotency_key)
+            if cached is not None:
+                cached_hash, result = cached
+                if cached_hash != command.payload_hash():
+                    return self._rejected(
+                        command,
+                        ErrorCode.IDEMPOTENCY_CONFLICT.value,
+                        "idempotency key reused with a different payload",
+                        now,
+                    )
+                return result
+            if self._active is not None:
+                return self._rejected(
+                    command,
+                    ErrorCode.MOTION_BUSY.value,
+                    "another motion is active",
+                    now,
+                )
+            try:
+                self._rate_limit(command.source, now)
+            except MotionRejected as exc:
+                return self._rejected(command, exc.code, exc.message, now)
+            report = self.validate(command, now)
+            if not report.approved:
+                return self._rejected(
+                    command,
+                    report.reason_code,
+                    report.violations[0] if report.violations else "validation failed",
+                    now,
+                )
+            try:
+                self.safety.begin_motion()
+            except MotionRejected as exc:
+                return self._rejected(command, exc.code, exc.message, now)
+
+            active = ActiveMotion(
+                command=command,
+                report=report,
+                started_at=now,
+                streaming=session,
+            )
+            self._active = active
+            if self.safety.stop_latched:
+                result = self._complete_once(
+                    active,
+                    now,
+                    outcome="ABORTED",
+                    code=ErrorCode.SAFETY_STOP_LATCHED.value,
+                    message="stop latched before streaming plan",
+                    bus_verified=False,
+                    calibration_invalidated=False,
+                    measured_positions=self.hardware.state(now).positions,
+                )
+                self._clear_active(active)
+                return result
+            try:
+                session.plan(segments, start_time_ns)
+            except Exception as exc:
                 self.safety.latch(ErrorCode.MOTION_OUTCOME_UNKNOWN, str(exc))
                 result = self._complete_once(
                     active,
@@ -301,6 +453,8 @@ class MotionArbiter:
         with self._lock:
             active = self._active
         if active is None:
+            return None
+        if active.streaming is not None:
             return None
         command = active.command
         if command.kind == "BASE_PULSE":
@@ -412,6 +566,27 @@ class MotionArbiter:
             active = self._active
             if active is None or active.terminal is not None:
                 return []
+        if active.streaming is not None:
+            outcome = active.streaming.poll()
+            if outcome is not None:
+                return [self._complete_streaming(active, outcome, now)]
+            lease = self.authority.check(
+                active.command.lease_id,
+                self.scope_for_kind(active.command.kind),
+                now,
+                holder=active.command.holder or None,
+            )
+            if not lease.ok:
+                message = lease.message or "lease expired or revoked"
+                self.safety.latch(lease.code, message)
+                if not active.streaming.stopping:
+                    active.streaming.hold("LEASE")
+                return []
+            if self.safety.stop_latched:
+                if not active.streaming.stopping:
+                    active.streaming.hold("SAFETY")
+                return []
+            return []
         lease = self.authority.check(
             active.command.lease_id,
             self.scope_for_kind(active.command.kind),
@@ -464,24 +639,30 @@ class MotionArbiter:
                 ErrorCode.SAFETY_STOP_LATCHED,
                 f"software stop by {operator_id}: {reason}",
             )
-            self.hardware.hold(now)
-            self.hardware.zero_base(now)
             active = self._active
             aborted = False
-            if active is not None and active.terminal is None:
-                # The first terminal wins. A concurrent finish() sees it and
-                # returns it instead of writing COMPLETED.
-                terminal = self._complete_once(
-                    active,
-                    now,
-                    outcome="ABORTED",
-                    code=ErrorCode.SAFETY_STOP_LATCHED.value,
-                    message="motion aborted by software stop",
-                    bus_verified=False,
-                    calibration_invalidated=False,
-                    measured_positions=self.hardware.state(now).positions,
-                )
-                aborted = terminal.outcome == "ABORTED"
+            if active is not None and active.streaming is not None:
+                # The C++ executor owns the hold ack; tick() writes the terminal
+                # once the session reports ABORTED (or UNKNOWN after the timeout).
+                if not active.streaming.stopping:
+                    active.streaming.hold("SAFETY")
+            else:
+                self.hardware.hold(now)
+                self.hardware.zero_base(now)
+                if active is not None and active.terminal is None:
+                    # The first terminal wins. A concurrent finish() sees it and
+                    # returns it instead of writing COMPLETED.
+                    terminal = self._complete_once(
+                        active,
+                        now,
+                        outcome="ABORTED",
+                        code=ErrorCode.SAFETY_STOP_LATCHED.value,
+                        message="motion aborted by software stop",
+                        bus_verified=False,
+                        calibration_invalidated=False,
+                        measured_positions=self.hardware.state(now).positions,
+                    )
+                    aborted = terminal.outcome == "ABORTED"
         return StopResult(
             accepted=True,
             safety=self.safety.current_state(),

@@ -75,6 +75,8 @@ class ExecutionReport:
     completed: bool = False
     hold_applied_epoch: int = 0
     fault_code: int = 0
+    measured_q: tuple[float, ...] = ()
+    measured_quality: int = 0
 
 
 class ExecutorPort(Protocol):
@@ -135,6 +137,7 @@ class StreamingSession:
         self._active_plan: ExecutionPlan | None = None
         self._stopping = False
         self._hold_epoch = 0
+        self._hold_reason = ""
         self._hold_sent_at: float | None = None
         self._terminal: StreamingOutcome | None = None
         self._terminal_plan_id = ""
@@ -172,6 +175,7 @@ class StreamingSession:
             return self._epoch
         self._epoch += 1
         self._hold_epoch = self._epoch
+        self._hold_reason = reason
         self._stopping = True
         self._hold_sent_at = self._clock()
         self._port.send_hold(self._hold_epoch, reason)
@@ -236,6 +240,10 @@ class StreamingSession:
     @property
     def hold_epoch(self) -> int:
         return self._hold_epoch
+
+    @property
+    def hold_reason(self) -> str:
+        return self._hold_reason
 
     @property
     def stopping(self) -> bool:

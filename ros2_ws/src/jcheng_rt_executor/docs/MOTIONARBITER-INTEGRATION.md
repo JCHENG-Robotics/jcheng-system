@@ -4,6 +4,12 @@ Status: **design only (R3e3)**. No `jcheng_runtime` or `MotionArbiter` code is
 changed here. The goal is to agree on ownership before touching the production
 motion path.
 
+> 2026-12-01 update: R3e3b is implemented in `MotionArbiter`
+> (`start_streaming` / streaming `tick` / streaming `stop`). R3e3c (the runtime
+> service) is deferred: the C++ core is fixed at 7 joints (AR5), while the
+> current robot profiles are ArmPi 5, gate2 2 and PiPER 6. A 7-joint AR5
+> profile must exist before the service can be tested end-to-end.
+
 ## 1. Current pieces
 
 | Piece | Location | Owns |

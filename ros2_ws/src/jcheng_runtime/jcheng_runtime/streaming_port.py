@@ -116,5 +116,7 @@ class RosExecutorPort:
                 completed=bool(msg.completed),
                 hold_applied_epoch=msg.hold_applied_epoch,
                 fault_code=msg.fault_code,
+                measured_q=tuple(float(x) for x in msg.measured_q),
+                measured_quality=msg.measured_quality,
             )
         )
