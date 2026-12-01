@@ -89,3 +89,11 @@ first:
   an independent η and a handoff target.
 - The pre-position is a large joint-space motion (~28 s); a production client
   should plan it as a first-class stage with its own workspace/path checks.
+
+## Correction (2026-12-01)
+
+`plan_transport` was fixed after the pick-and-place trial: it applied the cell
+transform in the wrong direction, so this hover's goal was displaced by
+`(112 mm, 0, −21.16 mm)` in base_link. The reported epsilon (bus-FK vs the
+planned goal) remains valid servo repeatability; the hover did not validate the
+cell mapping. See `../20261201_pick_place/README.md`.

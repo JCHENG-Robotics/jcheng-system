@@ -9,6 +9,7 @@ import pytest
 from jcheng_system_core.config import RobotProfile
 from jcheng_system_core.errors import MotionRejected
 from jcheng_system_core.gateway import GatewayApp
+from jcheng_system_core.models import MotionCommand
 from jcheng_vendor.piper_stack import PiperStack
 
 from test_piper_executor import FakePiperBridge
@@ -135,3 +136,41 @@ def test_state_route_reports_measured_piper_joints() -> None:
     assert payload["truth"] == "measured"
     assert payload["verification"] == "bus"
     assert len(payload["positions"]) == len(stack.profile.joint_names)
+
+
+def test_gripper_over_http_reaches_the_gateway_hardware() -> None:
+    stack, bridge, app = _stack()
+    stack.arm()
+    lease = stack.lease(scope="gripper")
+    command = MotionCommand.from_dict(
+        {
+            "intent_id": "gateway-gripper",
+            "idempotency_key": "gateway-gripper",
+            "lease_id": lease.lease_id,
+            "holder": "operator",
+            "source": "test",
+            "kind": "GRIPPER",
+            "profile": "gripper",
+            "contract": stack.version.to_dict(),
+            "gripper": {
+                "position_rad": 0.0,
+                "max_velocity_rad_s": 0.05,
+                "duration_s": 0.1,
+                "verify_bus": True,
+            },
+            "verify_bus": True,
+            "require_measured_state": True,
+        }
+    )
+    status, payload = app.handle(
+        "POST", "/v1/motion/validate", _headers(),
+        json.dumps(command.to_dict()).encode(),
+    )
+    assert status == 200 and payload["approved"], payload
+    status, payload = app.handle(
+        "POST", "/v1/motion/execute", _headers(),
+        json.dumps(command.to_dict()).encode(),
+    )
+    assert status == 200, payload
+    assert payload["outcome"] == "COMPLETED", payload
+    assert bridge.gripper_sent == [(0, 1000, 0x01, 0x00)]

@@ -142,8 +142,10 @@ def test_plan_transport_to_the_hover(
     result = plan_transport(
         profile, chain, registry, _target(), start, steps=6
     )
+    # The cell origin is 56 mm ahead of base_link on a 10.58 mm spacer; a
+    # cell-frame hover must be mapped through the inverse (base_from_cell).
     assert np.allclose(
-        result.goal_tcp[:3, 3], [0.3285, 0.0, 0.06958], atol=1e-6
+        result.goal_tcp[:3, 3], [0.4405, 0.0, 0.04842], atol=1e-6
     )
     assert result.cell_verification == "Partially verified"
     assert result.tool_verification == "Unverified"
