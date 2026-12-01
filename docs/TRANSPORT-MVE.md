@@ -46,10 +46,14 @@ added.
   safety envelope; the table plane comes from the measured registry.
 - The target is advisory perception. A stale target stamp is printed; the
   operator decides whether to re-measure before the session.
-- The stop-path caveat in this deploy README still applies: the
-  hold-at-measured fix is offline-tested but **not hardware-verified**. Any
-  supervised transport session must include a stop-path check before the
-  transport move, and must not treat the software stop as an e-stop.
+- The goal keeps the **current TCP orientation**, so the start must already be
+  top-down. A horizontal/folded start cannot reach the hover (2026-12-01: the
+  tool axis was `(0.986, 0.162, 0.035)` and cell x=0.28–0.435 all failed);
+  execute a joint-space pre-position to a top-down pose first.
+- The hold-at-measured stop path was hardware-verified on a small move on
+  2026-12-01 (joint1 +0.339°, other joints 0.0°, hold drift 0.0°). A supervised
+  session still runs the stop-path check first, and the software stop is not an
+  e-stop.
 
 ## 4. Commands
 

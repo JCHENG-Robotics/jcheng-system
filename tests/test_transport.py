@@ -232,7 +232,7 @@ def test_gateway_client_round_trip(
     result = plan_transport(
         profile, chain, registry, _target(), state["positions"], steps=6
     )
-    lease = client.acquire_lease("operator", contract.to_dict())
+    lease = client.acquire_lease("operator", contract)
     command = build_command(
         result.plan,
         contract=contract,

@@ -433,6 +433,13 @@ def build_command(
     return MotionCommand.from_dict(payload)
 
 
+def _contract_payload(contract: Any) -> dict[str, Any]:
+    """Return a lease contract dict from a ContractVersion or a mapping."""
+    if hasattr(contract, "to_dict"):
+        return dict(contract.to_dict())
+    return dict(contract)
+
+
 class GatewayClient:
     """A small stdlib HTTP client for the system gateway.
 
@@ -517,13 +524,13 @@ class GatewayClient:
     def acquire_lease(
         self,
         holder: str,
-        contract: Mapping[str, Any],
+        contract: Any,
         *,
         ttl_ms: int = 30_000,
         priority: int = 100,
         deadman_required: bool = True,
     ) -> dict:
-        """Acquire an exclusive arm lease for the session."""
+        """Acquire an exclusive arm lease; the contract may be an object or a dict."""
         return self._call(
             "POST",
             "/v1/leases",
@@ -534,7 +541,7 @@ class GatewayClient:
                 "priority": priority,
                 "ttl_ms": ttl_ms,
                 "deadman_required": deadman_required,
-                "contract": dict(contract),
+                "contract": _contract_payload(contract),
             },
         )
 
