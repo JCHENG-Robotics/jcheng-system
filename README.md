@@ -260,6 +260,13 @@ has no lease, motion, event or write path.
   entered EMERGENCY_STOP/STANDBY and the arm sagged about 34° on j4/j5, so a
   non-normal `arm_status` or unexpected `ctrl_mode` now latches `SAFETY_FAULT`
   instead of reporting `DISARMED`.
+- An external physical E-stop may send CAN `0x150=0x01`; the host labels
+  `arm_status=0x01` as `supplementary stop (non-certified, not a safety
+  function)`, latches it, and never auto-sends `0x150=0x02` or `0x471`. The arm
+  can sag; recovery is manual.
+- The current field button is a self-made direct 24V power cut (owner-stated,
+  unverified): it is not the CAN `0x150` path, has no known rating and is not
+  certified. Pressing it removes power; the unbraked arm can drop.
 - The 2026-11-30 deployed Orin gateway copy still had the old quick-stop plus
   re-send-target path (`piper_hold_pose` absent). It must be redeployed from a
   commit that contains the stop fix, rebuilt and restarted before any supervised
@@ -294,6 +301,7 @@ has no lease, motion, event or write path.
 | R38 small-range calibration | Partially verified (L5) | j2 ±2°, j3 ∓2°, j4 ±2° tracked 1:1, settle 0.003–0.084°; extremes, velocity/acceleration and gripper unmeasured |
 | PiPER `JOINT_STEP` executor and domain-41 goal | Verified, mock (L1) | `tests/test_piper_executor.py` (14), `tests_ros/test_piper_runtime.py` (6); one real 3.0 s step aborted mid-motion, physical recovery pending |
 | PiPER domain-41 runtime and stop-path fix | Offline only | `tests_ros/test_piper_runtime.py`, mock hold/fallback/fault tests; no clean hardware run |
+| PiPER supplementary external stop (non-certified) | Offline only | `tests/test_piper_supplementary_stop.py`, `tests/test_piper_gateway_stack.py`, `tests/test_piper_executor.py`; `docs/PIPER-EXECUTOR.md` §6.2; no hardware, no certification |
 | S14 base, full G8 | Unverified | Not run |
 | S7 stale-state injection, S9 runtime publisher | Unverified | Not run on hardware |
 

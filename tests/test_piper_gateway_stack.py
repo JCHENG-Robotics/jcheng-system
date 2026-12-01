@@ -90,7 +90,7 @@ def test_stop_reports_request_accepted_unverified() -> None:
     assert bridge.hold_poses >= 1
 
 
-def test_stack_latches_when_the_arm_reports_a_fault() -> None:
+def test_stack_latches_the_non_certified_supplementary_stop() -> None:
     profile = RobotProfile.from_file(
         ROOT / "configs" / "robots" / "piper_x" / "profile.yaml"
     )
@@ -98,7 +98,33 @@ def test_stack_latches_when_the_arm_reports_a_fault() -> None:
     stack = PiperStack.build(ROOT, bridge)
     with pytest.raises(MotionRejected):
         stack.sync_state()
-    assert stack.safety.current_state().stop_latched is True
+    with pytest.raises(MotionRejected):
+        stack.sync_state()
+    state = stack.safety.current_state()
+    assert state.stop_latched is True
+    assert "SAFETY_FAULT" in state.violation_codes
+    assert (
+        sum("supplementary stop (non-certified" in item for item in state.violations)
+        == 1
+    )
+    assert any("may sag" in item for item in state.violations)
+    assert any(
+        "0x150=2" in item and "0x471" in item for item in state.violations
+    )
+
+
+def test_stack_latches_a_generic_arm_fault_without_the_supplementary_label() -> None:
+    profile = RobotProfile.from_file(
+        ROOT / "configs" / "robots" / "piper_x" / "profile.yaml"
+    )
+    bridge = FakePiperBridge(profile, arm_status=2)
+    stack = PiperStack.build(ROOT, bridge)
+    with pytest.raises(MotionRejected):
+        stack.sync_state()
+    state = stack.safety.current_state()
+    assert state.stop_latched is True
+    assert all("supplementary stop" not in item for item in state.violations)
+    assert any("arm_status=0x02" in item for item in state.violations)
 
 
 def test_state_route_reports_measured_piper_joints() -> None:

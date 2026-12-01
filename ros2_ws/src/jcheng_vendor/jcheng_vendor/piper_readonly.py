@@ -55,9 +55,10 @@ CTRL_MODE_TEACHING = 0x02
 CTRL_MODE_LINKAGE_TEACH_INPUT = 0x06
 
 ARM_STATUS_NORMAL = 0x00
+ARM_STATUS_EMERGENCY_STOP = 0x01
 ARM_STATUS_NAMES = {
-    0x00: "normal",
-    0x01: "emergency_stop",
+    ARM_STATUS_NORMAL: "normal",
+    ARM_STATUS_EMERGENCY_STOP: "emergency_stop",
     0x02: "no_solution",
     0x03: "singularity",
     0x04: "target_angle_limit",

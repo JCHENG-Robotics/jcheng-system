@@ -118,6 +118,13 @@ def test_enable_and_mode_frames() -> None:
     assert fake.sent[-1][8:10] == b"\x01\x00"
 
 
+def test_bus_has_no_automatic_estop_exit() -> None:
+    # 0x150=0x02 can replay the pending target on this firmware; the bus
+    # deliberately exposes only the 0x01 quick stop.
+    assert not hasattr(PiperControlBus, "exit_quick_stop")
+    assert not hasattr(PiperControlBus, "reset")
+
+
 def test_gripper_ctrl_layout() -> None:
     assert CAN_ID_GRIPPER == 0x159
     assert encode_gripper_ctrl(0, 0) == bytes.fromhex("00 00 00 00 00 00 01 00")
