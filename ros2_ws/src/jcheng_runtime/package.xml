@@ -10,6 +10,7 @@
   <exec_depend>rclpy</exec_depend>
   <exec_depend>jcheng_interfaces</exec_depend>
   <exec_depend>jcheng_system_core</exec_depend>
+  <exec_depend>jcheng_rt_executor_msgs</exec_depend>
   <exec_depend>builtin_interfaces</exec_depend>
   <exec_depend>std_msgs</exec_depend>
 

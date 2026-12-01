@@ -52,7 +52,9 @@ admitted plans and reports.
 
 Parameters: `require_feedback` (default false in fake mode), `feedback_timeout_ms`
 (default 20), `report_divider` (10 → 100 Hz), `heartbeat_divider` (100 → 10 Hz),
-`backend` (default `fake`; `rokae` requires the SDK build).
+`backend` (default `fake`; `rokae` requires the SDK build). Optional limits:
+`q_min`/`q_max` (7 doubles each), `v_max`, `a_max`; all empty/0 disables the
+C++ check, and a partial set fails configure.
 
 ## What it deliberately does not do
 
