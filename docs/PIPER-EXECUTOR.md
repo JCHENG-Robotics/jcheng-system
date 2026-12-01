@@ -2,9 +2,12 @@
 
 > Status: **offline core + bridge + HTTP gateway stack + domain-41 runtime
 > node + executable HTTP gateway + manual-start deploy unit + mock/ROS tests +
-> non-certified supplementary-stop label**, 2026-12-01. Not installed, not
-> started and not run on hardware. No hardware motion is authorized by this
-> document. The operator-side adapter has a separate, already-run hardware
+> non-certified supplementary-stop label**, 2026-12-01. The HTTP gateway has
+> run supervised hardware sessions on the Orin (2026-11-29 trajectory;
+> 2026-12-01 lease-loss hold, JOINT_STEP and a single pick/place with the
+> gripper). It is still manual-start, not enabled at boot, and no hardware
+> motion is authorized by this document; each session needs separate operator
+> approval. The operator-side adapter has a separate, already-run hardware
 > prototype (`~/Projects/orin-ecosystem-deploy-2026-11/piper/piper_adapter`).
 
 ## 1. What this change adds
@@ -202,15 +205,21 @@ External controller requirements (supplementary channel only):
 
 ## 7. Not in this change
 
-- No hardware validation of the hold-at-measured stop; the arm is in
-  e-stop/disabled after the failed test.
+- ~~No hardware validation of the hold-at-measured stop; the arm is in
+  e-stop/disabled after the failed test.~~ Updated 2026-12-01: the
+  hold-at-measured stop was hardware-validated on a small move
+  (`e2e/reports/20261201_piper_lease_loss_hold/`) and in the pick/place trial;
+  it remains a software hold, not an e-stop, and no ms latency bound is
+  measured.
 - The vendor `emergency_stop=0x02` resume is never used by the executor;
   clearing a still-pending target before a resume remains a manual recovery
   step.
 - No hardware test or certification of the supplementary external stop; the
   offline tests only prove the host label/latch and the absence of an auto
   `0x02`/`0x471` path.
-- No gripper trajectory, multi-chain addressing or MoveIt execution.
+- No gripper trajectory, multi-chain addressing or MoveIt execution. A single
+  `GRIPPER` position command is supported on the HTTP gateway (2026-12-01);
+  the DDS runtime still rejects it.
 
 ## 8. Integration plan
 
@@ -234,8 +243,10 @@ External controller requirements (supplementary channel only):
    holder from `lease_id` before validation, keeping `require_holder=True`.
    `JOINT_STEP` is supported since 2026-11-30: the executor validates it
    through `HardwareAuthority.validate_arm` and resolves it to a
-   measured-start, single-target move at `duration_s`; `GRIPPER` goals are
-   still rejected (`UNKNOWN_KIND`) because the bridge never enables motor 7.
+   measured-start, single-target move at `duration_s`. The DDS runtime still
+   rejects `GRIPPER` (`UNKNOWN_KIND`); the HTTP gateway executor accepts a
+   single `0x159` gripper command since 2026-12-01 (the gripper status byte
+   enables motor 7).
    The safety supervisor's start-state window (0.08 rad) also bounds one step
    even though the profile allows `max_step_rad: 0.35`. Since 2026-12-01 the
    executor clamps the step's measured start and target to the profile joint
@@ -266,9 +277,11 @@ External controller requirements (supplementary channel only):
    back to the start; evidence in
    `deploy/piper-cell/evidence/20261129_system_trajectory/`. The in-flight stop
    test **failed** and is under repair; see section 6.1 and
-   `deploy/piper-cell/evidence/20261129_stop_path_failure/`. Still missing:
-   a pick-and-place, a hardware-verified stop, the gripper and the domain-41
-   runtime node.
+   `deploy/piper-cell/evidence/20261129_stop_path_failure/`. Updated
+   2026-12-01: the hold-at-measured stop is hardware-validated on a small move,
+   a single supervised pick-and-place ran with the gripper, and the domain-41
+   runtime node exists. Still missing: repeatability, force/slip, place
+   metrology, a measured stop-latency bound and a deployed domain-41 runtime.
 
 ## 9. Tests
 

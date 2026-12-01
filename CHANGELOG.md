@@ -8,6 +8,65 @@ All notable changes to this project are documented here. Format based on
 
 ### Added
 
+- Depth target source for the PiPER-cell MVEs (2026-12-01):
+  `deploy/piper-cell/target_source.py` parses a perception target with
+  `--target-source colour|depth` and applies a fail-closed footprint gate to
+  depth payloads (`depth_top_rectangle` frame, 50..300 mm footprint,
+  5..150 mm height, `fill >= 0.50`, `boundary_rms_mm <= 25`, known
+  `yaw_source`, centre inside the cell window, optional
+  `--box-length/--box-width` size check). `grasp_mve.py` and
+  `transport_mve.py` use it; the colour path is unchanged and the depth path
+  never falls back to a seed or CLI pose. A real-gateway
+  `grasp_mve.py --stage run --dry-run` with a depth target planned all seven
+  segments (52.4 s, no motion); `transport_mve.py` planned its hover and the
+  gateway refused the validate with `SAFETY_STOP_LATCHED` (teach mode), as
+  expected. The opaque board is rejected by the boundary gate. Evidence:
+  `deploy/piper-cell/evidence/20261201_depth_target_dry_run/`. The 128 x 86 mm
+  reagent tray was not in the cell; its own measurement is pending.
+
+- R3 timed-segment executor (2026-12-01): `ros2_ws/src/jcheng_rt_executor`
+  is a ROS-free, SDK-free C++17 core behind the D12-C hybrid boundary. It owns
+  only the physical execution state (one-ahead preload, exact-start promotion,
+  underrun hold, HOLD/epoch fence, no RT debt repayment) and never leases,
+  admits or writes a terminal result. R3c adds `jcheng_rt_executor_msgs`
+  (domain-41 internal messages), a thin rclcpp lifecycle node with a 1 kHz wall
+  timer and fake backend, and a fail-closed feedback watchdog. R3d replaces
+  cubic with quintic (q/v/a endpoints), carries `a0`/`a1` in `Segment` and the
+  domain-41 message, and adds a sampled limit envelope (joint range, |v|, |a|)
+  plus plan time/position continuity checks. R3e adds the ROS-free
+  `jcheng_system_core.streaming_session` (plan epoch, hold request/ack, single
+  terminal `COMPLETED/ABORTED/FAULT/UNKNOWN`) and a `completed` flag on
+  `ExecutionReport`. 12 core + 4 watchdog + 8 quintic/limit C++ cases and 11
+  Python session cases pass; a loopback smoke verified plan -> report
+  (`state=1`) and hold -> `state=2`, `hold_applied_epoch=2`. R3e2 adds a
+  test-only rclpy loopback (`tests_ros/test_streaming_loopback.py`): a real C++
+  node and `StreamingSession` complete a plan and abort on hold. R3f adds a
+  `Backend` seam and `FakeBackend`; the node pushes each sampled command and
+  uses the backend state, with push failure or an unhealthy backend forcing
+  HOLD/FAULT. `docs/ROKAE-BACKEND.md` maps the donor xCore sequence and its
+  gaps; the real backend waits for xCoreSDK 0.7.1.ar_10. R3e3 adds optional
+  node-side limit parameters (`q_min`/`q_max`/`v_max`/`a_max`) and a production
+  integration design (`docs/MOTIONARBITER-INTEGRATION.md`); no production
+  runtime path is changed. R3e3a extracts the rclpy `RosExecutorPort` into
+  `jcheng_runtime` and the loopback test uses it; the production node and
+  `MotionArbiter` are still unchanged. A node-level limit smoke starts the
+  executor with `q_min/q_max/v_max/a_max`: an out-of-range plan is rejected as
+  FAULT and an in-range plan completes. R3e3b adds the arbiter streaming slot:
+  `start_streaming` reuses lease/latch/validation, `tick` writes the single
+  terminal from the session outcome, and `stop` waits for the hold ack; 6 mock
+  cases cover completion, lease loss, stop/ack/timeout, fault and busy.
+  No vendor SDK, hardware or production runtime/VLA wiring is included yet; the
+  wall timer is a smoke path, not an RT guarantee.
+
+- Pick/place session tooling (2026-12-01): `deploy/piper-cell/grasp_mve.py`
+  accepts the perception target JSON (`--box-target`/`--place-target`), runs
+  `recover -> pick -> place` as one supervised `run` stage, plans pick/place/run
+  from the measured state in `--dry-run`, and writes per-call
+  plan/validate/execute timings with `--report`. The cell -> base rotation is
+  applied explicitly instead of assuming the measured identity rotation. Tests
+  cover the rotation composition, target top-face validation, stage order and
+  the report shape; no new hardware run is claimed.
+
 - PiPER supplementary external stop (2026-12-01, non-certified): the host now
   labels `arm_status=0x01` from an external CAN `0x150=0x01` physical E-stop as
   `supplementary stop (non-certified, not a safety function)`, latches

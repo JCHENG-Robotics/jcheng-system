@@ -68,7 +68,9 @@ for pkg in \
   jcheng_runtime \
   jcheng_vendor \
   jcheng_moveit \
-  jcheng_base
+  jcheng_base \
+  jcheng_rt_executor_msgs \
+  jcheng_rt_executor
 do
   require_file "ros2_ws/src/${pkg}/package.xml"
 done
@@ -96,4 +98,4 @@ if [[ "$fail" -ne 0 ]]; then
   echo "Repository gate FAILED" >&2
   exit 1
 fi
-echo "Repository gate OK: structure, 14 packages, no LICENSE, no secret material"
+echo "Repository gate OK: structure, 16 packages, no LICENSE, no secret material"

@@ -1,8 +1,10 @@
 # Fixed-cell PiPER X deployment profile (P2 read-only + P3 3c gateway)
 
 Status: **P2 read-only verified; P3 3c HTTP gateway verified read-only on the
-Orin and used for one 0.02 rad supervised trajectory; multi-joint motion,
-pick-and-place, stop-latency and the domain-41 DDS runtime remain unrun.** The
+Orin and used for one 0.02 rad supervised trajectory and one supervised
+pick-and-place (2026-12-01, one grasp/place, not a repeatability claim).
+Multi-joint repeatability, force/slip, place metrology, stop-latency and the
+domain-41 DDS runtime remain unrun.** The
 CAN profile brings up the two USB-CAN
 channels. The P2 read-only backend sends no CAN frame and joins no DDS. The
 P3 3c gateway is a separate, manual-start unit that can command the follower
@@ -183,8 +185,10 @@ First system-layer supervised trajectory (2026-11-29): after an explicit
 56380 → 56513, `can_leader1` 125 unchanged. The unit was disarmed and
 stopped afterwards. Evidence:
 [`evidence/20261129_system_trajectory/`](evidence/20261129_system_trajectory/).
-This is **partially verified** P3 3c evidence: no pick-and-place, no
-stop-latency test, no gripper and no DDS runtime.
+This was **partially verified** P3 3c evidence at the time. The later
+2026-12-01 supervised trial adds one pick-and-place and the gripper path, but
+there is still no repeatability, force/slip, stop-latency or DDS-runtime
+evidence.
 
 > **Stop path under repair (2026-11-29).** The in-flight stop test sent
 > `0x150 emergency_stop=0x01`; the controller entered EMERGENCY_STOP/STANDBY
@@ -235,10 +239,59 @@ be released.
 `jcheng-perception/scripts/cell_target.py`), the measured cell registry and the
 Cartesian planner into a bounded `JOINT_TRAJECTORY` and submits it through the
 gateway. Default is plan-only; `--execute` needs the arm confirmation phrase.
-The first supervised hover ran on 2026-12-01 (post-state TCP error 0.35 mm;
-`evidence/20261201_transport_mve/`). See
+The target may also be a depth top-face payload
+(`jcheng-perception/scripts/depth_target.py --json`): pass
+`--target-source depth` and the shared `target_source.py` parser applies the
+fail-closed footprint gate (cell window, 50..300 mm footprint, 5..150 mm
+height, fill >= 0.50, boundary RMS <= 25 mm) before any gateway call. The
+colour path is unchanged. The first supervised hover ran on 2026-12-01
+(post-state TCP error 0.35 mm; `evidence/20261201_transport_mve/`). See
 [`../../docs/TRANSPORT-MVE.md`](../../docs/TRANSPORT-MVE.md).
 
 The §7 stop-path warning still applies to any motion: the hold-at-measured fix
 was hardware-verified on a small move on 2026-12-01 (joint1 +0.339°, hold drift
 0.0°), but the stop remains software-only and is not an e-stop.
+
+## 10. Pick/place MVE (operator-side)
+
+`grasp_mve.py` plans the pre-position, descent, close, lift, place hover,
+pre-insert, seat, release and retreat as gateway-validated
+`JOINT_TRAJECTORY`/`JOINT_STEP`/`GRIPPER` commands. The first supervised trial
+ran one grasp, one transport and one seat on 2026-12-01
+([`evidence/20261201_pick_place/`](evidence/20261201_pick_place/)). It is one
+trial, not a repeatability or accuracy claim.
+
+- `--box-target` and `--place-target` accept the perception target JSON
+  (`jcheng_perception_core.known_rectangle` / `scripts/box_target.py`). The
+  target `+x` is the long axis and the MVE derives the yaw from the transform;
+  `center_m` and the transform must agree within 5 mm. The perception CLI can
+  now search the whole table without an operator seed
+  (`box_target.py --device /dev/video6 --frames 1 --json`); its JSON has the
+  same fields, so the MVE parser is unchanged. The 2026-12-01 paired
+  search -> dry-run evidence is in
+  [`evidence/20261201_pick_place_dry_run/`](evidence/20261201_pick_place_dry_run/).
+- `--target-source depth` (with `--box-target`) accepts the top-camera depth
+  payload (`scripts/depth_target.py --json`). `target_source.py` requires the
+  `depth_top_rectangle` frame, a 50..300 mm footprint, a 5..150 mm height,
+  `fill >= 0.50`, `boundary_rms_mm <= 25`, a known `yaw_source`, and the
+  centre inside the cell window; a rejected target stops before the gateway
+  and never falls back to the colour seed or a CLI pose.
+  `--box-length/--box-width` optionally pin the expected tray size. The
+  2026-12-01 depth-target dry-run (seven segments, no motion) is in
+  [`evidence/20261201_depth_target_dry_run/`](evidence/20261201_depth_target_dry_run/).
+- `--stage run` runs `recover -> pick -> place` as one supervised session;
+  `--stage pick`/`place` remain available for staged sessions. `recover` keeps
+  its existing behaviour: it resets a latched stop, arms the system, steps
+  j2/j3 into the envelope and opens the jaws. `--dry-run` plans pick, place or
+  the full run from the measured state and sends no command.
+- `--report FILE` writes the per-call plan/validate/execute timings and the
+  resolved targets. The execute timing includes the motion duration, so the
+  HTTP round trip and the planned motion time are both visible.
+- The cell -> base rotation is applied explicitly before planning. The
+  measured registry rotation is identity today; the code no longer relies on
+  that.
+
+Every execution still needs the operator's separate per-session authorization,
+a cleared cell and the `I_HAVE_A_CLEAR_WORKSPACE_AND_SUPPORT` confirmation.
+The software stop is not an e-stop; the platform has no brake, encoder or
+self-collision model.

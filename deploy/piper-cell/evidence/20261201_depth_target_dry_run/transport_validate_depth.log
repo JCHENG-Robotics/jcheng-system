@@ -1,0 +1,8 @@
+target: source=depth x=0.2787 y=0.2225 yaw=10.04 deg
+cell: cell_piper_x_20261130  target: depth_top_rectangle
+start TCP: 0.3449, -0.0257, 0.2203
+goal TCP:  0.3347, 0.2225, 0.0760
+verification: cell='Partially verified' tool='Unverified'
+plan: 9 points, 8.49 s, max 0.014 mm / 0.001 deg
+validate: approved=False SAFETY_STOP_LATCHED
+violations: ['safety stop is latched']

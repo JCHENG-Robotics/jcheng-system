@@ -1,0 +1,10 @@
+safety: state=STOP_LATCHED latched=True
+reset: ok
+safety after reset: DISARMED
+arm: True
+  validate: approved=True OK
+  recover: outcome=COMPLETED code=OK message=bus verified final target
+  validate: approved=True OK
+  gripper open: outcome=COMPLETED code=OK message=gripper target 0.0000 m, effort 1.00 N.m; feedback angle -0.100
+state joints_deg: [-4.57, 0.41, -0.54, 7.27, 2.26, -3.25]
+report: /home/ckw/p1-verify-20261201/grasp_recover2.json

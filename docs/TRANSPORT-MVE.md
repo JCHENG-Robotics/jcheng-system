@@ -1,8 +1,10 @@
 # Transport MVE client (offline core)
 
-> Status: **offline core and operator client implemented (2026-11-30).** The
-> gateway round trip runs against the in-process PiPER stack with a fake
-> bridge; no real arm has moved. The supervised session is the next milestone.
+> Status: **offline core and operator client implemented (2026-11-30); one
+> supervised hover ran on 2026-12-01.** That hover used an inverted cell
+> transform, so its 0.35 mm result is servo repeatability, not target
+> accuracy. The inverse mapping is fixed and the first end-to-end cell check
+> is the 2026-12-01 pick/place evidence. A repeatable transport is still open.
 
 ## 1. Purpose
 
@@ -15,6 +17,15 @@ The target JSON comes from `jcheng-perception/scripts/cell_target.py`; the cell
 registry is the measured `config/cell_piper_x.yaml` (read as data, not
 imported). No vendor topic, device, DDS domain or second motion origin is
 added.
+
+The target may also be a top-camera depth payload
+(`jcheng-perception/scripts/depth_target.py --json`). Pass
+`--target-source depth`: the shared `deploy/piper-cell/target_source.py`
+requires the `depth_top_rectangle` frame and applies the fail-closed footprint
+gate (cell window, 50..300 mm footprint, 5..150 mm height, `fill >= 0.50`,
+`boundary_rms_mm <= 25`, known `yaw_source`) before any gateway call. A
+rejected payload stops the client; it never falls back to a colour seed or a
+CLI pose. The colour path is unchanged.
 
 ## 2. Flow
 
