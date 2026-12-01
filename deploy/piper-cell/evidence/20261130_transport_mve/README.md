@@ -81,3 +81,11 @@
 ## Attachments
 
 - `target.json`, plan/validate/execute stdout, bus reads, operator notes.
+
+> **Correction (2026-12-01):** `plan_transport` applied the cell transform in
+> the wrong direction; every planned goal in this evidence (and in the
+> 2026-12-01 follow-ups) was displaced by `(112 mm, 0, −21.16 mm)` in
+> base_link. The reported TCP-vs-goal error remains valid servo repeatability;
+> the cell mapping was not validated by these hovers. Fixed in
+> `jcheng_system_core/transport.py`; the first end-to-end check is
+> `../20261201_pick_place/`.

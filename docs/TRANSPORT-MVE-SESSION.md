@@ -150,3 +150,11 @@ the transport hover **COMPLETED** with the measured post-state TCP error
 grasp or a full transport; Eq. 12 still needs repeated transports and an
 independent η.
 
+
+> **Correction (2026-12-01):** the goal TCP values in this checklist and the
+> "first supervised hover" record were computed with an inverted cell
+> transform (`T_cell_base @ p_cell`). They are ~112 mm behind and ~21 mm above
+> the intended base_link points. The 0.35 mm number is bus-FK-vs-planned-goal
+> repeatability, not target accuracy. `plan_transport` is fixed and covered by
+> `tests/test_transport.py`; the first end-to-end cell-mapping check is
+> `deploy/piper-cell/evidence/20261201_pick_place/`.

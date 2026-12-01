@@ -349,8 +349,9 @@ def plan_transport(
     limits = limits_from_profile(profile)
     start_tcp = tcp_pose(chain, start_joints, tool.matrix)
     cell_from_base = registry.transform(registry.root_frame, registry.base_frame)
+    base_from_cell = np.linalg.inv(cell_from_base)
     hover_cell = target.center_m + clearance_m * normal
-    goal_m = (cell_from_base @ np.r_[hover_cell, 1.0])[:3]
+    goal_m = (base_from_cell @ np.r_[hover_cell, 1.0])[:3]
     goal_tcp = make_transform(start_tcp[:3, :3], goal_m)
     workspace = workspace_from_segment(
         registry,
