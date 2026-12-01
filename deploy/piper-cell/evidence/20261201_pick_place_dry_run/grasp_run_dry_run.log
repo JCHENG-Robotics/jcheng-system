@@ -1,0 +1,23 @@
+start joints_deg: [-4.66, -0.41, 0.65, 6.77, 1.49, -3.13]
+report: /home/ckw/p1-verify-20261201/grasp_run_dry_run.json
+Traceback (most recent call last):
+  File "/home/ckw/p1-verify-20261201/jcheng-system/deploy/piper-cell/grasp_mve.py", line 656, in <module>
+    sys.exit(main())
+             ^^^^^^
+  File "/home/ckw/p1-verify-20261201/jcheng-system/deploy/piper-cell/grasp_mve.py", line 647, in main
+    code = _dry_run_plan(client, ctx, args)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ckw/p1-verify-20261201/jcheng-system/deploy/piper-cell/grasp_mve.py", line 505, in _dry_run_plan
+    plan("pre-position", (args.box_x, args.box_y, args.pre_z),
+  File "/home/ckw/p1-verify-20261201/jcheng-system/deploy/piper-cell/grasp_mve.py", line 487, in plan
+    plan_result, goal = _plan_segment(
+                        ^^^^^^^^^^^^^^
+  File "/home/ckw/p1-verify-20261201/jcheng-system/deploy/piper-cell/grasp_mve.py", line 197, in _plan_segment
+    plan = plan_line(
+           ^^^^^^^^^^
+  File "/home/ckw/p1-verify-20261201/jcheng-system/ros2_ws/src/jcheng_system_core/jcheng_system_core/kinematics.py", line 489, in plan_line
+    start = _check_limits(chain, start, limits, margin_rad, "start")
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ckw/p1-verify-20261201/jcheng-system/ros2_ws/src/jcheng_system_core/jcheng_system_core/kinematics.py", line 367, in _check_limits
+    raise KinematicsError(
+jcheng_system_core.kinematics.KinematicsError: start: joint2=-0.0072 rad is outside [0.0000, 3.1416]

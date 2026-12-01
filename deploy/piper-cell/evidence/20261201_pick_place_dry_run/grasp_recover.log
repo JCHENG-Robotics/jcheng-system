@@ -1,0 +1,8 @@
+safety: state=DISARMED latched=False
+arm: True
+  validate: approved=True OK
+  recover: outcome=UNKNOWN code=MOTION_OUTCOME_UNKNOWN message=joint deviation 0.59 deg exceeds 0.5 deg
+  validate: approved=False SAFETY_STOP_LATCHED
+  violations: ['safety stop is latched']
+state joints_deg: [-4.57, -0.01, 0.18, 7.45, 2.26, -3.25]
+report: /home/ckw/p1-verify-20261201/grasp_recover.json

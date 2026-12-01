@@ -255,7 +255,12 @@ trial, not a repeatability or accuracy claim.
 - `--box-target` and `--place-target` accept the perception target JSON
   (`jcheng_perception_core.known_rectangle` / `scripts/box_target.py`). The
   target `+x` is the long axis and the MVE derives the yaw from the transform;
-  `center_m` and the transform must agree within 5 mm.
+  `center_m` and the transform must agree within 5 mm. The perception CLI can
+  now search the whole table without an operator seed
+  (`box_target.py --device /dev/video6 --frames 1 --json`); its JSON has the
+  same fields, so the MVE parser is unchanged. The 2026-12-01 paired
+  search -> dry-run evidence is in
+  [`evidence/20261201_pick_place_dry_run/`](evidence/20261201_pick_place_dry_run/).
 - `--stage run` runs `recover -> pick -> place` as one supervised session;
   `--stage pick`/`place` remain available for staged sessions. `recover` keeps
   its existing behaviour: it resets a latched stop, arms the system, steps
