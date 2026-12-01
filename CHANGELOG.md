@@ -8,6 +8,13 @@ All notable changes to this project are documented here. Format based on
 
 ### Added
 
+- ROKAE xCore read-only backend (2026-12-01): `RokaeBackend` connects, reads
+  NRT joint position/velocity/torque and disconnects; `rokae_readonly_probe` is
+  a standalone probe gated by `JCHENG_ENABLE_ROKAE`. Verified on ti5robot
+  against both `AR5-5_0.8L/R-W4C1C5` controllers (SDK 0.7.1.ar_10, joint state
+  read, no power or motion). `start`/`push`/`hold` remain disabled until the
+  realtime slice is implemented and qualified.
+
 - Depth target source for the PiPER-cell MVEs (2026-12-01):
   `deploy/piper-cell/target_source.py` parses a perception target with
   `--target-source colour|depth` and applies a fail-closed footprint gate to
@@ -47,7 +54,17 @@ All notable changes to this project are documented here. Format based on
   `Backend` seam and `FakeBackend`; the node pushes each sampled command and
   uses the backend state, with push failure or an unhealthy backend forcing
   HOLD/FAULT. `docs/ROKAE-BACKEND.md` maps the donor xCore sequence and its
-  gaps; the real backend waits for xCoreSDK 0.7.1.ar_10.
+  gaps; the real backend waits for xCoreSDK 0.7.1.ar_10. R3e3 adds optional
+  node-side limit parameters (`q_min`/`q_max`/`v_max`/`a_max`) and a production
+  integration design (`docs/MOTIONARBITER-INTEGRATION.md`); no production
+  runtime path is changed. R3e3a extracts the rclpy `RosExecutorPort` into
+  `jcheng_runtime` and the loopback test uses it; the production node and
+  `MotionArbiter` are still unchanged. A node-level limit smoke starts the
+  executor with `q_min/q_max/v_max/a_max`: an out-of-range plan is rejected as
+  FAULT and an in-range plan completes. R3e3b adds the arbiter streaming slot:
+  `start_streaming` reuses lease/latch/validation, `tick` writes the single
+  terminal from the session outcome, and `stop` waits for the hold ack; 6 mock
+  cases cover completion, lease loss, stop/ack/timeout, fault and busy.
   No vendor SDK, hardware or production runtime/VLA wiring is included yet; the
   wall timer is a smoke path, not an RT guarantee.
 

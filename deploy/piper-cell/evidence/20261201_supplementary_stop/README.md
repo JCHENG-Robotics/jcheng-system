@@ -1,11 +1,11 @@
 # 2026-12-01 — PiPER supplementary external stop (non-certified)
 
-> Status: **offline implementation + tests only; current field wiring recorded
-> as owner-stated and unverified.** No hardware run, no external-controller
-> test and no certification. This record does not claim an E-stop, a safety
-> function, PL or SIL. The existing 2026-11-29 stop-path evidence still
-> governs the hardware risk: `0x150=0x01` is a damping stop, not a hold, and
-> the arm sagged about 34° on j4/j5.
+> Status: **offline implementation + tests only; current field wiring and
+> stop-means inventory recorded as owner-stated and unverified.** No hardware
+> run, no external-controller test and no certification. This record does not
+> claim an E-stop, a safety function, PL or SIL. The existing 2026-11-29
+> stop-path evidence still governs the hardware risk: `0x150=0x01` is a
+> damping stop, not a hold, and the arm sagged about 34° on j4/j5.
 
 ## 1. What this change adds
 
@@ -116,6 +116,27 @@ recorded here only so the existence of a physical E-stop is not lost:
 - do not test at height or with a payload until the button contact rating and
   the 24V supply are known;
 - no PL/SIL or ISO 13850 claim is made.
+
+### 6.1 Stop-means inventory (owner-stated, 2026-12-01)
+
+The AgileX stack has several ways to stop motion. None is an ISO 13850 E-stop
+or a PL/SIL claim:
+
+| Stop means | Behaviour | Classification |
+|---|---|---|
+| Host `急停/暂停` button / vendor e-stop state (`0x150=0x01` → `arm_status=0x01`) | Vendor software e-stop state; damping stop; no brakes, so the arm can sag | Vendor software stop; the host labels it `supplementary stop (non-certified)` |
+| Teach button / standby-CAN-teach mode switch | Changes the control mode and stops the current command stream | Operational/mode stop; not independent and not fail-safe |
+| Motor enable/disable (`0x471`) | Removes torque; the unbraked arm can drop | Torque disable; not a controlled stop |
+| Self-made red mushroom in series with 24V | Cuts power; twist restores; arm and gripper lose power; the arm can drop | Physical power-cut action consistent with Category 0; unverified and non-certified |
+
+Host handling: `arm_status=0x01` latches `SAFETY_FAULT` with the non-certified
+supplementary label; a mode change to standby/CAN is allowed, an unexpected
+`ctrl_mode` latches `SAFETY_FAULT`. The host does not treat a teach/mode
+switch or a motor disable as an emergency stop.
+
+These entries may be used as a stop-means inventory. An E-stop claim requires
+an external safety-rated circuit (or a different arm with STO/brakes) and a
+scoped risk assessment/validation; this repository does not make that claim.
 
 ## 7. Related
 

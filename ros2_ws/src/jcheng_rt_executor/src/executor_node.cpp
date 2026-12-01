@@ -21,6 +21,7 @@
 #include "jcheng_rt_executor/backend.hpp"
 #include "jcheng_rt_executor/executor_core.hpp"
 #include "jcheng_rt_executor/feedback_watchdog.hpp"
+#include "jcheng_rt_executor/limit_envelope.hpp"
 #include "jcheng_rt_executor_msgs/msg/execution_plan.hpp"
 #include "jcheng_rt_executor_msgs/msg/execution_report.hpp"
 #include "jcheng_rt_executor_msgs/msg/heartbeat.hpp"
@@ -36,7 +37,9 @@ using jcheng_rt_executor::Command;
 using jcheng_rt_executor::ExecutorCore;
 using jcheng_rt_executor::FeedbackWatchdog;
 using jcheng_rt_executor::Joints;
+using jcheng_rt_executor::Limits;
 using jcheng_rt_executor::Segment;
+using jcheng_rt_executor::validate_plan;
 using Plan = jcheng_rt_executor_msgs::msg::ExecutionPlan;
 using Report = jcheng_rt_executor_msgs::msg::ExecutionReport;
 using Heartbeat = jcheng_rt_executor_msgs::msg::Heartbeat;
@@ -54,6 +57,10 @@ class ExecutorNode : public rclcpp_lifecycle::LifecycleNode {
     declare_parameter<int>("report_divider", 10);
     declare_parameter<int>("heartbeat_divider", 100);
     declare_parameter<std::string>("backend", "fake");
+    declare_parameter<std::vector<double>>("q_min", std::vector<double>{});
+    declare_parameter<std::vector<double>>("q_max", std::vector<double>{});
+    declare_parameter<double>("v_max", 0.0);
+    declare_parameter<double>("a_max", 0.0);
 
     plan_sub_ = create_subscription<Plan>(
         "~/plan", rclcpp::QoS(10).reliable(),
@@ -88,6 +95,35 @@ class ExecutorNode : public rclcpp_lifecycle::LifecycleNode {
     const auto timeout_ms = std::max(1, static_cast<int>(get_parameter("feedback_timeout_ms").as_int()));
     watchdog_ = FeedbackWatchdog(static_cast<std::int64_t>(timeout_ms) * 1'000'000);
     core_ = ExecutorCore(kCycleNs, kMaxDebtCycles);
+
+    const auto q_min = get_parameter("q_min").as_double_array();
+    const auto q_max = get_parameter("q_max").as_double_array();
+    const auto v_max = get_parameter("v_max").as_double();
+    const auto a_max = get_parameter("a_max").as_double();
+    const bool any_limit = !q_min.empty() || !q_max.empty() || v_max > 0.0 || a_max > 0.0;
+    if (any_limit) {
+      if (q_min.size() != 7 || q_max.size() != 7 || v_max <= 0.0 || a_max <= 0.0) {
+        RCLCPP_ERROR(get_logger(),
+                     "partial limit envelope: need 7 q_min, 7 q_max, v_max>0 and a_max>0");
+        return CallbackReturn::FAILURE;
+      }
+      limits_ = Limits{};
+      limits_.enabled = true;
+      for (std::size_t i = 0; i < 7; ++i) {
+        if (q_min[i] >= q_max[i]) {
+          RCLCPP_ERROR(get_logger(), "limit envelope q_min[%zu] >= q_max[%zu]", i, i);
+          return CallbackReturn::FAILURE;
+        }
+        limits_.q_min[i] = q_min[i];
+        limits_.q_max[i] = q_max[i];
+      }
+      limits_.v_max = v_max;
+      limits_.a_max = a_max;
+      RCLCPP_INFO(get_logger(), "limit envelope enabled");
+    } else {
+      limits_ = Limits{};
+    }
+
     RCLCPP_INFO(get_logger(), "configured: require_feedback=%s timeout=%d ms",
                 require_feedback_ ? "true" : "false", timeout_ms);
     return CallbackReturn::SUCCESS;
@@ -167,6 +203,11 @@ class ExecutorNode : public rclcpp_lifecycle::LifecycleNode {
       s.a0 = in.a0;
       s.a1 = in.a1;
       segments.push_back(s);
+    }
+    const auto validation = validate_plan(segments, limits_);
+    if (!validation.ok) {
+      reject_plan(validation.reason);
+      return;
     }
     if (!core_.submit(msg->executor_epoch, segments, true)) {
       reject_plan("stale epoch or rejected plan");
@@ -319,6 +360,7 @@ class ExecutorNode : public rclcpp_lifecycle::LifecycleNode {
   ExecutorCore core_{kCycleNs, kMaxDebtCycles};
   std::unique_ptr<Backend> backend_;
   BackendState backend_state_{};
+  Limits limits_{};
   FeedbackWatchdog watchdog_;
   bool require_feedback_{false};
   bool fault_{false};

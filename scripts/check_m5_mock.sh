@@ -54,13 +54,42 @@ text = "\n".join(path.read_text(encoding="utf-8") for path in paths)
 publishers = set(re.findall(r"create_publisher\s*\(\s*([A-Za-z_][\w.]*)", text, re.S))
 clients = set(re.findall(r"create_client\s*\(\s*([A-Za-z_][\w.]*)", text, re.S))
 topics = set(re.findall(r'create_publisher\s*\(\s*[A-Za-z_][\w.]*\s*,\s*"([^"]+)"', text, re.S))
-assert publishers <= {"SafetyState", "JointState", "RobotState"}, f"unexpected publishers: {publishers}"
+assert publishers <= {
+    "SafetyState",
+    "JointState",
+    "RobotState",
+    "PlanMsg",
+    "HoldMsg",
+}, f"unexpected publishers: {publishers}"
 assert topics <= {
     "/jcheng/telemetry/safety",
     "/sim/joint_command",
     "/jcheng/telemetry/state",
+    "/jcheng_rt_executor/plan",
+    "/jcheng_rt_executor/hold",
 }, f"unexpected topics: {topics}"
 assert not clients, f"M5.1 must not create clients: {clients}"
+plan_publishers = {
+    path.name
+    for path in paths
+    if re.search(
+        r"create_publisher\s*\(\s*(PlanMsg|HoldMsg)\b",
+        path.read_text(encoding="utf-8"),
+    )
+}
+assert plan_publishers <= {"streaming_port.py"}, (
+    "PlanMsg/HoldMsg must only be published by streaming_port.py: "
+    f"{plan_publishers}"
+)
+for path in paths:
+    if path.name == "streaming_port.py":
+        port = path.read_text(encoding="utf-8")
+        assert 'DEFAULT_PLAN_TOPIC = "/jcheng_rt_executor/plan"' in port, (
+            "streaming port plan topic changed"
+        )
+        assert 'DEFAULT_HOLD_TOPIC = "/jcheng_rt_executor/hold"' in port, (
+            "streaming port hold topic changed"
+        )
 assert "ExecuteMotion" in text, "ExecuteMotion action missing"
 # The simulation bridge is test-only: it must stay off by default.
 assert 'declare_parameter("sim_bridge", False)' in text, "sim bridge must default to off"

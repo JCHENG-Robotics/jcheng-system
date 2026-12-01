@@ -237,6 +237,8 @@ def _execute(client, command, label, ctx=None, **fields):
     print("  {}: outcome={} code={} message={}".format(
         label, result.get("outcome"), result.get("reason_code"),
         result.get("message", "")), flush=True)
+    if result.get("outcome") != "COMPLETED":
+        return None
     return result
 
 
@@ -276,10 +278,12 @@ def stage_recover(client, ctx, args):
         )
         if not _validate(client, command, ctx, "recover"):
             return 1
-        _execute(client, command, "recover", ctx)
+        if _execute(client, command, "recover", ctx) is None:
+            return 1
     finally:
         client.release_lease(lease["lease_id"], args.holder)
-    _open_gripper(client, ctx, args)
+    if _open_gripper(client, ctx, args) is None:
+        return 1
     state = client.state()
     print("state joints_deg: {}".format(
         [round(math.degrees(v), 2) for v in _state_joints(state, ctx["profile"])]),
@@ -300,7 +304,8 @@ def _open_gripper(client, ctx, args):
             },
         )
         if _validate(client, command, ctx, "gripper open"):
-            _execute(client, command, "gripper open", ctx)
+            return _execute(client, command, "gripper open", ctx)
+        return None
     finally:
         client.release_lease(lease["lease_id"], args.holder)
 
@@ -452,7 +457,8 @@ def stage_place(client, ctx, args):
                       steps=5, velocity=0.015, table_clearance=0.004)
     if moved is None:
         return 1
-    _open_gripper(client, ctx, args)
+    if _open_gripper(client, ctx, args) is None:
+        return 1
     retreat = (args.place_x, args.place_y, args.pre_z)
     moved = _arm_move(client, ctx, args, "retreat", rotation, retreat,
                       steps=6, velocity=0.05, table_clearance=0.005)
