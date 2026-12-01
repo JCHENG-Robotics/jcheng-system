@@ -45,6 +45,11 @@ ROOT = Path(__file__).resolve().parents[2]
 CORE = ROOT / "ros2_ws" / "src" / "jcheng_system_core"
 if str(CORE) not in sys.path:
     sys.path.insert(0, str(CORE))
+SCRIPT_DIR = Path(__file__).resolve().parent
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
+
+from target_source import load_target  # noqa: E402
 
 from jcheng_system_core.config import RobotProfile  # noqa: E402
 from jcheng_system_core.kinematics import (  # noqa: E402
@@ -61,7 +66,6 @@ from jcheng_system_core.models import ContractVersion, MotionCommand  # noqa: E4
 from jcheng_system_core.safety import SafetyLimits  # noqa: E402
 from jcheng_system_core.transport import (  # noqa: E402
     CellRegistry,
-    CellTarget,
     GatewayClient,
     GatewayError,
     TransportError,
@@ -96,24 +100,18 @@ def _rotation_cell_tcp(yaw_rad: float, cell_from_base=None) -> np.ndarray:
     return rotation
 
 
-def _target_pose(path: str) -> tuple[float, float, float]:
+def _target_pose(path: str, source: str = "colour",
+                 **kwargs) -> tuple[float, float, float]:
     """Read a perception target JSON and return ``(x, y, yaw_deg)``.
 
     The target is a top-face pose in the cell frame: its +z must point up and
-    its +x is the long axis (the known-rectangle detector and the cell-target
-    tool both emit this convention). ``CellTarget`` enforces that ``center_m``
-    and the transform translation agree within 5 mm.
+    its +x is the long axis (the known-rectangle detector and the depth
+    detector both emit this convention). ``CellTarget`` enforces that
+    ``center_m`` and the transform translation agree within 5 mm; the depth
+    source additionally applies the fail-closed gates in ``target_source``.
     """
-    target = CellTarget.from_file(path)
-    rotation = target.transform[:3, :3]
-    normal = rotation[:, 2]
-    if normal[2] < 0.9:
-        raise TransportError(
-            "target {} is not a top-face pose (normal z {:.2f})".format(
-                path, float(normal[2])))
-    yaw = math.atan2(float(rotation[1, 0]), float(rotation[0, 0]))
-    return (float(target.center_m[0]), float(target.center_m[1]),
-            math.degrees(yaw))
+    pose = load_target(path, source, **kwargs)
+    return (pose.x, pose.y, pose.yaw_deg)
 
 
 def _token(path: str | None) -> str:
@@ -533,15 +531,30 @@ def _write_report(ctx, args, status):
     """Write the optional machine-readable session report."""
     if not args.report:
         return
+    box = {
+        "x": args.box_x,
+        "y": args.box_y,
+        "yaw_deg": args.box_yaw_deg,
+        "source": args.box_target or "cli",
+        "target_source": getattr(args, "target_source", "colour"),
+    }
+    target = ctx.get("box_target")
+    if target is not None:
+        box.update({
+            "yaw_source": target.payload.get("yaw_source"),
+            "dimensions_m": target.payload.get("dimensions_m"),
+            "height_m": target.payload.get("height_m"),
+            "fill": target.payload.get("fill"),
+            "boundary_rms_mm": target.payload.get("boundary_rms_mm"),
+            "notes": list(target.notes),
+        })
     payload = {
         "stage": args.stage,
         "holder": args.holder,
         "status": "completed" if status == 0 else "failed",
         "return_code": int(status),
         "targets": {
-            "box": {"x": args.box_x, "y": args.box_y,
-                    "yaw_deg": args.box_yaw_deg,
-                    "source": args.box_target or "cli"},
+            "box": box,
             "place": {"x": args.place_x, "y": args.place_y,
                       "yaw_deg": args.place_yaw_deg,
                       "source": args.place_target or "cli"},
@@ -578,6 +591,16 @@ def main(argv=None):
     parser.add_argument("--box-yaw-deg", type=float, default=1.48)
     parser.add_argument("--box-target", default=None,
                         help="perception target JSON; overrides box x/y/yaw")
+    parser.add_argument("--target-source", choices=("colour", "depth"),
+                        default="colour",
+                        help="--box-target payload source; depth applies the "
+                             "fail-closed footprint gate")
+    parser.add_argument("--box-length", type=float, default=None,
+                        help="expected box length (m) for the depth gate")
+    parser.add_argument("--box-width", type=float, default=None,
+                        help="expected box width (m) for the depth gate")
+    parser.add_argument("--size-tolerance-m", type=float, default=0.010,
+                        help="allowed |measured - expected| size (m)")
     parser.add_argument("--place-x", type=float, default=0.2060)
     parser.add_argument("--place-y", type=float, default=0.0145)
     parser.add_argument("--place-yaw-deg", type=float, default=0.63)
@@ -606,12 +629,30 @@ def main(argv=None):
     if args.stage == "run" and args.phase != "seat":
         parser.error("--stage run always seats; --phase is only for place")
 
-    if args.box_target:
-        args.box_x, args.box_y, args.box_yaw_deg = _target_pose(
-            args.box_target)
-    if args.place_target:
-        args.place_x, args.place_y, args.place_yaw_deg = _target_pose(
-            args.place_target)
+    if args.target_source == "depth" and not args.box_target:
+        parser.error("--target-source depth requires --box-target")
+    box_target = None
+    try:
+        if args.box_target:
+            box_target = load_target(
+                args.box_target, args.target_source,
+                expected_length_m=args.box_length,
+                expected_width_m=args.box_width,
+                size_tolerance_m=args.size_tolerance_m)
+            args.box_x, args.box_y, args.box_yaw_deg = (
+                box_target.x, box_target.y, box_target.yaw_deg)
+            for note in box_target.notes:
+                print("box target note: {}".format(note), flush=True)
+            print("box target: source={} x={:.4f} y={:.4f} yaw={:.2f} deg"
+                  .format(box_target.source, box_target.x, box_target.y,
+                          box_target.yaw_deg), flush=True)
+        if args.place_target:
+            args.place_x, args.place_y, args.place_yaw_deg = _target_pose(
+                args.place_target)
+    except TransportError as error:
+        # Fail closed: a rejected target never reaches the gateway.
+        print("error: {}".format(error), flush=True)
+        return 1
 
     token = _token(args.token_file)
     if not token:
@@ -632,6 +673,7 @@ def main(argv=None):
         "contract": ContractVersion.from_dict(contract_data["contract"]),
         "contract_data": contract_data,
         "profile_hash": str(contract_data.get("profile_hash", "")),
+        "box_target": box_target,
         "started_at": datetime.datetime.now(
             datetime.timezone.utc).isoformat(),
         "timings": [],

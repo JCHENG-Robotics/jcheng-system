@@ -34,6 +34,11 @@ ROOT = Path(__file__).resolve().parents[2]
 CORE = ROOT / "ros2_ws" / "src" / "jcheng_system_core"
 if str(CORE) not in sys.path:
     sys.path.insert(0, str(CORE))
+SCRIPT_DIR = Path(__file__).resolve().parent
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
+
+from target_source import load_target  # noqa: E402
 
 from jcheng_system_core.config import RobotProfile  # noqa: E402
 from jcheng_system_core.kinematics import (  # noqa: E402
@@ -45,7 +50,6 @@ from jcheng_system_core.models import ContractVersion  # noqa: E402
 from jcheng_system_core.safety import SafetyLimits  # noqa: E402
 from jcheng_system_core.transport import (  # noqa: E402
     CellRegistry,
-    CellTarget,
     GatewayClient,
     GatewayError,
     TransportError,
@@ -125,6 +129,16 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--target", required=True,
                         help="cell target JSON from perception's cell_target.py")
+    parser.add_argument("--target-source", choices=("colour", "depth"),
+                        default="colour",
+                        help="target payload source; depth applies the "
+                             "fail-closed footprint gate")
+    parser.add_argument("--target-length", type=float, default=None,
+                        help="expected target length (m) for the depth gate")
+    parser.add_argument("--target-width", type=float, default=None,
+                        help="expected target width (m) for the depth gate")
+    parser.add_argument("--size-tolerance-m", type=float, default=0.010,
+                        help="allowed |measured - expected| size (m)")
     parser.add_argument("--cell", required=True,
                         help="measured cell registry YAML")
     parser.add_argument("--profile", default=str(DEFAULT_PROFILE))
@@ -163,7 +177,18 @@ def main(argv=None) -> int:
         profile = RobotProfile.from_file(args.profile)
         chain = ArmChain.from_file(args.kinematics)
         registry = CellRegistry.from_file(args.cell)
-        target = CellTarget.from_file(args.target)
+        target_pose = load_target(
+            args.target, args.target_source,
+            expected_length_m=args.target_length,
+            expected_width_m=args.target_width,
+            size_tolerance_m=args.size_tolerance_m)
+        target = target_pose.target
+        if not args.json:
+            for note in target_pose.notes:
+                print("target note: {}".format(note))
+            print("target: source={} x={:.4f} y={:.4f} yaw={:.2f} deg"
+                  .format(target_pose.source, target_pose.x,
+                          target_pose.y, target_pose.yaw_deg))
 
         if args.gateway is None:
             start = [float(value) for value in args.start_joints]
