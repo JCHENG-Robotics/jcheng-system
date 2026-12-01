@@ -1,0 +1,10 @@
+box target: source=colour x=0.3482 y=-0.0052 yaw=2.05 deg
+start joints_deg: [-1.91, 66.07, -63.3, 56.0, 4.4, 0.34]
+pre-position: goal base [0.4042, -0.0052, 0.0894] duration 7.63s
+descend: goal base [0.4042, -0.0052, -0.0036] duration 7.68s
+lift: goal base [0.4042, -0.0052, 0.0894] duration 6.13s
+place hover: goal base [0.262, 0.0145, 0.0894] duration 10.28s
+pre-insert: goal base [0.262, 0.0145, 0.0084] duration 10.44s
+seat: goal base [0.262, 0.0145, -0.0036] duration 3.25s
+retreat: goal base [0.262, 0.0145, 0.0894] duration 7.27s
+report: /tmp/tray_colour_dry_run.json
