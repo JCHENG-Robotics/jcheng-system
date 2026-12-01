@@ -13,7 +13,10 @@ The privileged runtime and system integration point for JCHENG Robotics.
 > in supervised sessions. On 2026-12-01 one supervised single-trial pick/place
 > sequence completed end to end (grasp, transport, seat into the printed frame,
 > release) with bus-verified motions; a later tray retry did **not** seat and is
-> recorded as failed. That is one trial each, not a repeatability or accuracy
+> recorded as failed. A measured place-slot target was then recorded at
+> `(0.19908, 0.00044)` m, yaw `0.973°`, rim 4.8 mm; it is +6.9 mm x /
+> +14.1 mm y from the old touch-fit default and must replace that default for
+> this fixture. That is one trial each, not a repeatability or accuracy
 > claim. A separate 10-trial transport-hover run completed 10/10 with a
 > bus-FK ε p95 of 0.690 mm (ε + camera η-repeat p95 0.72 mm), and a mid-motion
 > lease release held at the measured pose instead of quick-stopping. R38 is

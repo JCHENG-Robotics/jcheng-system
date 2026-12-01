@@ -66,6 +66,7 @@
 | PiPER `JOINT_STEP` executor and domain-41 goal | L1 | pass, mock — 14 executor tests + 6 tests_ros (step COMPLETED, validate, STEP_LIMIT, START_STATE, unknown joint, unsupported kind) | `tests/test_piper_executor.py`; `tests_ros/test_piper_runtime.py` |
 | PiPER supervised pick/place MVE | L5 | pass — one trial: grasp, transport, seat, release; all motions `COMPLETED` with bus verification; no repeatability or accuracy claim | `deploy/piper-cell/evidence/20261201_pick_place/` |
 | PiPER tray pick/place retry | L5 | **failed at place** — pick and lift completed, but the tray did not seat or align; no further attempt; the seating is open-loop | `deploy/piper-cell/evidence/20261201_tray_retry_pick_place/` |
+| Measured place-slot target | L5 | partial — seated-tray slot `(0.19908, 0.00044)` m, yaw `0.973°`, rim 4.8 mm; +6.9 mm x / +14.1 mm y from the old default; one seated image | `deploy/piper-cell/targets/place_slot_20261201.json`; `jcheng-perception/evidence/slot_target_20261201/` |
 | Transport hover repeatability | L5 | pass — 10/10 hovers `COMPLETED`; bus-FK ε p95 0.690 mm; ε + camera η-repeat p95 0.72 mm; not a grasp | `deploy/piper-cell/evidence/20261201_transport_repeat10/` |
 | Depth-target MVE dry run | L3 | pass, plan only — full seven-segment plan; no `/v1/motion/*` command; the translucent tray depth payload is rejected | `deploy/piper-cell/evidence/20261201_depth_target_dry_run/` |
 | PiPER close/lift gate | L1 | pass, offline — lift is refused unless the close feedback is in the accepted band | `deploy/piper-cell/evidence/20261201_close_lift_gate/`; `tests/test_piper_executor.py` |
@@ -309,6 +310,8 @@
 - The 2026-12-01 pick/place trial found and fixed a cell-to-base inversion and a
   timeout/lease bug; the fix is covered by a regression assertion, but the
   session is not a metrology result.
+- The measured place-slot target is a single seated image (partially verified);
+  it explains the old target offset but is not a repeated fixture measurement.
 - R3 streaming is offline/mock only; the production runtime and arbiter path are
   unchanged.
 - S17 used KDL rather than the vendor's TRAC-IK because no arm64 TRAC-IK package

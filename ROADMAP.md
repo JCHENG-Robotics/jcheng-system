@@ -44,6 +44,7 @@
 | First system-layer supervised PiPER trajectory | Partially verified (2026-11-29) | joint2 0→+0.02→0 rad, `COMPLETED`, `bus_verified=true`; `deploy/piper-cell/evidence/20261129_system_trajectory/` |
 | Supervised PiPER pick/place MVE (single trial) | Passed (2026-12-01, one trial) — grasp, transport, seat and release; all motions `COMPLETED` with bus verification | `deploy/piper-cell/evidence/20261201_pick_place/` |
 | Tray pick/place retry | **Failed at place (2026-12-01)** — pick/lift succeeded, but the tray did not seat or align; no further attempt | `deploy/piper-cell/evidence/20261201_tray_retry_pick_place/` |
+| Measured place-slot target | Partially verified (2026-12-01) — seated-tray slot `(0.19908, 0.00044)` m, yaw `0.973°`, rim 4.8 mm; +6.9 mm x / +14.1 mm y from the old touch-fit default, which must not be used for this fixture | `deploy/piper-cell/targets/place_slot_20261201.json`; `jcheng-perception/evidence/slot_target_20261201/` |
 | Transport hover repeatability (10 trials) | Passed (2026-12-01) — 10/10 `COMPLETED`; bus-FK ε p95 0.690 mm, ε + camera η-repeat p95 0.72 mm | `deploy/piper-cell/evidence/20261201_transport_repeat10/` |
 | Depth-target MVE dry run | Verified, plan generation only (2026-12-01) — full seven-segment plan; no motion; the translucent tray depth payload is rejected by the size gate | `deploy/piper-cell/evidence/20261201_depth_target_dry_run/` |
 | PiPER close/lift gate | Implemented, offline (2026-12-01) — lift is refused unless the close feedback is in band | `deploy/piper-cell/evidence/20261201_close_lift_gate/` |
