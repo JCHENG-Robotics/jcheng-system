@@ -12,6 +12,9 @@ admitted plans and reports.
 | `include/jcheng_rt_executor/executor_core.hpp` | Segment / Command / `ExecutorCore` |
 | `include/jcheng_rt_executor/feedback_watchdog.hpp` | fail-closed feedback watchdog |
 | `include/jcheng_rt_executor/limit_envelope.hpp` | sampled joint/velocity/acceleration envelope |
+| `include/jcheng_rt_executor/backend.hpp` | `Backend` seam + `FakeBackend` |
+| `test/test_backend.cpp` | 4 fake-backend cases |
+| `docs/ROKAE-BACKEND.md` | xCore mapping and gaps (design only) |
 | `src/executor_node.cpp` | lifecycle node: plan/hold/feedback in, report/heartbeat out |
 | `test/test_executor_core.cpp` | 12 core cases, incl. a 60 s streaming run |
 | `test/test_feedback_watchdog.cpp` | 4 watchdog cases |
@@ -32,7 +35,10 @@ admitted plans and reports.
 - a sampled limit envelope (joint range, |v|, |a|) plus plan time/position
   continuity checks, as a defence-in-depth second check;
 - feedback watchdog: no feedback is expired (fail-closed), and expiry forces a
-  HOLD/FAULT in the node when `require_feedback=true`.
+  HOLD/FAULT in the node when `require_feedback=true`;
+- backend seam: the node pushes the sampled command to a `Backend` and reports
+  its state; `FakeBackend` is the default, and a push failure or unhealthy
+  backend forces HOLD/FAULT.
 
 ## Node interface (domain 41, internal)
 
@@ -45,11 +51,14 @@ admitted plans and reports.
 | out | `~/heartbeat` | `jcheng_rt_executor_msgs/Heartbeat` |
 
 Parameters: `require_feedback` (default false in fake mode), `feedback_timeout_ms`
-(default 20), `report_divider` (10 → 100 Hz), `heartbeat_divider` (100 → 10 Hz).
+(default 20), `report_divider` (10 → 100 Hz), `heartbeat_divider` (100 → 10 Hz),
+`backend` (default `fake`; `rokae` requires the SDK build).
 
 ## What it deliberately does not do
 
 - No vendor SDK, xCore, CAN or hardware. The backend is fake.
+- No ROKAE backend is compiled yet; `docs/ROKAE-BACKEND.md` is the mapping and
+  waits for xCoreSDK 0.7.1.ar_10.
 - No real 1 kHz guarantee: the node uses an rclcpp wall timer. The measured
   `rt_max_gap_us` in the smoke run was ~1.2 ms, which is why this is a smoke
   node, not the RT path.
