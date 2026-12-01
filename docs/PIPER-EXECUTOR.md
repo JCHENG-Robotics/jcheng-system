@@ -1,11 +1,11 @@
 # PiPER X trajectory executor — offline core (P3 3c)
 
 > Status: **offline core + bridge + HTTP gateway stack + domain-41 runtime
-> node + executable HTTP gateway + manual-start deploy unit + mock/ROS tests**,
-> 2026-11-29. Not installed, not started and not run on hardware. No hardware
-> motion is authorized by this document. The operator-side adapter has a
-> separate, already-run hardware prototype
-> (`~/Projects/orin-ecosystem-deploy-2026-11/piper/piper_adapter`).
+> node + executable HTTP gateway + manual-start deploy unit + mock/ROS tests +
+> non-certified supplementary-stop label**, 2026-12-01. Not installed, not
+> started and not run on hardware. No hardware motion is authorized by this
+> document. The operator-side adapter has a separate, already-run hardware
+> prototype (`~/Projects/orin-ecosystem-deploy-2026-11/piper/piper_adapter`).
 
 ## 1. What this change adds
 
@@ -15,6 +15,7 @@
 | `ros2_ws/src/jcheng_vendor/jcheng_vendor/piper_executor.py` | ROS-free `JOINT_TRAJECTORY` executor with per-point CAN confirmation and outcome semantics |
 | `ros2_ws/src/jcheng_vendor/jcheng_vendor/piper_bridge.py` | Follower-only `PiperCanBridge`: adapts `PiperControlBus` to the executor protocol and caches the last feedback state |
 | `ros2_ws/src/jcheng_vendor/jcheng_vendor/piper_stack.py` | HTTP gateway composition root: `PiperStack` / `PiperGatewayHardware` over `GatewayApp` |
+| `ros2_ws/src/jcheng_vendor/jcheng_vendor/piper_supplementary_stop.py` | Host-side label for the non-certified external `0x150` stop; sends no frames |
 | `ros2_ws/src/jcheng_vendor/jcheng_vendor/piper_gateway_node.py` | Executable HTTP gateway process (`jcheng_piper_gateway`): token + `enable_motion` gate, loopback only, `DISARMED` at start |
 | `ros2_ws/src/jcheng_vendor/jcheng_vendor/piper_runtime_node.py` | Domain-41 DDS runtime: `ExecuteMotion` action + authority/safety services over `PiperStack`, gated by `vendor_gate` |
 | `deploy/piper-cell/piper-gateway*.{service,sh}` | Manual-start unit, run script and installer; never enabled at boot |
@@ -159,6 +160,46 @@ The fix:
 Hardware validation is pending arm recovery. Evidence:
 `deploy/piper-cell/evidence/20261129_stop_path_failure/`.
 
+### 6.2 Supplementary external stop (2026-12-01, non-certified)
+
+An external physical E-stop may be wired to a controller that sends CAN
+`0x150` with `emergency_stop=0x01` at 20–50 Hz. The arm reports
+`arm_status=0x01` on `0x2A1`. The host does not send the stop; it labels the
+state and latches it:
+
+- `piper_supplementary_stop.py` owns the fixed label
+  `supplementary stop (non-certified, not a safety function)`.
+- `PiperStack.sync_state` latches `SAFETY_FAULT` with that message and raises.
+  A generic non-normal `arm_status` still uses the plain fault message.
+- `PiperTrajectoryExecutor._read` raises `SAFETY_FAULT` with the same message;
+  the no-state `_unknown` path then holds if possible and falls back to the
+  `0x150=0x01` quick stop only when the hold fails.
+- The host deliberately has no `0x150=0x02` or `0x471` auto-path. `0x02` can
+  replay the pending target (34.455° in 0.6 s on 2026-11-29); recovery is
+  manual: release the button, clear the pending target, send `0x02`, verify
+  `arm_status=0`, send `0x471` to enable, then re-arm.
+
+Why it is not certified:
+
+- ISO 13850 / IEC 60204-1 require an E-stop to be a category 0 or category 1
+  stop; category 2 is not permitted. `0x150` is a damping stop, not a
+  controlled stop to standstill, and it does not remove power.
+- The arm has no brakes, no STO, no dual-channel safety input and no
+  safety-rated position/velocity monitor. The 2026-11-29 in-flight test
+  measured about 34° of sag on j4/j5.
+- A safety relay or certified button can be a component of a certified
+  circuit, but it cannot make this firmware response a safety function. The
+  host record therefore stays `non-certified`; a certification claim needs a
+  separate, scoped evidence record.
+
+External controller requirements (supplementary channel only):
+
+- Standard 11-bit `0x150`, DLC 8, data `01 00 00 00 00 00 00 00`, 1 Mbps.
+- Latching E-stop with N.C. contacts; repeated `0x01` frames while latched.
+- Never send `0x02` or `0x471`; never auto-reset.
+- Independent supply and watchdog; check the CAN termination before adding a
+  third node.
+
 ## 7. Not in this change
 
 - No hardware validation of the hold-at-measured stop; the arm is in
@@ -166,6 +207,9 @@ Hardware validation is pending arm recovery. Evidence:
 - The vendor `emergency_stop=0x02` resume is never used by the executor;
   clearing a still-pending target before a resume remains a manual recovery
   step.
+- No hardware test or certification of the supplementary external stop; the
+  offline tests only prove the host label/latch and the absence of an auto
+  `0x02`/`0x471` path.
 - No gripper trajectory, multi-chain addressing or MoveIt execution.
 
 ## 8. Integration plan

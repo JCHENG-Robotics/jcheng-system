@@ -36,6 +36,10 @@ from .piper_readonly import (
     CTRL_MODE_STANDBY,
     PiperChannelState,
 )
+from .piper_supplementary_stop import (
+    is_active as supplementary_stop_active,
+    message as supplementary_stop_message,
+)
 
 
 class PiperGatewayHardware:
@@ -230,6 +234,13 @@ class PiperStack:
             self.safety.latch(ErrorCode.SAFETY_FAULT, message)
             raise MotionRejected(ErrorCode.SAFETY_FAULT, message)
         if status.is_fault:
+            if supplementary_stop_active(status):
+                message = supplementary_stop_message(status)
+                # The gateway ticks sync_state while the external button is
+                # latched; do not append the same message on every poll.
+                if message not in self.safety.current_state().violations:
+                    self.safety.latch(ErrorCode.SAFETY_FAULT, message)
+                raise MotionRejected(ErrorCode.SAFETY_FAULT, message)
             message = (
                 f"PiPER arm_status=0x{status.arm_status:02X} "
                 f"err_code=0x{status.err_code:04X}"

@@ -48,6 +48,10 @@ from .piper_readonly import (
     CTRL_MODE_STANDBY,
     PiperChannelState,
 )
+from .piper_supplementary_stop import (
+    is_active as supplementary_stop_active,
+    message as supplementary_stop_message,
+)
 
 TRAJECTORY_KIND = "JOINT_TRAJECTORY"
 TRAJECTORY_PROFILES = {"moveit", "fast"}
@@ -241,6 +245,11 @@ class PiperTrajectoryExecutor:
         if not state.complete or state.status is None:
             raise MotionRejected(ErrorCode.STATE_STALE, "incomplete PiPER feedback")
         if state.status.is_fault:
+            if supplementary_stop_active(state.status):
+                raise MotionRejected(
+                    ErrorCode.SAFETY_FAULT,
+                    supplementary_stop_message(state.status),
+                )
             raise MotionRejected(
                 ErrorCode.SAFETY_FAULT,
                 f"PiPER fault {state.status.arm_status_name} "

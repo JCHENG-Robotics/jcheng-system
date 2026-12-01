@@ -266,6 +266,13 @@ class PiperControlBus:
         return self.send_joint_targets(self._last_target)
 
     def quick_stop(self) -> int:
+        """Send ``0x150 emergency_stop=0x01``. Never requires a lease.
+
+        ``0x150 emergency_stop=0x02`` is intentionally not exposed: on this
+        firmware it can replay the still-pending target. Recovery is a manual
+        procedure, not an automatic exit.
+        """
+
         return self.send_frame(CAN_ID_MOTION_CTRL_1, encode_quick_stop())
 
     # -- receive -----------------------------------------------------------
