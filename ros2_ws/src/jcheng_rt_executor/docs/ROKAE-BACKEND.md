@@ -2,15 +2,20 @@
 
 The donor repository is the same dual-AR5 hardware that this ecosystem plans
 (user-confirmed 2026-12-01). This note maps its xCore call sequence onto the
-`Backend` interface in `backend.hpp`. **No vendor code is compiled or claimed
-here**: xCoreSDK 0.7.1.ar_10 is not installed on the build host, so the real
-backend remains a design until the SDK is available.
+`Backend` interface in `backend.hpp`.
+
+**Status 2026-12-01**: the read-only slice (`RokaeBackend` +
+`rokae_readonly_probe`) is implemented and was compiled and run on ti5robot
+against both arms (`AR5-5_0.8L-W4C1C5`, `AR5-5_0.8R-W4C1C5`, controller
+`3.2.1.C224.20260731`, xCoreSDK `0.7.1.ar_10`). It connects, reads NRT joint
+state and disconnects; no power, no motion. The realtime slice
+(`start`/`push`/`hold`) remains a design until target qualification.
 
 ## Interface mapping
 
 | `Backend` method | Donor xCore sequence | Notes |
 |---|---|---|
-| `connect` | `rokae::ArRobot(remote_ip, local_ip)`; `robotInfo().joint_num == 7`; `setOperateMode(automatic)`; `setPowerState(true)` | one `ArRobot` per arm; do not power on during connect if a read-only mode is wanted |
+| `connect` | `rokae::ArRobot(remote_ip, local_ip)`; `robotInfo().joint_num == 7`; NRT `jointPos/jointVel/jointTorque` | read-only connect stops here; it does **not** call `setOperateMode`/`powerOn`. The donor's power/operate sequence belongs to the realtime slice. |
 | `start` | `setRtNetworkTolerance(20%)`; `setMotionControlMode(RtCommand, autoPowerOff=false)`; `getRtMotionController()`; `setFilterLimit`; `startReceiveRobotState(1/2/4/8 ms)`; `setControlLoop(cb, prio, false)`; `startMove(...)`; `startLoop()` | donor uses a fixed 1 kHz period; `startMove`/`startLoop` return codes are unchecked in the donor and must be checked here |
 | `push` | push a `Command` into the RT ring; the 1 kHz callback samples quintic and builds `JointPosition` | no allocation, no locks, no ROS calls in the callback |
 | `state` | seqlock-style mailbox: `q`, `dq`, `tau`, `q_c`, `dq_c`, `tau_c`, `tcp` | timestamp is the host monotonic sample time; quality is explicit |
