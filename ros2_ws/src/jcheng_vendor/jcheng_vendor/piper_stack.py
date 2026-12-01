@@ -69,6 +69,17 @@ class PiperGatewayHardware:
     def send_joint_targets(self, joints_mdeg: tuple[int, ...]) -> int:
         return self._bridge.send_joint_targets(joints_mdeg)
 
+    def send_gripper(
+        self,
+        angle_001mm: int,
+        effort_001nm: int,
+        status_code: int = 0x01,
+        set_zero: int = 0x00,
+    ) -> int:
+        return self._bridge.send_gripper(
+            angle_001mm, effort_001nm, status_code, set_zero
+        )
+
     def read_state(self, timeout_s: float = 0.2) -> PiperChannelState:
         try:
             state = self._bridge.read_state(timeout_s)
