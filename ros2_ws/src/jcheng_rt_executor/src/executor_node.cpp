@@ -18,6 +18,7 @@
 #include "rclcpp/rclcpp.hpp"
 #include "rclcpp_lifecycle/lifecycle_node.hpp"
 
+#include "jcheng_rt_executor/backend.hpp"
 #include "jcheng_rt_executor/executor_core.hpp"
 #include "jcheng_rt_executor/feedback_watchdog.hpp"
 #include "jcheng_rt_executor_msgs/msg/execution_plan.hpp"
@@ -29,6 +30,9 @@
 namespace {
 
 using CallbackReturn = rclcpp_lifecycle::node_interfaces::LifecycleNodeInterface::CallbackReturn;
+using jcheng_rt_executor::Backend;
+using jcheng_rt_executor::BackendState;
+using jcheng_rt_executor::Command;
 using jcheng_rt_executor::ExecutorCore;
 using jcheng_rt_executor::FeedbackWatchdog;
 using jcheng_rt_executor::Joints;
@@ -49,6 +53,7 @@ class ExecutorNode : public rclcpp_lifecycle::LifecycleNode {
     declare_parameter<int>("feedback_timeout_ms", 20);
     declare_parameter<int>("report_divider", 10);
     declare_parameter<int>("heartbeat_divider", 100);
+    declare_parameter<std::string>("backend", "fake");
 
     plan_sub_ = create_subscription<Plan>(
         "~/plan", rclcpp::QoS(10).reliable(),
@@ -66,6 +71,16 @@ class ExecutorNode : public rclcpp_lifecycle::LifecycleNode {
   }
 
   CallbackReturn on_configure(const rclcpp_lifecycle::State&) override {
+    const auto backend_name = get_parameter("backend").as_string();
+    if (backend_name == "fake") {
+      backend_ = jcheng_rt_executor::make_fake_backend();
+    } else {
+      RCLCPP_ERROR(get_logger(), "unsupported backend '%s'; only 'fake' is built",
+                   backend_name.c_str());
+      return CallbackReturn::FAILURE;
+    }
+    backend_state_ = {};
+
     require_feedback_ = get_parameter("require_feedback").as_bool();
     report_divider_ = std::max(1, static_cast<int>(get_parameter("report_divider").as_int()));
     heartbeat_divider_ =
@@ -85,6 +100,14 @@ class ExecutorNode : public rclcpp_lifecycle::LifecycleNode {
     callback_count_ = 0;
     report_counter_ = 0;
     heartbeat_counter_ = 0;
+
+    std::string error;
+    if (!backend_ || !backend_->connect(&error) || !backend_->start(&error)) {
+      RCLCPP_ERROR(get_logger(), "backend start failed: %s", error.c_str());
+      fault_ = true;
+      return CallbackReturn::FAILURE;
+    }
+
     timer_ = create_wall_timer(std::chrono::milliseconds(1), [this] { tick(); });
     RCLCPP_INFO(get_logger(), "active: 1 kHz wall timer (fake backend, no SDK)");
     return CallbackReturn::SUCCESS;
@@ -95,6 +118,11 @@ class ExecutorNode : public rclcpp_lifecycle::LifecycleNode {
       timer_->cancel();
       timer_.reset();
     }
+    if (backend_) {
+      std::string error;
+      backend_->hold(&error);
+      backend_->stop();
+    }
     core_.hold(core_.epoch() + 1);
     publish_report(Report::STATE_HOLD);
     RCLCPP_INFO(get_logger(), "deactivated: held at epoch %lu",
@@ -104,6 +132,11 @@ class ExecutorNode : public rclcpp_lifecycle::LifecycleNode {
 
   CallbackReturn on_cleanup(const rclcpp_lifecycle::State&) override {
     timer_.reset();
+    if (backend_) {
+      backend_->disconnect();
+      backend_.reset();
+    }
+    backend_state_ = {};
     core_ = ExecutorCore(kCycleNs, kMaxDebtCycles);
     watchdog_.reset();
     fault_ = false;
@@ -180,13 +213,38 @@ class ExecutorNode : public rclcpp_lifecycle::LifecycleNode {
     if (require_feedback_ && !fault_ && watchdog_.expired(now_ns)) {
       fault_ = true;
       core_.hold(core_.epoch() + 1);
+      if (backend_) {
+        std::string error;
+        backend_->hold(&error);
+      }
       RCLCPP_ERROR(get_logger(), "feedback watchdog expired; HOLD at epoch %lu",
                    static_cast<unsigned long>(core_.hold_epoch()));
       publish_report(Report::STATE_FAULT);
       return;
     }
 
-    (void)core_.tick(now_ns);
+    const Command command = core_.tick(now_ns);
+    if (backend_) {
+      std::string error;
+      if (!backend_->push(command, &error)) {
+        fault_ = true;
+        core_.hold(core_.epoch() + 1);
+        backend_->hold(&error);
+        RCLCPP_ERROR(get_logger(), "backend push failed: %s", error.c_str());
+        publish_report(Report::STATE_FAULT);
+        return;
+      }
+      backend_state_ = backend_->state();
+      if (!backend_->healthy()) {
+        fault_ = true;
+        core_.hold(core_.epoch() + 1);
+        backend_->hold(&error);
+        RCLCPP_ERROR(get_logger(), "backend unhealthy; HOLD at epoch %lu",
+                     static_cast<unsigned long>(core_.hold_epoch()));
+        publish_report(Report::STATE_FAULT);
+        return;
+      }
+    }
 
     if (++report_counter_ >= report_divider_) {
       report_counter_ = 0;
@@ -239,10 +297,16 @@ class ExecutorNode : public rclcpp_lifecycle::LifecycleNode {
     r.completed = core_.completed();
     r.hold_applied_epoch = core_.hold_epoch();
     r.fault_code = fault_ ? 1 : 0;
-    r.measured_q = core_.last_command().q;
-    r.measured_stamp_ns = static_cast<std::uint64_t>(last_tick_ns_.value_or(0));
-    // Fake backend: this is the last commanded position, not a measurement.
-    r.measured_quality = 0;
+    if (backend_state_.connected) {
+      r.measured_q = backend_state_.q;
+      r.measured_stamp_ns = static_cast<std::uint64_t>(backend_state_.stamp_ns);
+      r.measured_quality = backend_state_.quality;
+    } else {
+      r.measured_q = core_.last_command().q;
+      r.measured_stamp_ns = static_cast<std::uint64_t>(last_tick_ns_.value_or(0));
+      // No backend measurement: quality 0 means "unknown", never "measured".
+      r.measured_quality = 0;
+    }
     report_pub_->publish(r);
   }
 
@@ -253,6 +317,8 @@ class ExecutorNode : public rclcpp_lifecycle::LifecycleNode {
   }
 
   ExecutorCore core_{kCycleNs, kMaxDebtCycles};
+  std::unique_ptr<Backend> backend_;
+  BackendState backend_state_{};
   FeedbackWatchdog watchdog_;
   bool require_feedback_{false};
   bool fault_{false};

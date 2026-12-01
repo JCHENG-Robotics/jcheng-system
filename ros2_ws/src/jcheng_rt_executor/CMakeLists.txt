@@ -42,6 +42,10 @@ if(BUILD_TESTING)
   add_executable(test_limit_envelope test/test_limit_envelope.cpp)
   target_link_libraries(test_limit_envelope jcheng_rt_executor_core)
   add_test(NAME limit_envelope COMMAND test_limit_envelope)
+
+  add_executable(test_backend test/test_backend.cpp)
+  target_link_libraries(test_backend jcheng_rt_executor_core)
+  add_test(NAME backend COMMAND test_backend)
 endif()
 
 install(DIRECTORY include/ DESTINATION include)

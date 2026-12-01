@@ -24,7 +24,11 @@ All notable changes to this project are documented here. Format based on
   Python session cases pass; a loopback smoke verified plan -> report
   (`state=1`) and hold -> `state=2`, `hold_applied_epoch=2`. R3e2 adds a
   test-only rclpy loopback (`tests_ros/test_streaming_loopback.py`): a real C++
-  node and `StreamingSession` complete a plan and abort on hold.
+  node and `StreamingSession` complete a plan and abort on hold. R3f adds a
+  `Backend` seam and `FakeBackend`; the node pushes each sampled command and
+  uses the backend state, with push failure or an unhealthy backend forcing
+  HOLD/FAULT. `docs/ROKAE-BACKEND.md` maps the donor xCore sequence and its
+  gaps; the real backend waits for xCoreSDK 0.7.1.ar_10.
   No vendor SDK, hardware or production runtime/VLA wiring is included yet; the
   wall timer is a smoke path, not an RT guarantee.
 
