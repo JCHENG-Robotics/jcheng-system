@@ -18,6 +18,15 @@ registry is the measured `config/cell_piper_x.yaml` (read as data, not
 imported). No vendor topic, device, DDS domain or second motion origin is
 added.
 
+The target may also be a top-camera depth payload
+(`jcheng-perception/scripts/depth_target.py --json`). Pass
+`--target-source depth`: the shared `deploy/piper-cell/target_source.py`
+requires the `depth_top_rectangle` frame and applies the fail-closed footprint
+gate (cell window, 50..300 mm footprint, 5..150 mm height, `fill >= 0.50`,
+`boundary_rms_mm <= 25`, known `yaw_source`) before any gateway call. A
+rejected payload stops the client; it never falls back to a colour seed or a
+CLI pose. The colour path is unchanged.
+
 ## 2. Flow
 
 1. Load the cell registry, profile and kinematic chain.

@@ -1,0 +1,90 @@
+{
+  "finished_at": "2026-12-01T09:39:48.030918+00:00",
+  "holder": "jericho",
+  "return_code": 0,
+  "stage": "run",
+  "started_at": "2026-12-01T09:39:47.785441+00:00",
+  "status": "completed",
+  "targets": {
+    "box": {
+      "boundary_rms_mm": 16.9634368940573,
+      "dimensions_m": [
+        0.11070036543129558,
+        0.07270729689680408
+      ],
+      "fill": 0.8927536231884058,
+      "height_m": 0.03660464679229898,
+      "notes": [],
+      "source": "/tmp/p2-depth-box-target.json",
+      "target_source": "depth",
+      "x": 0.2787300014169288,
+      "y": 0.22251769723441084,
+      "yaw_deg": 10.041436250359299,
+      "yaw_source": "side_wall"
+    },
+    "place": {
+      "source": "cli",
+      "x": 0.206,
+      "y": 0.0145,
+      "yaw_deg": 0.63
+    }
+  },
+  "timings": [
+    {
+      "duration_s": 7.544,
+      "elapsed_ms": 56.227,
+      "label": "pre-position",
+      "max_position_error_mm": 0.004,
+      "phase": "plan",
+      "points": 11
+    },
+    {
+      "duration_s": 7.687,
+      "elapsed_ms": 23.132,
+      "label": "descend",
+      "max_position_error_mm": 0.226,
+      "phase": "plan",
+      "points": 9
+    },
+    {
+      "duration_s": 6.139,
+      "elapsed_ms": 17.39,
+      "label": "lift",
+      "max_position_error_mm": 0.395,
+      "phase": "plan",
+      "points": 7
+    },
+    {
+      "duration_s": 10.048,
+      "elapsed_ms": 53.891,
+      "label": "place hover",
+      "max_position_error_mm": 0.002,
+      "phase": "plan",
+      "points": 11
+    },
+    {
+      "duration_s": 10.478,
+      "elapsed_ms": 17.808,
+      "label": "pre-insert",
+      "max_position_error_mm": 0.371,
+      "phase": "plan",
+      "points": 7
+    },
+    {
+      "duration_s": 3.247,
+      "elapsed_ms": 14.637,
+      "label": "seat",
+      "max_position_error_mm": 0.012,
+      "phase": "plan",
+      "points": 6
+    },
+    {
+      "duration_s": 7.269,
+      "elapsed_ms": 17.474,
+      "label": "retreat",
+      "max_position_error_mm": 0.492,
+      "phase": "plan",
+      "points": 7
+    }
+  ]
+}

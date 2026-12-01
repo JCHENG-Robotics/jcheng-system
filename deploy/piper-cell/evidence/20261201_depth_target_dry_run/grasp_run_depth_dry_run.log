@@ -1,0 +1,10 @@
+box target: source=depth x=0.2787 y=0.2225 yaw=10.04 deg
+start joints_deg: [-1.91, 66.07, -63.3, 56.0, 4.4, 0.34]
+pre-position: goal base [0.3347, 0.2225, 0.0894] duration 7.54s
+descend: goal base [0.3347, 0.2225, -0.0036] duration 7.69s
+lift: goal base [0.3347, 0.2225, 0.0894] duration 6.14s
+place hover: goal base [0.262, 0.0145, 0.0894] duration 10.05s
+pre-insert: goal base [0.262, 0.0145, 0.0084] duration 10.48s
+seat: goal base [0.262, 0.0145, -0.0036] duration 3.25s
+retreat: goal base [0.262, 0.0145, 0.0894] duration 7.27s
+report: deploy/piper-cell/evidence/20261201_depth_target_dry_run/grasp_run_depth_dry_run.json

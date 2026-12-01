@@ -235,8 +235,13 @@ be released.
 `jcheng-perception/scripts/cell_target.py`), the measured cell registry and the
 Cartesian planner into a bounded `JOINT_TRAJECTORY` and submits it through the
 gateway. Default is plan-only; `--execute` needs the arm confirmation phrase.
-The first supervised hover ran on 2026-12-01 (post-state TCP error 0.35 mm;
-`evidence/20261201_transport_mve/`). See
+The target may also be a depth top-face payload
+(`jcheng-perception/scripts/depth_target.py --json`): pass
+`--target-source depth` and the shared `target_source.py` parser applies the
+fail-closed footprint gate (cell window, 50..300 mm footprint, 5..150 mm
+height, fill >= 0.50, boundary RMS <= 25 mm) before any gateway call. The
+colour path is unchanged. The first supervised hover ran on 2026-12-01
+(post-state TCP error 0.35 mm; `evidence/20261201_transport_mve/`). See
 [`../../docs/TRANSPORT-MVE.md`](../../docs/TRANSPORT-MVE.md).
 
 The §7 stop-path warning still applies to any motion: the hold-at-measured fix
@@ -261,6 +266,15 @@ trial, not a repeatability or accuracy claim.
   same fields, so the MVE parser is unchanged. The 2026-12-01 paired
   search -> dry-run evidence is in
   [`evidence/20261201_pick_place_dry_run/`](evidence/20261201_pick_place_dry_run/).
+- `--target-source depth` (with `--box-target`) accepts the top-camera depth
+  payload (`scripts/depth_target.py --json`). `target_source.py` requires the
+  `depth_top_rectangle` frame, a 50..300 mm footprint, a 5..150 mm height,
+  `fill >= 0.50`, `boundary_rms_mm <= 25`, a known `yaw_source`, and the
+  centre inside the cell window; a rejected target stops before the gateway
+  and never falls back to the colour seed or a CLI pose.
+  `--box-length/--box-width` optionally pin the expected tray size. The
+  2026-12-01 depth-target dry-run (seven segments, no motion) is in
+  [`evidence/20261201_depth_target_dry_run/`](evidence/20261201_depth_target_dry_run/).
 - `--stage run` runs `recover -> pick -> place` as one supervised session;
   `--stage pick`/`place` remain available for staged sessions. `recover` keeps
   its existing behaviour: it resets a latched stop, arms the system, steps
