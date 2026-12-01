@@ -219,3 +219,16 @@ def test_session_report_records_targets_and_timings(tmp_path: Path):
     assert payload["targets"]["box"]["source"] == "box.json"
     assert payload["targets"]["place"]["source"] == "cli"
     assert payload["timings"][0]["phase"] == "plan"
+
+
+def test_execute_returns_none_when_the_motion_is_not_completed():
+    class FakeClient:
+        def __init__(self, outcome):
+            self.outcome = outcome
+
+        def execute(self, command):
+            return {"outcome": self.outcome, "reason_code": "", "message": ""}
+
+    assert grasp._execute(FakeClient("UNKNOWN"), object(), "lift") is None
+    completed = grasp._execute(FakeClient("COMPLETED"), object(), "lift")
+    assert completed["outcome"] == "COMPLETED"
