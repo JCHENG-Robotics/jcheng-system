@@ -8,6 +8,13 @@ All notable changes to this project are documented here. Format based on
 
 ### Added
 
+- ROKAE xCore read-only backend (2026-12-01): `RokaeBackend` connects, reads
+  NRT joint position/velocity/torque and disconnects; `rokae_readonly_probe` is
+  a standalone probe gated by `JCHENG_ENABLE_ROKAE`. Verified on ti5robot
+  against both `AR5-5_0.8L/R-W4C1C5` controllers (SDK 0.7.1.ar_10, joint state
+  read, no power or motion). `start`/`push`/`hold` remain disabled until the
+  realtime slice is implemented and qualified.
+
 - Depth target source for the PiPER-cell MVEs (2026-12-01):
   `deploy/piper-cell/target_source.py` parses a perception target with
   `--target-source colour|depth` and applies a fail-closed footprint gate to

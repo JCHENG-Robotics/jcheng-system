@@ -27,6 +27,32 @@ ament_target_dependencies(executor_node
   jcheng_rt_executor_msgs)
 install(TARGETS executor_node DESTINATION lib/${PROJECT_NAME})
 
+# Optional read-only ROKAE xCore backend. It never powers or starts the 1 kHz
+# loop; it exists to validate connect/read/disconnect on the target host.
+option(JCHENG_ENABLE_ROKAE "Build the ROKAE xCore read-only backend" OFF)
+if(JCHENG_ENABLE_ROKAE)
+  set(ROKAE_SDK_ROOT "" CACHE PATH "Path to librokae-v0.7.1.ar_10")
+  find_file(ROKAE_XCORE_LIB NAMES libxCoreSDK.so.0.7.1
+    PATHS "${ROKAE_SDK_ROOT}/lib/Linux/aarch64" NO_DEFAULT_PATH)
+  find_library(ROKAE_XMATE_LIB NAMES xMateModel
+    PATHS "${ROKAE_SDK_ROOT}/lib/Linux/aarch64" NO_DEFAULT_PATH)
+  find_library(ROKAE_KDL_LIB NAMES orocos-kdl)
+  if(NOT ROKAE_XCORE_LIB OR NOT ROKAE_XMATE_LIB OR NOT ROKAE_KDL_LIB)
+    message(FATAL_ERROR
+      "JCHENG_ENABLE_ROKAE requires ROKAE_SDK_ROOT with xCoreSDK 0.7.1, xMateModel and orocos-kdl")
+  endif()
+  add_library(jcheng_rt_executor_rokae STATIC src/rokae_backend.cpp)
+  target_link_libraries(jcheng_rt_executor_rokae PUBLIC jcheng_rt_executor_core)
+  target_include_directories(jcheng_rt_executor_rokae PRIVATE
+    "${ROKAE_SDK_ROOT}/include" "${ROKAE_SDK_ROOT}/external" /usr/include/eigen3)
+  target_compile_definitions(jcheng_rt_executor_rokae PUBLIC JCHENG_HAVE_ROKAE)
+  target_link_libraries(jcheng_rt_executor_rokae PUBLIC
+    "${ROKAE_XCORE_LIB}" "${ROKAE_XMATE_LIB}" "${ROKAE_KDL_LIB}" pthread)
+  add_executable(rokae_readonly_probe tools/rokae_readonly_probe.cpp)
+  target_link_libraries(rokae_readonly_probe PRIVATE jcheng_rt_executor_rokae)
+  install(TARGETS rokae_readonly_probe DESTINATION lib/${PROJECT_NAME})
+endif()
+
 include(CTest)
 if(BUILD_TESTING)
   add_executable(test_executor_core test/test_executor_core.cpp)
