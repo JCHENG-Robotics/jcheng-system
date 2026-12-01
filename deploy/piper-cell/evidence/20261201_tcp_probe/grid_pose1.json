@@ -1,0 +1,67 @@
+{
+  "poses": [
+    {
+      "pose": 1,
+      "commanded_cell_m": [
+        0.26,
+        -0.17,
+        0.1
+      ],
+      "plan": {
+        "duration_s": 22.342,
+        "points": 11,
+        "max_residual_mm": 0.105
+      },
+      "outcome": "COMPLETED",
+      "reason": "OK",
+      "bus_epsilon_mm": 0.206,
+      "after_positions_deg": [
+        -28.283,
+        100.382,
+        -81.343,
+        75.901,
+        0.0,
+        -28.222
+      ],
+      "frame": "pose_01.png",
+      "tips": {
+        "a": {
+          "pixel": [
+            120.5,
+            201.4
+          ],
+          "cell_m": [
+            0.2147,
+            -0.27014
+          ],
+          "columns": 10,
+          "mask_px": 1878
+        },
+        "b": {
+          "pixel": [
+            207.0,
+            197.94
+          ],
+          "cell_m": [
+            0.21893,
+            -0.14213
+          ],
+          "columns": 17,
+          "mask_px": 1007
+        }
+      },
+      "measured_cell_m": [
+        0.21682,
+        -0.20614
+      ],
+      "error_mm": [
+        -43.19,
+        -36.13
+      ],
+      "distance_mm": 56.31,
+      "jaw_yaw_deg": 88.11,
+      "elapsed_s": 23.31,
+      "ok": true
+    }
+  ]
+}

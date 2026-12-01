@@ -1,0 +1,13 @@
+{
+  "gripper_open_before": 0.0,
+  "gripper_closed": 0.0,
+  "gripper_open_after": 0.0,
+  "joints_deg": [
+    -28.283,
+    100.382,
+    -81.343,
+    75.901,
+    0.0,
+    -28.222
+  ]
+}

@@ -1,0 +1,39 @@
+{
+  "stage": "stop",
+  "start_deg": [
+    -1.997,
+    0.426,
+    -0.707,
+    7.808,
+    -1.064,
+    1.558
+  ],
+  "stop_deg": [
+    -1.644,
+    0.426,
+    -0.707,
+    7.808,
+    -1.064,
+    1.558
+  ],
+  "hold_deg": [
+    -1.644,
+    0.426,
+    -0.707,
+    7.808,
+    -1.064,
+    1.558
+  ],
+  "joint1_delta_deg": 0.353,
+  "other_delta_deg": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0
+  ],
+  "hold_drift_deg": 0.0,
+  "outcome": "ABORTED",
+  "reason": "SAFETY_STOP_LATCHED",
+  "pass": true
+}

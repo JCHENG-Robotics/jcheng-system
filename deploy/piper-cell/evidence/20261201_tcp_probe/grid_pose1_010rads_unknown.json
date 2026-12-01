@@ -1,0 +1,20 @@
+{
+  "poses": [
+    {
+      "pose": 1,
+      "commanded_cell_m": [
+        0.26,
+        -0.17,
+        0.1
+      ],
+      "plan": {
+        "duration_s": 17.442,
+        "points": 11,
+        "max_residual_mm": 0.207
+      },
+      "outcome": "UNKNOWN",
+      "reason": "MOTION_OUTCOME_UNKNOWN",
+      "ok": false
+    }
+  ]
+}

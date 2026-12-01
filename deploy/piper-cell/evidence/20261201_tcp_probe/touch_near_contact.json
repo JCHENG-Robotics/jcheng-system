@@ -1,0 +1,53 @@
+{
+  "steps": [
+    {
+      "step": 0,
+      "label": "step",
+      "goal_cell_m": [
+        0.30628,
+        -0.12218,
+        0.00114
+      ],
+      "outcome": "COMPLETED",
+      "reason": "OK",
+      "message": "bus verified final target",
+      "duration_s": 0.5,
+      "fk_tcp_cell_m": [
+        0.30596,
+        -0.12207,
+        0.00168
+      ],
+      "joints_deg": [
+        -18.637,
+        110.986,
+        -74.876,
+        58.894,
+        0.0,
+        -18.642
+      ],
+      "frame": "touch_00.png",
+      "tips": {
+        "a": {
+          "pixel": [
+            201.6,
+            300.9
+          ],
+          "table_xy": [
+            0.3268,
+            -0.16144
+          ]
+        },
+        "b": {
+          "pixel": [
+            275.0,
+            290.8
+          ],
+          "table_xy": [
+            0.31698,
+            -0.05464
+          ]
+        }
+      }
+    }
+  ]
+}

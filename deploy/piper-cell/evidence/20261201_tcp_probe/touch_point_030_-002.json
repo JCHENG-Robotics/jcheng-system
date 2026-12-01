@@ -1,0 +1,200 @@
+{
+  "steps": [
+    {
+      "step": 0,
+      "label": "step",
+      "goal_cell_m": [
+        0.29966,
+        -0.02003,
+        0.0899
+      ],
+      "outcome": "COMPLETED",
+      "reason": "OK",
+      "message": "bus verified final target",
+      "duration_s": 0.89,
+      "fk_tcp_cell_m": [
+        0.29963,
+        -0.02003,
+        0.09032
+      ],
+      "joints_deg": [
+        -3.224,
+        100.159,
+        -79.003,
+        73.767,
+        0.0,
+        -3.212
+      ],
+      "frame": "touch_00.png",
+      "tips": {
+        "a": {
+          "pixel": [
+            246.0,
+            262.0
+          ],
+          "table_xy": [
+            0.26102,
+            -0.10097
+          ]
+        },
+        "b": {
+          "pixel": [
+            320.5,
+            261.6
+          ],
+          "table_xy": [
+            0.26852,
+            0.01598
+          ]
+        }
+      }
+    },
+    {
+      "step": 1,
+      "label": "step",
+      "goal_cell_m": [
+        0.29963,
+        -0.02003,
+        0.08032
+      ],
+      "outcome": "COMPLETED",
+      "reason": "OK",
+      "message": "bus verified final target",
+      "duration_s": 0.83,
+      "fk_tcp_cell_m": [
+        0.30034,
+        -0.02007,
+        0.081
+      ],
+      "joints_deg": [
+        -3.224,
+        100.618,
+        -77.616,
+        71.823,
+        0.0,
+        -3.212
+      ],
+      "frame": "touch_01.png",
+      "tips": {
+        "a": {
+          "pixel": [
+            246.5,
+            265.4
+          ],
+          "table_xy": [
+            0.26766,
+            -0.09978
+          ]
+        },
+        "b": {
+          "pixel": [
+            320.0,
+            261.7
+          ],
+          "table_xy": [
+            0.26869,
+            0.01519
+          ]
+        }
+      }
+    },
+    {
+      "step": 2,
+      "label": "step",
+      "goal_cell_m": [
+        0.30034,
+        -0.02007,
+        0.071
+      ],
+      "outcome": "COMPLETED",
+      "reason": "OK",
+      "message": "bus verified final target",
+      "duration_s": 0.77,
+      "fk_tcp_cell_m": [
+        0.3006,
+        -0.02009,
+        0.0713
+      ],
+      "joints_deg": [
+        -3.224,
+        101.233,
+        -76.347,
+        70.03,
+        0.0,
+        -3.212
+      ],
+      "frame": "touch_02.png",
+      "tips": {
+        "a": {
+          "pixel": [
+            247.5,
+            269.3
+          ],
+          "table_xy": [
+            0.27521,
+            -0.09777
+          ]
+        },
+        "b": {
+          "pixel": [
+            320.0,
+            261.7
+          ],
+          "table_xy": [
+            0.26876,
+            0.01518
+          ]
+        }
+      }
+    },
+    {
+      "step": 3,
+      "label": "step",
+      "goal_cell_m": [
+        0.3006,
+        -0.02009,
+        0.0613
+      ],
+      "outcome": "COMPLETED",
+      "reason": "OK",
+      "message": "bus verified final target",
+      "duration_s": 0.82,
+      "fk_tcp_cell_m": [
+        0.30094,
+        -0.02011,
+        0.06199
+      ],
+      "joints_deg": [
+        -3.224,
+        101.777,
+        -75.054,
+        68.141,
+        0.0,
+        -3.212
+      ],
+      "frame": "touch_03.png",
+      "tips": {
+        "a": {
+          "pixel": [
+            248.5,
+            272.7
+          ],
+          "table_xy": [
+            0.28171,
+            -0.09585
+          ]
+        },
+        "b": {
+          "pixel": [
+            321.3,
+            262.8
+          ],
+          "table_xy": [
+            0.27101,
+            0.01713
+          ]
+        }
+      }
+    }
+  ]
+}
