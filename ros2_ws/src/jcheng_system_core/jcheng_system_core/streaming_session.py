@@ -118,16 +118,19 @@ class StreamingSession:
         chain_id: str = "",
         hold_timeout_s: float = 0.05,
         plan_prefix: str = "plan",
+        initial_epoch: int = 0,
     ) -> None:
         if hold_timeout_s <= 0:
             raise ValueError("hold_timeout_s must be positive")
+        if initial_epoch < 0:
+            raise ValueError("initial_epoch must be non-negative")
         self._port = port
         self._clock = clock
         self._chain_id = chain_id
         self._hold_timeout_s = float(hold_timeout_s)
         self._plan_prefix = plan_prefix
 
-        self._epoch = 0
+        self._epoch = int(initial_epoch)
         self._plan_seq = 0
         self._active_plan: ExecutionPlan | None = None
         self._stopping = False

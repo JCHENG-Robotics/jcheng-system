@@ -22,8 +22,10 @@ All notable changes to this project are documented here. Format based on
   terminal `COMPLETED/ABORTED/FAULT/UNKNOWN`) and a `completed` flag on
   `ExecutionReport`. 12 core + 4 watchdog + 8 quintic/limit C++ cases and 11
   Python session cases pass; a loopback smoke verified plan -> report
-  (`state=1`) and hold -> `state=2`, `hold_applied_epoch=2`.
-  No vendor SDK, hardware or rclpy/MotionArbiter wiring is included yet; the
+  (`state=1`) and hold -> `state=2`, `hold_applied_epoch=2`. R3e2 adds a
+  test-only rclpy loopback (`tests_ros/test_streaming_loopback.py`): a real C++
+  node and `StreamingSession` complete a plan and abort on hold.
+  No vendor SDK, hardware or production runtime/VLA wiring is included yet; the
   wall timer is a smoke path, not an RT guarantee.
 
 - Pick/place session tooling (2026-12-01): `deploy/piper-cell/grasp_mve.py`
