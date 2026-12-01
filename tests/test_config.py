@@ -32,7 +32,11 @@ def test_piper_v2_profile(root: Path) -> None:
     assert joint.chain == "arm"
     assert profile.chains is not None and "arm" in profile.chains
     assert profile.workspace is None
-    assert profile.gripper is None
+    assert profile.gripper is not None
+    assert profile.gripper["type"] == "parallel_prismatic"
+    assert profile.gripper["unit"] == "m"
+    assert profile.gripper_open_rad == 0.0995
+    assert profile.gripper_closed_rad == 0.0
 
 
 def test_v2_rejects_servo_id_on_can_arm(tmp_path: Path, root: Path) -> None:

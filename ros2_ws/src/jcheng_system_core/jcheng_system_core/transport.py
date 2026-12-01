@@ -526,17 +526,18 @@ class GatewayClient:
         holder: str,
         contract: Any,
         *,
+        scope: str = "arm",
         ttl_ms: int = 30_000,
         priority: int = 100,
         deadman_required: bool = True,
     ) -> dict:
-        """Acquire an exclusive arm lease; the contract may be an object or a dict."""
+        """Acquire a lease; GRIPPER commands need scope ``gripper``."""
         return self._call(
             "POST",
             "/v1/leases",
             {
                 "holder": holder,
-                "scope": "arm",
+                "scope": scope,
                 "mode": "exclusive",
                 "priority": priority,
                 "ttl_ms": ttl_ms,

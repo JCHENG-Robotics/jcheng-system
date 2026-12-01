@@ -21,6 +21,7 @@ from jcheng_vendor.piper_readonly import (
     ARM_STATUS_NORMAL,
     CTRL_MODE_CAN,
     PiperChannelState,
+    PiperGripper,
     PiperStatus,
 )
 
@@ -69,6 +70,8 @@ class FakePiperBridge:
         self.quick_stops = 0
         self.holds = 0
         self.hold_poses = 0
+        self.gripper_sent: list[tuple[int, int, int, int]] = []
+        self.gripper: PiperGripper | None = None
 
     def enable_joints(self) -> int:
         self.enable_calls += 1
@@ -98,13 +101,30 @@ class FakePiperBridge:
         self.hold_poses += 1
         return self.send_joint_targets(joints_mdeg)
 
+    def send_gripper(
+        self,
+        angle_001mm: int,
+        effort_001nm: int,
+        status_code: int = 0x01,
+        set_zero: int = 0x00,
+    ) -> int:
+        self.gripper_sent.append(
+            (int(angle_001mm), int(effort_001nm), int(status_code), int(set_zero))
+        )
+        self.gripper = PiperGripper(
+            angle_deg=angle_001mm / 1000.0,
+            effort=int(effort_001nm),
+            status_code=int(status_code),
+        )
+        return 1
+
     def read_state(self, timeout_s: float = 0.2) -> PiperChannelState:
         if self.fail_reads:
             raise RuntimeError("feedback unavailable")
         return PiperChannelState(
             joints_deg=dict(self.joints),
             status=_status(self.arm_status),
-            gripper=None,
+            gripper=self.gripper,
             frames=1,
         )
 
@@ -420,8 +440,8 @@ def test_step_clamps_an_out_of_envelope_start() -> None:
 def test_validate_rejects_an_unsupported_kind() -> None:
     profile, contract, executor, bridge, lease = _setup()
     command = _step_command(profile, contract, lease)
-    command.kind = "GRIPPER"
-    command.profile = "gripper"
+    command.kind = "POSE"
+    command.profile = "pose"
     report = executor.validate(command)
     assert report.approved is False
     assert report.reason_code == "UNKNOWN_KIND"
@@ -541,3 +561,66 @@ def test_rejected_motion_writes_no_evidence(tmp_path: Path) -> None:
     assert result.outcome == "REJECTED", result
     assert result.evidence_id == ""
     assert _evidence_records(path) == []
+
+
+def _gripper_lease(executor, contract):
+    return executor.authority.authority.acquire(
+        holder="operator",
+        scope="gripper",
+        mode="exclusive",
+        priority=100,
+        ttl_ms=30_000,
+        deadman_required=True,
+        contract=contract.version,
+    )
+
+
+def _gripper_command(profile, contract, lease, position=0.0, duration=0.1):
+    return MotionCommand.from_dict(
+        {
+            "intent_id": "piper-gripper",
+            "idempotency_key": "piper-gripper",
+            "lease_id": lease.lease_id,
+            "holder": "operator",
+            "source": "test",
+            "kind": "GRIPPER",
+            "profile": "gripper",
+            "contract": contract.version.to_dict(),
+            "gripper": {
+                "position_rad": position,
+                "max_velocity_rad_s": 0.05,
+                "duration_s": duration,
+                "verify_bus": True,
+            },
+            "verify_bus": True,
+            "require_measured_state": True,
+        }
+    )
+
+
+def test_gripper_command_closes_and_verifies_feedback() -> None:
+    profile, contract, executor, bridge, lease = _setup()
+    gripper_lease = _gripper_lease(executor, contract)
+    result = executor.execute(_gripper_command(profile, contract, gripper_lease))
+    assert result.outcome == "COMPLETED", result.message
+    assert result.bus_verified is True
+    assert bridge.gripper_sent == [(0, 1000, 0x01, 0x00)]
+    assert "feedback angle" in result.message
+
+
+def test_gripper_command_rejects_an_out_of_range_position() -> None:
+    profile, contract, executor, bridge, lease = _setup()
+    gripper_lease = _gripper_lease(executor, contract)
+    result = executor.execute(
+        _gripper_command(profile, contract, gripper_lease, position=0.2)
+    )
+    assert result.outcome == "REJECTED", result
+    assert result.reason_code == "JOINT_LIMIT"
+    assert bridge.gripper_sent == []
+
+
+def test_gripper_validate_accepts_the_new_kind() -> None:
+    profile, contract, executor, bridge, lease = _setup()
+    gripper_lease = _gripper_lease(executor, contract)
+    report = executor.validate(_gripper_command(profile, contract, gripper_lease))
+    assert report.approved, report.violations

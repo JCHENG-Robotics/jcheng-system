@@ -11,11 +11,13 @@ Wire format (``piper_sdk`` 0.6.2, protocol v2, big-endian):
       residence_time, installation_pos, two zeros
 0x155 joints 1-2, 0x156 joints 3-4, 0x157 joints 5-6: two int32,
       0.001 degree, big-endian
+0x159 gripper: int32 angle (0.001 mm travel), uint16 effort
+      (0.001 N.m, 0..5000), uint8 status (0x01 enable), uint8 set_zero
 0x471 motor enable: motor_num, 0x02 enable, six zeros
 ===== ============================================================
 
-The gripper (0x159) is deliberately absent: this round controls the six arm
-joints only, and the allowlist refuses every other ID.
+The gripper (0x159) is enabled by its own status byte; motor 7 is never enabled
+through 0x471. The allowlist accepts only the frames above.
 
 Envelope warning (R38, 2026-11-29): the firmware clamps joint targets to the
 URDF limits even when the SDK software limit is off. A measured pose outside
@@ -36,6 +38,7 @@ CAN_ID_MOTION_CTRL_2 = 0x151
 CAN_ID_JOINT_12 = 0x155
 CAN_ID_JOINT_34 = 0x156
 CAN_ID_JOINT_56 = 0x157
+CAN_ID_GRIPPER = 0x159
 CAN_ID_MOTOR_ENABLE = 0x471
 
 ALLOWED_SEND_IDS = frozenset(
@@ -45,6 +48,7 @@ ALLOWED_SEND_IDS = frozenset(
         CAN_ID_JOINT_12,
         CAN_ID_JOINT_34,
         CAN_ID_JOINT_56,
+        CAN_ID_GRIPPER,
         CAN_ID_MOTOR_ENABLE,
     }
 )
@@ -70,6 +74,12 @@ def _u8(value: int, name: str, low: int = 0, high: int = 0xFF) -> int:
 def _i32(value: int, name: str) -> int:
     if not isinstance(value, int) or not -2147483648 <= value <= 2147483647:
         raise PiperControlError(f"{name} must fit int32, got {value!r}")
+    return value
+
+
+def _u16(value: int, name: str, low: int = 0, high: int = 0xFFFF) -> int:
+    if not isinstance(value, int) or not low <= value <= high:
+        raise PiperControlError(f"{name} must be an int in {low}..{high}, got {value!r}")
     return value
 
 
@@ -133,7 +143,8 @@ def encode_joint_targets(joints_mdeg: tuple[int, ...]) -> list[tuple[int, bytes]
 def encode_motor_enable(motor_num: int, enable: bool = True) -> bytes:
     return bytes(
         [
-            # Joint motors only. Motor 7 is the gripper and is never enabled.
+            # Joint motors only. Motor 7 is the gripper and is never enabled
+            # through 0x471; the gripper uses its own 0x159 status byte.
             _u8(motor_num, "motor_num", 1, 6),
             MOTOR_ENABLE if enable else 0x01,
             0,
@@ -143,6 +154,31 @@ def encode_motor_enable(motor_num: int, enable: bool = True) -> bytes:
             0,
             0,
         ]
+    )
+
+
+def encode_gripper_ctrl(
+    angle_001mm: int,
+    effort_001nm: int,
+    status_code: int = 0x01,
+    set_zero: int = 0x00,
+) -> bytes:
+    """Encode the 0x159 gripper frame (big-endian, vendor protocol v2)."""
+    angle = _i32(int(angle_001mm), "gripper angle")
+    if not 0 <= angle <= 99500:
+        raise PiperControlError(f"gripper angle must be 0..99500, got {angle}")
+    if status_code not in (0x00, 0x01, 0x02, 0x03):
+        raise PiperControlError(
+            f"gripper status_code must be 0x00..0x03, got {status_code!r}"
+        )
+    if set_zero not in (0x00, 0xAE):
+        raise PiperControlError(f"gripper set_zero must be 0x00 or 0xAE, got {set_zero!r}")
+    return struct.pack(
+        ">iHBB",
+        angle,
+        _u16(int(effort_001nm), "gripper effort", 0, 5000),
+        int(status_code),
+        int(set_zero),
     )
 
 
@@ -210,6 +246,19 @@ class PiperControlBus:
             self.send_frame(can_id, data)
         self._last_target = tuple(int(v) for v in joints_mdeg)
         return len(joints_mdeg)
+
+    def send_gripper(
+        self,
+        angle_001mm: int,
+        effort_001nm: int,
+        status_code: int = 0x01,
+        set_zero: int = 0x00,
+    ) -> int:
+        """Send the 0x159 gripper target (status 0x01 enables the gripper motor)."""
+        return self.send_frame(
+            CAN_ID_GRIPPER,
+            encode_gripper_ctrl(angle_001mm, effort_001nm, status_code, set_zero),
+        )
 
     def hold(self) -> int:
         if self._last_target is None:

@@ -76,6 +76,18 @@ class PiperCanBridge(PiperBridge):
         with self._send_lock:
             return self._bus.send_joint_targets(tuple(int(v) for v in joints_mdeg))
 
+    def send_gripper(
+        self,
+        angle_001mm: int,
+        effort_001nm: int,
+        status_code: int = 0x01,
+        set_zero: int = 0x00,
+    ) -> int:
+        with self._send_lock:
+            return self._bus.send_gripper(
+                int(angle_001mm), int(effort_001nm), int(status_code), int(set_zero)
+            )
+
     def read_state(self, timeout_s: float = 0.2) -> PiperChannelState:
         state = self._bus.read_state(timeout_s)
         self._last_state = state
