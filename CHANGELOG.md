@@ -27,9 +27,12 @@ All notable changes to this project are documented here. Format based on
   `grasp_mve.py --stage run --dry-run` with a depth target planned all seven
   segments (52.4 s, no motion); `transport_mve.py` planned its hover and the
   gateway refused the validate with `SAFETY_STOP_LATCHED` (teach mode), as
-  expected. The opaque board is rejected by the boundary gate. Evidence:
-  `deploy/piper-cell/evidence/20261201_depth_target_dry_run/`. The 128 x 86 mm
-  reagent tray was not in the cell; its own measurement is pending.
+  expected. The opaque board is rejected by the boundary gate. The 128 x 86 mm
+  reagent tray was placed later: its depth payload is rejected by the size
+  gate (the translucent top returns only the internal compartment grid) and
+  the colour target plans the same seven segments. Evidence:
+  `deploy/piper-cell/evidence/20261201_depth_target_dry_run/`; perception
+  evidence PR #38.
 
 - R3 timed-segment executor (2026-12-01): `ros2_ws/src/jcheng_rt_executor`
   is a ROS-free, SDK-free C++17 core behind the D12-C hybrid boundary. It owns

@@ -26,10 +26,11 @@ laptop against the real gateway and the real bus-measured state.
 
 ## 2. Target
 
-The 128 x 86 mm reagent tray was **not in the cell** during this session (the
-scene held the translucent lidded box and the calibration board). The depth
-target below is the available object; it exercises the same payload, gate and
-planner path. The tray measurement remains pending the operator placing it.
+The 128 x 86 mm reagent tray was **not in the cell** at 09:39Z (the scene
+held the translucent lidded box and the calibration board). The depth target
+below is the available object; it exercises the same payload, gate and
+planner path. The tray was placed later; §2's follow-up records that its
+depth payload is rejected and the colour target plans the same chain.
 
 `depth_target_box_1201.json` (from the 2026-12-01 top-camera capture):
 
@@ -48,6 +49,23 @@ The fail-closed gate accepts this payload and rejects the opaque board
 (`depth_target_board_1201.json`: 251 x 201 mm, boundary RMS 45.2 mm) with
 `depth target boundary RMS 45.2 mm exceeds the 25.0 mm gate` before any
 gateway call (`reject_board.log`).
+
+### Tray follow-up (10:14 UTC)
+
+The 128 x 86 mm reagent tray was placed after the box dry-run. Its top is
+**transparent in the depth band**: the tray-ROI payload
+(`tray_depth_target_1201.json`) returns the internal compartment grid
+(54.5 x 38.6 mm at 17.7 mm, `yaw_source=top_edge`), and the same gate rejects
+it with
+`depth target size 0.054 x 0.039 m is outside [0.050, 0.300]` before any
+gateway call (`reject_tray_depth.log`). The tray is not a depth target; the
+perception evidence is `evidence/depth_tray_20261201/` (PR #38).
+
+The tray's colour known-rectangle target (`tray_colour_target_1201.json`:
+centre `(0.3482, -0.0052)` m, yaw `2.05 deg`, edge RMS 0.66 mm) plans the
+same seven segments through the colour path
+(`grasp_run_tray_colour_dry_run.*`, 52.7 s), no motion. That is the colour
+fallback, not a depth result.
 
 ## 3. Seven-segment dry-run
 
@@ -92,8 +110,9 @@ deliberately not done here.
 
 ## 5. Limitations
 
-- The target is the translucent lidded box, not the 128 x 86 mm tray; the
-  tray's own depth measurement and dry-run are still pending.
+- The depth-target dry-run uses the lidded box. The 128 x 86 mm tray's own
+  depth measurement failed (translucent top, internal grid only); the gate
+  rejects it and the colour target is the fallback.
 - The visible top face is 110.7 x 72.7 mm (the lid), smaller than the box's
   outer 114 x 75 mm; the gate uses the measured footprint, not a size prior.
 - `--grasp-z 0.007` and the place pose remain operator defaults. This is a
@@ -113,4 +132,8 @@ deliberately not done here.
 | `transport_validate_depth.log` | real gateway validate attempt (refused, stop latched) |
 | `depth_target_board_1201.json` | opaque-board payload used for the fail-closed check |
 | `reject_board.log` | board rejection (boundary RMS gate) |
+| `tray_depth_target_1201.json` | tray-ROI depth payload (internal grid) |
+| `reject_tray_depth.log` | tray rejection (footprint size gate) |
+| `tray_colour_target_1201.json` | seeded colour tray target (fallback) |
+| `grasp_run_tray_colour_dry_run.*` | colour-path seven-segment plan (no motion) |
 | `gateway_state.json` / `gateway_contract.json` | measured state and contract at the dry-run |

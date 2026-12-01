@@ -1,0 +1,90 @@
+{
+  "finished_at": "2026-12-01T10:17:47.748361+00:00",
+  "holder": "jericho",
+  "return_code": 0,
+  "stage": "run",
+  "started_at": "2026-12-01T10:17:47.495449+00:00",
+  "status": "completed",
+  "targets": {
+    "box": {
+      "boundary_rms_mm": null,
+      "dimensions_m": [
+        0.128,
+        0.086
+      ],
+      "fill": null,
+      "height_m": 0.017,
+      "notes": [],
+      "source": "/tmp/tray_colour_seeded.json",
+      "target_source": "colour",
+      "x": 0.3482265100237014,
+      "y": -0.005238963414490705,
+      "yaw_deg": 2.0517038946184982,
+      "yaw_source": null
+    },
+    "place": {
+      "source": "cli",
+      "x": 0.206,
+      "y": 0.0145,
+      "yaw_deg": 0.63
+    }
+  },
+  "timings": [
+    {
+      "duration_s": 7.631,
+      "elapsed_ms": 39.89,
+      "label": "pre-position",
+      "max_position_error_mm": 0.495,
+      "phase": "plan",
+      "points": 11
+    },
+    {
+      "duration_s": 7.678,
+      "elapsed_ms": 24.299,
+      "label": "descend",
+      "max_position_error_mm": 0.226,
+      "phase": "plan",
+      "points": 9
+    },
+    {
+      "duration_s": 6.131,
+      "elapsed_ms": 18.642,
+      "label": "lift",
+      "max_position_error_mm": 0.395,
+      "phase": "plan",
+      "points": 7
+    },
+    {
+      "duration_s": 10.28,
+      "elapsed_ms": 30.709,
+      "label": "place hover",
+      "max_position_error_mm": 0.453,
+      "phase": "plan",
+      "points": 11
+    },
+    {
+      "duration_s": 10.436,
+      "elapsed_ms": 18.606,
+      "label": "pre-insert",
+      "max_position_error_mm": 0.368,
+      "phase": "plan",
+      "points": 7
+    },
+    {
+      "duration_s": 3.247,
+      "elapsed_ms": 15.619,
+      "label": "seat",
+      "max_position_error_mm": 0.012,
+      "phase": "plan",
+      "points": 6
+    },
+    {
+      "duration_s": 7.269,
+      "elapsed_ms": 18.254,
+      "label": "retreat",
+      "max_position_error_mm": 0.492,
+      "phase": "plan",
+      "points": 7
+    }
+  ]
+}
