@@ -148,20 +148,39 @@ class PiperTrajectoryExecutor:
             if name in state.joints_deg
         ]
 
+    def _clamp_positions(self, positions: list[float]) -> list[float]:
+        """Clamp positions to the profile joint limits.
+
+        The measured start of a step can sit just outside the profile envelope
+        after a stop (j2 < 0, j3 > 0). Sending that value makes the firmware
+        clamp every interpolated target and the measured pose then deviates
+        from the commanded one by more than the executor tolerance. Clamping
+        the start and target keeps every outgoing frame inside the envelope the
+        firmware will accept.
+        """
+        clamped: list[float] = []
+        for name, value in zip(self.profile.joint_names, positions):
+            joint = self.profile.joint(name)
+            clamped.append(min(max(float(value), joint.lower_rad), joint.upper_rad))
+        return clamped
+
     def _motion_points(
         self, command: MotionCommand, state: PiperChannelState
     ) -> list[tuple[list[float], float]]:
         """Resolve a command to ``(positions_rad, time_from_start)`` points.
 
         A JOINT_STEP has no explicit trajectory: its start is the measured pose
-        and its single target is applied at ``duration_s``. The safety
+        and its single target is applied at ``duration_s``. Both are clamped to
+        the profile limits so a start that sits just outside the envelope does
+        not produce a target the firmware silently clamps. The safety
         supervisor has already checked the step magnitude and duration.
         """
         if command.kind == STEP_KIND:
-            start = self._positions_rad(state)
+            start = self._clamp_positions(self._positions_rad(state))
             target = list(start)
             for name, value in zip(command.joint_names, command.target_positions):
                 target[self.profile.joint_order.index(name)] = float(value)
+            target = self._clamp_positions(target)
             return [(start, 0.0), (target, float(command.duration_s))]
         trajectory = command.trajectory
         if trajectory is None:
@@ -495,6 +514,11 @@ class PiperTrajectoryExecutor:
             points = self._motion_points(command, state)
         except MotionRejected as exc:
             return self._rejected(command, exc.code, exc.message, self._now())
+        if command.kind == STEP_KIND:
+            # Start from the clamped measured pose, not the raw out-of-envelope
+            # value, so the first outgoing frame and the interpolation agree
+            # with what the firmware will accept.
+            previous = tuple(self._rad_to_mdeg(value) for value in points[0][0])
         try:
             self.authority.piper_send_joint_targets(command, previous, self._now())
         except MotionRejected as exc:
