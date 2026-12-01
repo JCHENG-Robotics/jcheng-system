@@ -28,7 +28,10 @@ All notable changes to this project are documented here. Format based on
   `Backend` seam and `FakeBackend`; the node pushes each sampled command and
   uses the backend state, with push failure or an unhealthy backend forcing
   HOLD/FAULT. `docs/ROKAE-BACKEND.md` maps the donor xCore sequence and its
-  gaps; the real backend waits for xCoreSDK 0.7.1.ar_10.
+  gaps; the real backend waits for xCoreSDK 0.7.1.ar_10. R3e3 adds optional
+  node-side limit parameters (`q_min`/`q_max`/`v_max`/`a_max`) and a production
+  integration design (`docs/MOTIONARBITER-INTEGRATION.md`); no production
+  runtime path is changed.
   No vendor SDK, hardware or production runtime/VLA wiring is included yet; the
   wall timer is a smoke path, not an RT guarantee.
 
