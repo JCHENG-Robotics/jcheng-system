@@ -86,3 +86,20 @@ target:
 - The absolute η is chain-bounded (10.6 mm `cell -> base` design replay).
 - The deployed tree predates repo main's formal lease fix; it carries the
   inline hotfix (the batch used it).
+
+## Correction (2026-12-01, after the pick-and-place trial)
+
+`plan_transport` applied the cell transform in the wrong direction
+(`T_cell_base @ p_cell` instead of `inv(T_cell_base) @ p_cell`). Every goal in
+`results.json` is therefore displaced by `(112 mm, 0, −21.16 mm)` in base_link
+(2 x the cell-to-base translation). The arm flew the planned path, so:
+
+- **epsilon (bus-FK vs planned goal) is still a valid servo repeatability
+  measurement** (0.399 mm mean over the ten trials);
+- **the ten hovers were ~112 mm behind and ~21 mm above the intended points**,
+  so this batch does **not** validate the cell mapping or the target η.
+  The first pick-and-place trial (`../20261201_pick_place/`) is the first
+  end-to-end cell -> base -> arm check (box seated in the frame within a few
+  millimetres by image).
+- The fix and its regression assertion are in
+  `jcheng_system_core/transport.py` / `tests/test_transport.py`.
