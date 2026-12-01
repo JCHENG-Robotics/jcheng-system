@@ -150,6 +150,16 @@ All notable changes to this project are documented here. Format based on
 
 ### Fixed
 
+- PiPER pick lift gate (2026-12-01): `grasp_mve.py --stage pick/run` now
+  refuses to lift unless the `0x2A8` close feedback is inside
+  `--close-good-min`..`--close-good-max` (default 57.0..59.5 mm travel). A
+  missing or out-of-band close opens the jaws and retreats without lifting.
+  The 2026-12-01 retry closed at 54.1 mm (and an earlier attempt at 47.1 mm),
+  lifted, jammed and sagged the arm; 58.1 mm is the reference good grasp.
+  Tests: `test_close_travel_parses_the_gripper_feedback`,
+  `test_close_travel_gate_is_fail_closed`. This gate prevents the trigger;
+  the lift-abort stop/hold path remains a platform limitation (no brake, the
+  controller can leave CAN and the hold frames are then ignored).
 - PiPER executor motion evidence (2026-12-01): a terminal result after approval
   (`COMPLETED`, `ABORTED`, `UNKNOWN`) now writes a `motion` record to the
   stack's `EvidenceStore` and carries `evidence_id`; a pre-motion `REJECTED`
