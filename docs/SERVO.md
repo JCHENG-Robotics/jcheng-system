@@ -23,9 +23,9 @@ validates the contract, control law and target path at a simulated 10 Hz.
   `<= min(0.5 rad/s * duration, 0.05 rad)`; the existing 0.08 rad start-state
   window; `verify_bus` required; lease, holder, deadman and stop latch apply.
 
-The 0.7.0 interfaces contract adds the kind; the system Phase 1 code accepts it
-while the runtime still pins the released 0.6.0 contract. The re-pin to 0.7.0
-happens after the Board tags it.
+The 0.7.0 interfaces contract adds the kind. The Board tagged it and the system
+now pins 0.7.0 in `configs/contract.yaml` and the lock; the Phase 1 code already
+accepted the additive kind.
 
 ## Control law
 
