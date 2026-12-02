@@ -8,6 +8,16 @@ All notable changes to this project are documented here. Format based on
 
 ### Added
 
+- R6 CAN health and non-blocking TX (2026-12-02): `jcheng_vendor/can_health.py`
+  classifies bus-off, restart, RX overflow, TX would-block, short write and
+  fatal errno into `ready/degraded/bus_off/failed`. TX is gated before the
+  socket call; would-block returns immediately instead of retrying; fatal
+  errors require a 0.25 s backoff and an explicit `PiperControlBus.reopen()`.
+  A valid RX frame clears `degraded`; `PiperCanBridge.can_health` exposes the
+  snapshot. 11 tests with injected socket errors; no hardware, and
+  `CAN_RAW_ERR_FILTER`/kernel timestamps remain follow-ups.
+  `docs/CAN-HEALTH.md`.
+
 - R5 observation masks (2026-12-02): `jcheng_system_core/observation_mask.py`
   separates `available_chains` (observed), `required_chains`, `complete`
   (`required ⊆ available`) and `authorized_action_chains` (lease-authorized and

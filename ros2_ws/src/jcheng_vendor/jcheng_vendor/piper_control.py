@@ -27,11 +27,13 @@ check the whole pose before sending.
 
 from __future__ import annotations
 
+import errno
 import select
 import socket
 import struct
 import time
 
+from .can_health import CanHealth
 from .piper_readonly import PiperChannelState
 
 CAN_ID_MOTION_CTRL_1 = 0x150
@@ -60,6 +62,12 @@ MOTOR_ENABLE = 0x02
 MOTOR_NUM_ALL_JOINTS = 0x07
 
 _CAN_FRAME = struct.Struct("=IB3x8s")
+
+# Socket errors that need a new file descriptor; transient queue pressure is
+# handled as DEGRADED instead.
+_FATAL_ERRNOS = frozenset(
+    {errno.ENODEV, errno.ENETDOWN, errno.EBADF, errno.EIO}
+)
 
 
 class PiperControlError(RuntimeError):
@@ -192,13 +200,22 @@ class PiperControlBus:
     gripper frame and no parameter write.
     """
 
-    def __init__(self, interface: str, socket_factory=socket.socket) -> None:
+    def __init__(
+        self,
+        interface: str,
+        socket_factory=socket.socket,
+        health: CanHealth | None = None,
+        clock=time.monotonic,
+    ) -> None:
         if not interface.startswith("can"):
             raise PiperControlError(f"interface must be a can name, got {interface!r}")
         self.interface = interface
+        self._socket_factory = socket_factory
+        self._clock = clock
         self._socket = socket_factory(socket.AF_CAN, socket.SOCK_RAW, socket.CAN_RAW)
         self._socket.bind((interface,))
         self._socket.setblocking(False)
+        self.health = health or CanHealth(clock=clock)
         self._state = PiperChannelState()
         self._last_target: tuple[int, ...] | None = None
         self.frames_sent = 0
@@ -221,14 +238,64 @@ class PiperControlBus:
             raise PiperControlError(f"0x{can_id:03X} is not an allowed PiPER command frame")
         if len(data) != 8:
             raise PiperControlError(f"0x{can_id:03X}: expected 8 data bytes, got {len(data)}")
+        if not self.health.tx_allowed(self._clock()):
+            raise PiperControlError(
+                f"0x{can_id:03X}: CAN TX rejected in state "
+                f"{self.health.state.value} ({self.health.last_error})"
+            )
         frame = _CAN_FRAME.pack(can_id, 8, bytes(data))
-        written = self._socket.send(frame)
+        try:
+            written = self._socket.send(frame)
+        except BlockingIOError as exc:
+            # Non-blocking policy: never retry in the hot path. The frame was
+            # not queued; the caller decides whether to back off.
+            self.health.note_tx_would_block()
+            raise PiperControlError(
+                f"0x{can_id:03X}: CAN TX queue is full (non-blocking)"
+            ) from exc
+        except OSError as exc:
+            if exc.errno in _FATAL_ERRNOS:
+                self.health.note_fatal(exc.errno)
+                raise PiperControlError(
+                    f"0x{can_id:03X}: CAN TX failed: {exc}"
+                ) from exc
+            self.health.note_short_write()
+            raise PiperControlError(
+                f"0x{can_id:03X}: CAN TX error: {exc}"
+            ) from exc
         if written != len(frame):
+            self.health.note_short_write()
             raise PiperControlError(
                 f"0x{can_id:03X}: sent {written} of {len(frame)} bytes"
             )
+        self.health.note_tx_ok()
         self.frames_sent += 1
         return self.frames_sent
+
+    def reopen(self) -> None:
+        """Reopen the socket after a fatal error, respecting the backoff.
+
+        The bus never reopens implicitly on a send: an upper layer decides when
+        recovery is safe, then calls this method.
+        """
+        now = self._clock()
+        if not self.health.needs_reopen:
+            return
+        if now < self.health.reopen_at:
+            raise PiperControlError(
+                f"{self.interface}: CAN reopen backoff "
+                f"{self.health.reopen_at - now:.3f}s remaining"
+            )
+        try:
+            self._socket.close()
+        except OSError:
+            pass
+        self._socket = self._socket_factory(
+            socket.AF_CAN, socket.SOCK_RAW, socket.CAN_RAW
+        )
+        self._socket.bind((self.interface,))
+        self._socket.setblocking(False)
+        self.health.note_reopened()
 
     def enable_joints(self, motors: tuple[int, ...] = (1, 2, 3, 4, 5, 6)) -> int:
         """Enable joint motors only; the gripper motor 7 is never enabled."""
@@ -298,6 +365,7 @@ class PiperControlBus:
             # current; fixing that needs recvmsg/SO_TIMESTAMPNS and a
             # realtime-to-monotonic conversion (see AQA-01 residual note).
             self._state.apply(word & 0x000007FF, data[:dlc], now=time.monotonic())
+            self.health.note_rx_ok()
             ready, _, _ = select.select([self._socket], [], [], 0)
         return self._state.snapshot()
 
