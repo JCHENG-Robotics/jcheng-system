@@ -109,7 +109,9 @@ class VendorStack:
         require_holder: bool = True,
     ) -> "VendorStack":
         root = Path(root)
-        clock = clock or Clock()
+        # Measurement stamps from the bridge must share the safety clock
+        # domain; prefer the bridge's clock when the caller did not pin one.
+        clock = clock or getattr(bridge, "clock", None) or Clock()
         profile_dir = root / "configs" / "robots" / robot
         profile = RobotProfile.from_file(profile_dir / "profile.yaml")
         contract = load_contract(root / "configs" / "contract.yaml")

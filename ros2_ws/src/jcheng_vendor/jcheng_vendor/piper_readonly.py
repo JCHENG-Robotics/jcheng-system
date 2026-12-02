@@ -222,6 +222,49 @@ class PiperChannelState:
             last_frame_at=self.last_frame_at,
         )
 
+    def oldest_required_at(self) -> float | None:
+        """Return the oldest receipt time of the required safety fields.
+
+        The required set is joints 1-6 plus the arm status. The gripper frame
+        is optional and is not consumed by the safety RobotState. ``None``
+        means at least one required field has never been received.
+        """
+        times: list[float] = []
+        for name in JOINT_NAMES:
+            seen = self.joint_seen_at.get(name)
+            if seen is None:
+                return None
+            times.append(float(seen))
+        if self.status is None or self.status_at is None:
+            return None
+        times.append(float(self.status_at))
+        return min(times)
+
+    def measured_at(
+        self,
+        now: float,
+        *,
+        monotonic_now: float | None = None,
+    ) -> float | None:
+        """Project the oldest required feedback receipt into the caller clock.
+
+        ``now`` is in the consumer's (relative) clock domain; the feedback
+        timestamps are absolute ``time.monotonic()`` values. The age is
+        computed in the monotonic domain and subtracted from ``now``, so a
+        repeated cache read never advances the measured time. ``None`` means
+        missing, non-finite or future feedback.
+        """
+        oldest = self.oldest_required_at()
+        current = time.monotonic() if monotonic_now is None else float(monotonic_now)
+        if (
+            oldest is None
+            or not math.isfinite(oldest)
+            or not math.isfinite(current)
+            or current < oldest
+        ):
+            return None
+        return float(now) - (current - oldest)
+
     def stale_fields(
         self, *, now: float | None = None, max_age_s: float
     ) -> tuple[str, ...]:
