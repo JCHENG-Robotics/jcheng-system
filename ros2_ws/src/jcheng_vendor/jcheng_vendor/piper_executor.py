@@ -167,12 +167,13 @@ class PiperTrajectoryExecutor:
         )
 
     def _enter_stop_hold(self) -> None:
-        # Mark the request before touching the authority lock. A normal write
-        # already in flight may finish, but the next write sees the count and
-        # aborts; stop does not wait for a blocked write to release the gate.
-        self._stop_event.set()
+        # The hold count is the linearization point: it is incremented before
+        # the advisory event, under the same short lock. Admission checks the
+        # count and clears the event under that lock, so an established
+        # request cannot be erased and never has a count=0/event-set window.
         with self._stop_count_lock:
             self._stop_holds_active += 1
+            self._stop_event.set()
 
     def _exit_stop_hold(self) -> None:
         # Do not take _stop_gate_lock here: a hold may still own the
@@ -189,13 +190,18 @@ class PiperTrajectoryExecutor:
         self, command: MotionCommand, now: float
     ) -> MotionResult | None:
         """Reject admission while a stop hold or latch is active (gate held)."""
-        if self._stop_hold_count():
-            return self._rejected(
-                command,
-                ErrorCode.SAFETY_STOP_LATCHED.value,
-                "stop hold is in progress",
-                now,
-            )
+        with self._stop_count_lock:
+            if self._stop_holds_active:
+                return self._rejected(
+                    command,
+                    ErrorCode.SAFETY_STOP_LATCHED.value,
+                    "stop hold is in progress",
+                    now,
+                )
+            # Event and count share this lock. An established request therefore
+            # cannot be erased by a concurrent admission.
+            if self._stop_event.is_set():
+                self._stop_event.clear()
         if self.safety.current_state().stop_latched:
             return self._rejected(
                 command,
@@ -203,8 +209,6 @@ class PiperTrajectoryExecutor:
                 "safety stop is latched",
                 now,
             )
-        if self._stop_event.is_set():
-            self._stop_event.clear()
         return None
 
     def _write_setup(
@@ -556,19 +560,19 @@ class PiperTrajectoryExecutor:
         self.safety.begin_stop_hold()
         try:
             self._hold_at_measured(0.2)
+            self.safety.end_motion()
+            return self._result(
+                command,
+                now,
+                outcome="ABORTED",
+                code=ErrorCode.SAFETY_STOP_LATCHED.value,
+                message=message,
+                bus_verified=False,
+                state=None,
+                report=report,
+            )
         finally:
             self.safety.end_stop_hold()
-        self.safety.end_motion()
-        return self._result(
-            command,
-            now,
-            outcome="ABORTED",
-            code=ErrorCode.SAFETY_STOP_LATCHED.value,
-            message=message,
-            bus_verified=False,
-            state=None,
-            report=report,
-        )
 
     def _unknown(
         self,
@@ -578,9 +582,11 @@ class PiperTrajectoryExecutor:
         state: PiperChannelState | None,
         report: ValidationReport | None = None,
     ) -> MotionResult:
-        self.safety.latch(ErrorCode.MOTION_OUTCOME_UNKNOWN, message)
+        # Establish the guard before the latch: Reset must never observe a
+        # latched unknown outcome without the stop-hold protection.
         self.safety.begin_stop_hold()
         try:
+            self.safety.latch(ErrorCode.MOTION_OUTCOME_UNKNOWN, message)
             if state is not None:
                 self._hold_pose_from_state(state)
             else:
@@ -602,19 +608,19 @@ class PiperTrajectoryExecutor:
                 )
                 if not held:
                     self.authority.piper_quick_stop()
+            self.safety.end_motion()
+            return self._result(
+                command,
+                now,
+                outcome="UNKNOWN",
+                code=ErrorCode.MOTION_OUTCOME_UNKNOWN.value,
+                message=message,
+                bus_verified=False,
+                state=state,
+                report=report,
+            )
         finally:
             self.safety.end_stop_hold()
-        self.safety.end_motion()
-        return self._result(
-            command,
-            now,
-            outcome="UNKNOWN",
-            code=ErrorCode.MOTION_OUTCOME_UNKNOWN.value,
-            message=message,
-            bus_verified=False,
-            state=state,
-            report=report,
-        )
 
     # ---- validation ------------------------------------------------------
 
@@ -1031,23 +1037,23 @@ class PiperTrajectoryExecutor:
                 f"software stop by {operator_id}: {reason}",
             )
             held = self._hold_at_measured(0.5)
+            self.safety.end_motion()
+            message = (
+                "measured pose hold sent"
+                if held
+                else "feedback unavailable; vendor quick stop fallback"
+            )
+            return StopResult(
+                accepted=True,
+                safety=self.safety.current_state(),
+                message=message,
+                requested_at=requested_at,
+                confirmation="request_accepted",
+                physical_stop="unverified",
+            )
         finally:
             self._exit_stop_hold()
             self.safety.end_stop_hold()
-        self.safety.end_motion()
-        message = (
-            "measured pose hold sent"
-            if held
-            else "feedback unavailable; vendor quick stop fallback"
-        )
-        return StopResult(
-            accepted=True,
-            safety=self.safety.current_state(),
-            message=message,
-            requested_at=requested_at,
-            confirmation="request_accepted",
-            physical_stop="unverified",
-        )
 
     def request_stop(self) -> bool:
         """Abort the active trajectory and hold at the measured pose."""
