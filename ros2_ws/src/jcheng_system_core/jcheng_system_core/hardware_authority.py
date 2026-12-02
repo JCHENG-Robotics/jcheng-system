@@ -517,10 +517,17 @@ class HardwareAuthority:
                 self.last_stop_latency_ms = (time.monotonic() - started) * 1000.0
             finally:
                 self.safety.end_stop_hold()
+        arm_hold = bool(self.last_stop_outputs.get("arm_hold"))
+        base_zero = bool(self.last_stop_outputs.get("base_zero"))
         return StopResult(
             accepted=True,
             safety=self.safety.current_state(),
-            message="software stop requested; not an emergency stop",
+            message=(
+                "software stop requested; "
+                f"arm hold {'sent' if arm_hold else 'failed'}; "
+                f"base zero {'sent' if base_zero else 'failed'}; "
+                "not an emergency stop"
+            ),
             requested_at=now,
             confirmation="request_accepted",
         )

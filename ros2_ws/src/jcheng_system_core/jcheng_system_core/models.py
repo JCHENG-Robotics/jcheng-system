@@ -5,10 +5,47 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 import hashlib
 import json
+from enum import Enum
 from typing import Any
 
 from .errors import ErrorCode
 from .timebase import Clock
+
+
+class StopKind(str, Enum):
+    """The five R4 stop terms plus "no stop recorded".
+
+    HOLD and CANCEL are non-latching session events; CONTROLLED is the
+    operator software stop; PROTECTIVE is a safety violation (stale state,
+    heartbeat loss, limit, bus fault, unknown outcome); EMERGENCY is reserved
+    for a hardware e-stop input. The wire encoding is the uint8 constant
+    declared in SafetyState.msg.
+    """
+
+    NONE = "NONE"
+    HOLD = "HOLD"
+    CANCEL = "CANCEL"
+    CONTROLLED = "CONTROLLED"
+    PROTECTIVE = "PROTECTIVE"
+    EMERGENCY = "EMERGENCY"
+
+
+STOP_KIND_CODES = {
+    StopKind.NONE: 0,
+    StopKind.HOLD: 1,
+    StopKind.CANCEL: 2,
+    StopKind.CONTROLLED: 3,
+    StopKind.PROTECTIVE: 4,
+    StopKind.EMERGENCY: 5,
+}
+
+
+def stop_kind_code(value: StopKind | str) -> int:
+    """Wire code for a stop kind; accepts the enum or its string value."""
+
+    kind = value if isinstance(value, StopKind) else StopKind(str(value).upper())
+    return STOP_KIND_CODES[kind]
+
 
 
 def _floats(values: Any) -> list[float]:
@@ -269,6 +306,10 @@ class Lease:
     # 0 means deadman tracking is not enforced for this lease. A positive
     # value is the maximum monotonic gap between heartbeats.
     deadman_ms: int = 0
+    # Safety generation this lease was issued under. 0 means the manager has
+    # no generation source (pre-R4 behavior); a bound lease must match the
+    # current safety generation or it is stale.
+    generation: int = 0
 
     def active(self, now: float) -> bool:
         return now < self.expires_at
@@ -282,6 +323,7 @@ class Lease:
             "priority": self.priority,
             "deadman_required": self.deadman_required,
             "deadman_ms": self.deadman_ms,
+            "generation": self.generation,
             "issued_at": clock.iso(self.issued_at),
             "expires_at": clock.iso(self.expires_at),
             "contract": self.contract.to_dict(),
@@ -298,6 +340,10 @@ class SafetyState:
     profile_hash: str
     last_valid_state_at: float
     seq: int
+    # Monotonic generation bumped on latch/reset/disarm. 0 is the legacy
+    # read-only view that does not implement generations.
+    safety_generation: int = 0
+    stop_kind: str = StopKind.NONE.value
 
     def to_dict(self, clock: Clock) -> dict[str, Any]:
         return {
@@ -305,6 +351,8 @@ class SafetyState:
             "seq": self.seq,
             "state": self.state,
             "stop_latched": self.stop_latched,
+            "safety_generation": self.safety_generation,
+            "stop_kind": self.stop_kind,
             "violation_codes": list(self.violation_codes),
             "violations": list(self.violations),
             "config_hash": self.config_hash,
@@ -412,6 +460,7 @@ class StopResult:
     requested_at: float
     confirmation: str = "request_accepted"
     physical_stop: str = "unverified"
+    stop_kind: str = StopKind.CONTROLLED.value
 
     def to_dict(self, clock: Clock) -> dict[str, Any]:
         return {
@@ -421,4 +470,5 @@ class StopResult:
             "requested_at": clock.iso(self.requested_at),
             "confirmation": self.confirmation,
             "physical_stop": self.physical_stop,
+            "stop_kind": self.stop_kind,
         }

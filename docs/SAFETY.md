@@ -15,6 +15,15 @@
 - 租约 TTL、优先级、抢占、撤销可审计；S3/S4/S5 覆盖。
 - 进程重启/配置变化/安全锁存/总线未知：租约立即失效。
 - `UNKNOWN` 后不得自动重试运动；S12 覆盖。
+- **Generation 绑定（R4）**：system 签发的每个租约绑定签发时的
+  `SafetyState.safety_generation`（初始为 1）。latch、reset、disarm 都会递增
+  generation；旧 generation 的租约立即失效，后续运动以
+  `LEASE_GENERATION_STALE` 拒绝。reset 不会复活旧租约，必须重新 acquire。
+- 兼容：`ControlLease.generation=0` 表示“未启用 generation”，仅用于一个
+  minor 的旧生产者；system 自己签发的租约总是 `>=1`。混用旧租约与新
+  generation 时 fail-closed。
+- 停止后重新 acquire 同优先级租约不会被已失效的旧租约阻塞；stale 租约在
+  acquire/check 时被清除并记录为 `lease_generation_stale` 事件。
 
 ## 3. 安全校验（M3 已实现）
 
@@ -36,10 +45,30 @@
 
 ## 5. 停止
 
-- 安全心跳缺失/过期：`STOP_LATCHED`，不得 fail-open。
+### 5.1 五类停止术语
+
+所有 API、文档与 UI 只使用下表术语。`SafetyState.stop_kind` 携带同一分类
+（`NONE/HOLD/CANCEL/CONTROLLED/PROTECTIVE/EMERGENCY`，wire 值为 0..5）。
+
+| 术语 | 含义 | 锁存 | 典型来源 | 恢复方式 |
+|---|---|---|---|---|
+| **HOLD** | 保持当前位置、可恢复的暂停 | 否 | 流式会话 hold、操作员暂停 | 重新下发的 plan（新 epoch） |
+| **CANCEL** | 取消当前计划/意图，不锁存整机 | 否 | 应用取消、`action_cancel` | 新 plan |
+| **CONTROLLED** | 受控停止：软件停止或租约丢失 | 是（软件停止路径） | `stop()`、租约 revoke/expiry/generation stale | reset + 重新 acquire + re-arm |
+| **PROTECTIVE** | 保护性停止：安全条件不满足 | 是 | 状态过期、心跳丢失、限位/校验失败、总线故障、`UNKNOWN` | reset + 重新 acquire + re-arm |
+| **EMERGENCY** | 急停：硬件急停输入 | 是 | 外部急停/安全回路（预留） | 物理复位 + reset + re-arm |
+
+规则：
+
+- `stop_latched` 与 `stop_kind` 独立：HOLD/CANCEL 不锁存，但会更新
+  `stop_kind` 供观察；PROTECTIVE/EMERGENCY 必须锁存。
+- 软件停止是 **CONTROLLED**，不是急停；UI/文档不得把软件停止写成“急停”。
+- EMERGENCY 只能显式来源；系统不得从普通错误码推断急停。
 - 停止中止在飞动作；底盘归零、机械臂保持。
 - 停止需要操作员认证，但不需要租约。
-- 软件停止不是急停；UI/文档不得写“急停”。
+- 流式会话：lease/generation 失效先发 HOLD，等 C++ `HoldApplied(epoch)` 确认
+  后才写 ABORTED；未确认则按 `MOTION_OUTCOME_UNKNOWN` 锁存，不得当作已停。
+- 停止/锁存期间拒绝新运动；reset 后必须重新 acquire 租约（generation 已递增）。
 
 ## 6. 禁止的写路径
 

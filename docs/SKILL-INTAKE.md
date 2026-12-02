@@ -1,7 +1,7 @@
 # Skill-intent intake (M3, mock core + runtime)
 
 > Status: **core and runtime subscriber implemented (2026-11-30), mock/simulation
-> only.** `jcheng-interfaces` v0.7.0 is pinned in `configs/contract.yaml` and the
+> only.** `jcheng-interfaces` v0.8.0 is pinned in `configs/contract.yaml` and the
 > lock; the domain-42 state relay is implemented in this repository
 > (`docs/STATE-RELAY.md`) and the camera relay in `jcheng-perception`. Neither
 > is deployed on a real cell, and the learning node's camera-key binding is a

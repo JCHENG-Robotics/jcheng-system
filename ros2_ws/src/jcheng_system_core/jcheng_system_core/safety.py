@@ -18,6 +18,7 @@ from .models import (
     MotionCommand,
     RobotState,
     SafetyState,
+    StopKind,
     ValidationReport,
 )
 from .timebase import Clock
@@ -76,6 +77,29 @@ def _locked(method):
     return wrapper
 
 
+# Lease loss and an operator software stop are controlled stops (the holder
+# asked for, or lost, authority). Everything else defaults to a protective
+# stop, which is the fail-closed classification. EMERGENCY is never inferred:
+# it requires an explicit hardware e-stop input.
+_CONTROLLED_STOP_CODES = {
+    ErrorCode.SAFETY_STOP_LATCHED.value,
+    ErrorCode.NO_LEASE.value,
+    ErrorCode.LEASE_EXPIRED.value,
+    ErrorCode.LEASE_PREEMPTED.value,
+    ErrorCode.LEASE_CONFLICT.value,
+    ErrorCode.LEASE_REVOKED.value,
+    ErrorCode.LEASE_GENERATION_STALE.value,
+    ErrorCode.NOT_LEASE_HOLDER.value,
+    ErrorCode.SYSTEM_DISARMED.value,
+}
+
+
+def _classify_stop_code(code: str) -> StopKind:
+    if code in _CONTROLLED_STOP_CODES:
+        return StopKind.CONTROLLED
+    return StopKind.PROTECTIVE
+
+
 class SafetySupervisor:
     def __init__(
         self,
@@ -92,6 +116,10 @@ class SafetySupervisor:
         self.state = "DISARMED"
         self.stop_latched = False
         self.unknown_latched = False
+        # R4: generation 1 is the initial authority epoch. Every latch, reset
+        # and disarm invalidates leases issued under an older generation.
+        self.safety_generation = 1
+        self.stop_kind = StopKind.NONE
         self.violation_codes: list[str] = []
         self.violations: list[str] = []
         self.seq = 0
@@ -112,6 +140,13 @@ class SafetySupervisor:
     def _bump(self) -> None:
         self.seq += 1
 
+    def _bump_generation(self) -> None:
+        self.safety_generation += 1
+
+    @_locked
+    def current_generation(self) -> int:
+        return self.safety_generation
+
     @_locked
     def current_state(self) -> SafetyState:
         return SafetyState(
@@ -123,11 +158,38 @@ class SafetySupervisor:
             profile_hash=self.profile_hash,
             last_valid_state_at=self.last_valid_state_at,
             seq=self.seq,
+            safety_generation=self.safety_generation,
+            stop_kind=self.stop_kind.value,
         )
 
     @_locked
-    def latch(self, code: ErrorCode | str, message: str) -> SafetyState:
+    def note_stop(self, kind: StopKind | str) -> SafetyState:
+        """Record a non-latching stop event (HOLD/CANCEL) for observability."""
+
+        value = kind if isinstance(kind, StopKind) else StopKind(str(kind).upper())
+        if value in (StopKind.PROTECTIVE, StopKind.EMERGENCY):
+            raise ValueError(f"{value.value} stop must go through latch()")
+        self.stop_kind = value
+        self._bump()
+        return self.current_state()
+
+    @_locked
+    def latch(
+        self,
+        code: ErrorCode | str,
+        message: str,
+        stop_kind: StopKind | str | None = None,
+    ) -> SafetyState:
         code_value = code.value if isinstance(code, ErrorCode) else str(code)
+        if stop_kind is None:
+            kind = _classify_stop_code(code_value)
+        else:
+            kind = (
+                stop_kind
+                if isinstance(stop_kind, StopKind)
+                else StopKind(str(stop_kind).upper())
+            )
+        self.stop_kind = kind
         self.stop_latched = True
         self.state = "STOP_LATCHED"
         self.active_motion = False
@@ -136,6 +198,7 @@ class SafetySupervisor:
         self.violations.append(message)
         if code_value == ErrorCode.MOTION_OUTCOME_UNKNOWN.value:
             self.unknown_latched = True
+        self._bump_generation()
         self._bump()
         return self.current_state()
 
@@ -265,6 +328,7 @@ class SafetySupervisor:
         self.state = "DISARMED"
         self.active_motion = False
         self.violations.append(f"disarmed by {operator_id}: {reason}")
+        self._bump_generation()
         self._bump()
         return self.current_state()
 
@@ -301,9 +365,11 @@ class SafetySupervisor:
         self.unknown_latched = False
         self.state = "DISARMED"
         self.active_motion = False
+        self.stop_kind = StopKind.NONE
         self.violation_codes.clear()
         self.violations.clear()
         self.violations.append(f"reset by {operator_id}: {reason}")
+        self._bump_generation()
         self._bump()
         return self.current_state()
 
@@ -501,11 +567,13 @@ class SafetySupervisor:
         mismatch = command.contract.mismatch(self.contract)
         if mismatch:
             return self._reject(now, mismatch[0], mismatch[1], checks)
-        if not lease_ok:
-            return self._reject(now, lease_code or ErrorCode.NO_LEASE.value, "control lease is not valid", checks)
+        # A latched stop is the primary rejection: it remains true even when a
+        # generation-bound lease has also become stale because of that stop.
         rejected = self._stop_rejection(now, checks)
         if rejected is not None:
             return rejected
+        if not lease_ok:
+            return self._reject(now, lease_code or ErrorCode.NO_LEASE.value, "control lease is not valid", checks)
         if self.state not in ("ARMED_IDLE", "MOTION_ACTIVE"):
             return self._reject(now, ErrorCode.SYSTEM_DISARMED, "system is not armed", checks)
         if not self._measured_state_ok(now):
