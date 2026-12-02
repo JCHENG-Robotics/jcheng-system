@@ -8,6 +8,11 @@ All notable changes to this project are documented here. Format based on
 
 ### Added
 
+- R8d refill loopback (2026-12-02): `tests/test_refill_loopback.py`
+  drives `RefillState` with the learning envelope dict shape and checks the
+  decision ACK shape (first chunk, replace-future, blocked cross-observation,
+  horizon expiry, stopping, post-consume accept). 1 end-to-end scenario; no
+  cross-repo import, executor wiring or hardware.
 - R8a refill identity and replace-future state (2026-12-02):
   `jcheng_system_core/refill.py` binds a chunk to `observation_id`,
   `event_generation`, `observation_stamp` + `horizon_ms` and
