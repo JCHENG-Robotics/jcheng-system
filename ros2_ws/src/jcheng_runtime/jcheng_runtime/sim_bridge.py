@@ -15,7 +15,7 @@ from rclpy.qos import HistoryPolicy, QoSProfile, ReliabilityPolicy
 from sensor_msgs.msg import JointState
 
 from jcheng_system_core.errors import BusReadFailed
-from jcheng_system_core.models import RobotState
+from jcheng_system_core.models import MotionCommand, RobotState
 
 
 class RosSimHardwareBridge:
