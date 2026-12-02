@@ -8,6 +8,23 @@ All notable changes to this project are documented here. Format based on
 
 ### Added
 
+- Two-view Cartesian servo client and its first fused hardware run
+  (2026-12-02): `deploy/piper-cell/servo_cartesian_session.py` is the
+  operator-side session client for the supervised fused-target servo runs. It
+  reads one `servo_target.v1` cell-frame target and the live measured state,
+  runs the ROS-free `jcheng_system_core.servo.compute_step` control law and
+  posts bounded `SERVO` pose setpoints through the loopback gateway. `--live`
+  re-reads the target file every tick so a perception producer can refine it
+  while the arm moves; a rejected control-law step, a non-`COMPLETED` setpoint
+  or a latched safety stops the stream and requests the software stop. The
+  first fused run completed 100/100 setpoints at a median 0.1998 s tick
+  (5.0 Hz), settling at 0.84 mm / 0.16 deg with the two-view weights top 0.30
+  / wrist 0.70; a second probe hit `STEP_LIMIT` (0.052 rad) at 2.0 deg/tick,
+  so the next session uses 1.8 deg/tick. One run, not a repeatability claim;
+  the producer's average update rate stayed below 5 Hz. Evidence:
+  `deploy/piper-cell/evidence/20261202_servo_fused/`. The perception side is
+  PR #50 (squash `7108efe`).
+
 - R8d refill loopback (2026-12-02): `tests/test_refill_loopback.py`
   drives `RefillState` with the learning envelope dict shape and checks the
   decision ACK shape (first chunk, replace-future, blocked cross-observation,

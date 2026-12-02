@@ -312,3 +312,23 @@ Every execution still needs the operator's separate per-session authorization,
 a cleared cell and the `I_HAVE_A_CLEAR_WORKSPACE_AND_SUPPORT` confirmation.
 The software stop is not an e-stop; the platform has no brake, encoder or
 self-collision model.
+
+## 11. Cartesian servo client (operator-side, live fusion)
+
+`servo_cartesian_session.py` reads one `servo_target.v1` cell-frame target and
+the live measured state, runs the ROS-free `jcheng_system_core.servo` control
+law and posts bounded `SERVO` pose setpoints through the gateway. `--live`
+re-reads the target file every tick, so a perception producer
+(`jcheng-perception/scripts/live_fused_target.py`) can refine it while the arm
+moves. Use `--max-joint-step-deg 1.8`: 2.0 deg/tick leaves only 0.86 deg under
+the gateway's 0.05 rad per-tick limit and hit `STEP_LIMIT` on 2026-12-02. The
+client stops fail-closed on a rejected control-law step, a non-`COMPLETED`
+setpoint or a latched safety, and always requests the software stop on exit.
+The first fused run is [`evidence/20261202_servo_fused/`](evidence/20261202_servo_fused/):
+100/100 `COMPLETED`, median tick 0.1998 s (5.0 Hz), settled 0.84 mm / 0.16 deg
+with two-view weights top 0.30 / wrist 0.70. It is one supervised run, not a
+repeatability claim, and the producer's average rate stayed below 5 Hz.
+
+`servo_mve.py` remains the dry-run Phase 1 tool (it refuses `--execute`); this
+client is the supervised Phase 2 session path. The §7 stop-path warning and the
+per-session operator authorization apply unchanged.

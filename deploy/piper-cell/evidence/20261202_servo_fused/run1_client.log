@@ -1,0 +1,155 @@
+{"tag": "before", "state": "DISARMED", "stop_latched": false, "violations": ["reset by operator: two-view 5Hz live loop retry"], "violation_codes": []}
+{"tag": "armed", "state": "ARMED_IDLE", "stop_latched": false, "violations": ["reset by operator: two-view 5Hz live loop retry"], "violation_codes": []}
+{"lease_id": "lease-15e38d76fce6", "deadman_ms": 300}
+{"tick": 1, "pos_err_mm": 19.06925988579768, "rot_err_deg": 3.1721136968483896, "joint_step_deg": 1.5301386860294648, "converged": false}
+{"tick": 2, "pos_err_mm": 13.789455433706864, "rot_err_deg": 2.8102637025938115, "joint_step_deg": 1.5234373343849121, "converged": false}
+{"tag": "tick2", "state": "MOTION_ACTIVE", "stop_latched": false, "violations": ["reset by operator: two-view 5Hz live loop retry"], "violation_codes": []}
+{"tick": 3, "pos_err_mm": 8.183066829434857, "rot_err_deg": 2.187502522562475, "joint_step_deg": 1.5129855613331749, "converged": false}
+{"tick": 4, "pos_err_mm": 2.2519044449041434, "rot_err_deg": 1.6998636994864975, "joint_step_deg": 1.4814770389386798, "converged": false}
+{"tag": "tick4", "state": "MOTION_ACTIVE", "stop_latched": false, "violations": ["reset by operator: two-view 5Hz live loop retry"], "violation_codes": []}
+{"tick": 5, "pos_err_mm": 0.0, "rot_err_deg": 0.8692908565636687, "joint_step_deg": 1.6811501414577943, "converged": true}
+{"tick": 6, "pos_err_mm": 0.0, "rot_err_deg": 0.0, "joint_step_deg": 1.0619230907485775, "converged": true}
+{"tag": "tick6", "state": "MOTION_ACTIVE", "stop_latched": false, "violations": ["reset by operator: two-view 5Hz live loop retry"], "violation_codes": []}
+{"tick": 7, "pos_err_mm": 0.6684070924273998, "rot_err_deg": 0.12661591333760694, "joint_step_deg": 0.0, "converged": true}
+{"tick": 8, "pos_err_mm": 0.7820529896028274, "rot_err_deg": 0.14220167197221872, "joint_step_deg": 0.0, "converged": true}
+{"tag": "tick8", "state": "MOTION_ACTIVE", "stop_latched": false, "violations": ["reset by operator: two-view 5Hz live loop retry"], "violation_codes": []}
+{"tick": 9, "pos_err_mm": 0.7820529896028274, "rot_err_deg": 0.14220167197221872, "joint_step_deg": 0.0, "converged": true}
+{"tick": 10, "pos_err_mm": 0.7820529896028274, "rot_err_deg": 0.14220167197221872, "joint_step_deg": 0.0, "converged": true}
+{"tag": "tick10", "state": "MOTION_ACTIVE", "stop_latched": false, "violations": ["reset by operator: two-view 5Hz live loop retry"], "violation_codes": []}
+{"tick": 11, "pos_err_mm": 0.7820529896028274, "rot_err_deg": 0.14220167197221872, "joint_step_deg": 0.0, "converged": true}
+{"tick": 12, "pos_err_mm": 0.7820529896028274, "rot_err_deg": 0.14220167197221872, "joint_step_deg": 0.0, "converged": true}
+{"tag": "tick12", "state": "MOTION_ACTIVE", "stop_latched": false, "violations": ["reset by operator: two-view 5Hz live loop retry"], "violation_codes": []}
+{"tick": 13, "pos_err_mm": 0.7820529896028274, "rot_err_deg": 0.14220167197221872, "joint_step_deg": 0.0, "converged": true}
+{"tick": 14, "pos_err_mm": 0.7820529896028274, "rot_err_deg": 0.14220167197221872, "joint_step_deg": 0.0, "converged": true}
+{"tag": "tick14", "state": "MOTION_ACTIVE", "stop_latched": false, "violations": ["reset by operator: two-view 5Hz live loop retry"], "violation_codes": []}
+{"tick": 15, "pos_err_mm": 0.7820529896028274, "rot_err_deg": 0.14220167197221872, "joint_step_deg": 0.0, "converged": true}
+{"tick": 16, "pos_err_mm": 0.7820529896028274, "rot_err_deg": 0.14220167197221872, "joint_step_deg": 0.0, "converged": true}
+{"tag": "tick16", "state": "MOTION_ACTIVE", "stop_latched": false, "violations": ["reset by operator: two-view 5Hz live loop retry"], "violation_codes": []}
+{"tick": 17, "pos_err_mm": 0.7820529896028274, "rot_err_deg": 0.14220167197221872, "joint_step_deg": 0.0, "converged": true}
+{"tick": 18, "pos_err_mm": 0.7820529896028274, "rot_err_deg": 0.14220167197221872, "joint_step_deg": 0.0, "converged": true}
+{"tag": "tick18", "state": "MOTION_ACTIVE", "stop_latched": false, "violations": ["reset by operator: two-view 5Hz live loop retry"], "violation_codes": []}
+{"tick": 19, "pos_err_mm": 0.7820529896028274, "rot_err_deg": 0.14220167197221872, "joint_step_deg": 0.0, "converged": true}
+{"tick": 20, "pos_err_mm": 0.7820529896028274, "rot_err_deg": 0.14220167197221872, "joint_step_deg": 0.0, "converged": true}
+{"tag": "tick20", "state": "MOTION_ACTIVE", "stop_latched": false, "violations": ["reset by operator: two-view 5Hz live loop retry"], "violation_codes": []}
+{"tick": 21, "pos_err_mm": 0.7820529896028274, "rot_err_deg": 0.14220167197221872, "joint_step_deg": 0.0, "converged": true}
+{"tick": 22, "pos_err_mm": 0.7820529896028274, "rot_err_deg": 0.14220167197221872, "joint_step_deg": 0.0, "converged": true}
+{"tag": "tick22", "state": "MOTION_ACTIVE", "stop_latched": false, "violations": ["reset by operator: two-view 5Hz live loop retry"], "violation_codes": []}
+{"tick": 23, "pos_err_mm": 0.7820529896028274, "rot_err_deg": 0.14220167197221872, "joint_step_deg": 0.0, "converged": true}
+{"tick": 24, "pos_err_mm": 0.7820529896028274, "rot_err_deg": 0.14220167197221872, "joint_step_deg": 0.0, "converged": true}
+{"tag": "tick24", "state": "MOTION_ACTIVE", "stop_latched": false, "violations": ["reset by operator: two-view 5Hz live loop retry"], "violation_codes": []}
+{"tick": 25, "pos_err_mm": 0.7820529896028274, "rot_err_deg": 0.14220167197221872, "joint_step_deg": 0.0, "converged": true}
+{"tick": 26, "pos_err_mm": 0.7820529896028274, "rot_err_deg": 0.14220167197221872, "joint_step_deg": 0.0, "converged": true}
+{"tag": "tick26", "state": "MOTION_ACTIVE", "stop_latched": false, "violations": ["reset by operator: two-view 5Hz live loop retry"], "violation_codes": []}
+{"tick": 27, "pos_err_mm": 0.7820529896028274, "rot_err_deg": 0.14220167197221872, "joint_step_deg": 0.0, "converged": true}
+{"tick": 28, "pos_err_mm": 0.7820529896028274, "rot_err_deg": 0.14220167197221872, "joint_step_deg": 0.0, "converged": true}
+{"tag": "tick28", "state": "MOTION_ACTIVE", "stop_latched": false, "violations": ["reset by operator: two-view 5Hz live loop retry"], "violation_codes": []}
+{"tick": 29, "pos_err_mm": 0.7820529896028274, "rot_err_deg": 0.14220167197221872, "joint_step_deg": 0.0, "converged": true}
+{"tick": 30, "pos_err_mm": 0.7820529896028274, "rot_err_deg": 0.14220167197221872, "joint_step_deg": 0.0, "converged": true}
+{"tag": "tick30", "state": "MOTION_ACTIVE", "stop_latched": false, "violations": ["reset by operator: two-view 5Hz live loop retry"], "violation_codes": []}
+{"tick": 31, "pos_err_mm": 0.7820529896028274, "rot_err_deg": 0.14220167197221872, "joint_step_deg": 0.0, "converged": true}
+{"tick": 32, "pos_err_mm": 0.7820529896028274, "rot_err_deg": 0.14220167197221872, "joint_step_deg": 0.0, "converged": true}
+{"tag": "tick32", "state": "MOTION_ACTIVE", "stop_latched": false, "violations": ["reset by operator: two-view 5Hz live loop retry"], "violation_codes": []}
+{"tick": 33, "pos_err_mm": 0.7820529896028274, "rot_err_deg": 0.14220167197221872, "joint_step_deg": 0.0, "converged": true}
+{"tick": 34, "pos_err_mm": 0.7820529896028274, "rot_err_deg": 0.14220167197221872, "joint_step_deg": 0.0, "converged": true}
+{"tag": "tick34", "state": "MOTION_ACTIVE", "stop_latched": false, "violations": ["reset by operator: two-view 5Hz live loop retry"], "violation_codes": []}
+{"tick": 35, "pos_err_mm": 0.7820529896028274, "rot_err_deg": 0.14220167197221872, "joint_step_deg": 0.0, "converged": true}
+{"tick": 36, "pos_err_mm": 0.7820529896028274, "rot_err_deg": 0.14220167197221872, "joint_step_deg": 0.0, "converged": true}
+{"tag": "tick36", "state": "MOTION_ACTIVE", "stop_latched": false, "violations": ["reset by operator: two-view 5Hz live loop retry"], "violation_codes": []}
+{"tick": 37, "pos_err_mm": 0.7820529896028274, "rot_err_deg": 0.14220167197221872, "joint_step_deg": 0.0, "converged": true}
+{"tick": 38, "pos_err_mm": 0.7820529896028274, "rot_err_deg": 0.14220167197221872, "joint_step_deg": 0.0, "converged": true}
+{"tag": "tick38", "state": "MOTION_ACTIVE", "stop_latched": false, "violations": ["reset by operator: two-view 5Hz live loop retry"], "violation_codes": []}
+{"tick": 39, "pos_err_mm": 0.7820529896028274, "rot_err_deg": 0.14220167197221872, "joint_step_deg": 0.0, "converged": true}
+{"tick": 40, "pos_err_mm": 0.7820529896028274, "rot_err_deg": 0.14220167197221872, "joint_step_deg": 0.0, "converged": true}
+{"tag": "tick40", "state": "MOTION_ACTIVE", "stop_latched": false, "violations": ["reset by operator: two-view 5Hz live loop retry"], "violation_codes": []}
+{"tick": 41, "pos_err_mm": 0.7820529896028274, "rot_err_deg": 0.14220167197221872, "joint_step_deg": 0.0, "converged": true}
+{"tick": 42, "pos_err_mm": 0.7820529896028274, "rot_err_deg": 0.14220167197221872, "joint_step_deg": 0.0, "converged": true}
+{"tag": "tick42", "state": "MOTION_ACTIVE", "stop_latched": false, "violations": ["reset by operator: two-view 5Hz live loop retry"], "violation_codes": []}
+{"tick": 43, "pos_err_mm": 0.7820529896028274, "rot_err_deg": 0.14220167197221872, "joint_step_deg": 0.0, "converged": true}
+{"tick": 44, "pos_err_mm": 0.7820529896028274, "rot_err_deg": 0.14220167197221872, "joint_step_deg": 0.0, "converged": true}
+{"tag": "tick44", "state": "MOTION_ACTIVE", "stop_latched": false, "violations": ["reset by operator: two-view 5Hz live loop retry"], "violation_codes": []}
+{"tick": 45, "pos_err_mm": 0.7820529896028274, "rot_err_deg": 0.14220167197221872, "joint_step_deg": 0.0, "converged": true}
+{"tick": 46, "pos_err_mm": 0.7820529896028274, "rot_err_deg": 0.14220167197221872, "joint_step_deg": 0.0, "converged": true}
+{"tag": "tick46", "state": "MOTION_ACTIVE", "stop_latched": false, "violations": ["reset by operator: two-view 5Hz live loop retry"], "violation_codes": []}
+{"tick": 47, "pos_err_mm": 0.7820529896028274, "rot_err_deg": 0.14220167197221872, "joint_step_deg": 0.0, "converged": true}
+{"tick": 48, "pos_err_mm": 0.7820529896028274, "rot_err_deg": 0.14220167197221872, "joint_step_deg": 0.0, "converged": true}
+{"tag": "tick48", "state": "MOTION_ACTIVE", "stop_latched": false, "violations": ["reset by operator: two-view 5Hz live loop retry"], "violation_codes": []}
+{"tick": 49, "pos_err_mm": 0.0, "rot_err_deg": 1.9978312748422686, "joint_step_deg": 1.7899489783354112, "converged": false}
+{"tick": 50, "pos_err_mm": 0.0, "rot_err_deg": 1.6164328313577385, "joint_step_deg": 1.61245299129953, "converged": false}
+{"tag": "tick50", "state": "MOTION_ACTIVE", "stop_latched": false, "violations": ["reset by operator: two-view 5Hz live loop retry"], "violation_codes": []}
+{"tick": 51, "pos_err_mm": 0.0, "rot_err_deg": 0.9390980913710678, "joint_step_deg": 1.7211499606782412, "converged": true}
+{"tick": 52, "pos_err_mm": 0.0, "rot_err_deg": 0.0, "joint_step_deg": 1.3932644884256697, "converged": true}
+{"tag": "tick52", "state": "MOTION_ACTIVE", "stop_latched": false, "violations": ["reset by operator: two-view 5Hz live loop retry"], "violation_codes": []}
+{"tick": 53, "pos_err_mm": 0.0, "rot_err_deg": 0.0, "joint_step_deg": 0.8401946186672833, "converged": true}
+{"tick": 54, "pos_err_mm": 0.8593653648911085, "rot_err_deg": 0.11076569097529675, "joint_step_deg": 0.0, "converged": true}
+{"tag": "tick54", "state": "MOTION_ACTIVE", "stop_latched": false, "violations": ["reset by operator: two-view 5Hz live loop retry"], "violation_codes": []}
+{"tick": 55, "pos_err_mm": 0.0, "rot_err_deg": 3.2432173640172772, "joint_step_deg": 1.6367204677698077, "converged": false}
+{"tick": 56, "pos_err_mm": 0.0, "rot_err_deg": 1.994542539962014, "joint_step_deg": 1.524909327134502, "converged": false}
+{"tag": "tick56", "state": "MOTION_ACTIVE", "stop_latched": false, "violations": ["reset by operator: two-view 5Hz live loop retry"], "violation_codes": []}
+{"tick": 57, "pos_err_mm": 0.0, "rot_err_deg": 0.5851054262918406, "joint_step_deg": 1.4980520927139827, "converged": true}
+{"tick": 58, "pos_err_mm": 9.980531446080754, "rot_err_deg": 4.620438165924513, "joint_step_deg": 1.5293030819814157, "converged": false}
+{"tag": "tick58", "state": "MOTION_ACTIVE", "stop_latched": false, "violations": ["reset by operator: two-view 5Hz live loop retry"], "violation_codes": []}
+{"tick": 59, "pos_err_mm": 0.0, "rot_err_deg": 1.5725921953629158, "joint_step_deg": 1.9449779009946713, "converged": false}
+{"tick": 60, "pos_err_mm": 1.0842021724855044e-16, "rot_err_deg": 0.0, "joint_step_deg": 0.4864156020574878, "converged": true}
+{"tag": "tick60", "state": "MOTION_ACTIVE", "stop_latched": false, "violations": ["reset by operator: two-view 5Hz live loop retry"], "violation_codes": []}
+{"tick": 61, "pos_err_mm": 6.960670725356073, "rot_err_deg": 0.43663317383972866, "joint_step_deg": 1.5188234966790979, "converged": false}
+{"tick": 62, "pos_err_mm": 4.3368086899420177e-16, "rot_err_deg": 2.27056839451826, "joint_step_deg": 1.6674929164991732, "converged": false}
+{"tag": "tick62", "state": "MOTION_ACTIVE", "stop_latched": false, "violations": ["reset by operator: two-view 5Hz live loop retry"], "violation_codes": []}
+{"tick": 63, "pos_err_mm": 0.0, "rot_err_deg": 0.0, "joint_step_deg": 0.9249939440542628, "converged": true}
+{"tick": 64, "pos_err_mm": 1.0762912745540203, "rot_err_deg": 0.22726654873808927, "joint_step_deg": 0.0, "converged": true}
+{"tag": "tick64", "state": "MOTION_ACTIVE", "stop_latched": false, "violations": ["reset by operator: two-view 5Hz live loop retry"], "violation_codes": []}
+{"tick": 65, "pos_err_mm": 0.0, "rot_err_deg": 0.0, "joint_step_deg": 1.7479001214601082, "converged": true}
+{"tick": 66, "pos_err_mm": 0.906153210337448, "rot_err_deg": 0.22841674356709285, "joint_step_deg": 0.0, "converged": true}
+{"tag": "tick66", "state": "MOTION_ACTIVE", "stop_latched": false, "violations": ["reset by operator: two-view 5Hz live loop retry"], "violation_codes": []}
+{"tick": 67, "pos_err_mm": 0.9576508070166587, "rot_err_deg": 0.23815874376328303, "joint_step_deg": 0.0, "converged": true}
+{"tick": 68, "pos_err_mm": 0.9576508070166587, "rot_err_deg": 0.23815874376328303, "joint_step_deg": 0.0, "converged": true}
+{"tag": "tick68", "state": "MOTION_ACTIVE", "stop_latched": false, "violations": ["reset by operator: two-view 5Hz live loop retry"], "violation_codes": []}
+{"tick": 69, "pos_err_mm": 1.0842021724855044e-16, "rot_err_deg": 0.0, "joint_step_deg": 1.2916012509081674, "converged": true}
+{"tick": 70, "pos_err_mm": 0.464330586856942, "rot_err_deg": 0.10137486012384651, "joint_step_deg": 0.0, "converged": true}
+{"tag": "tick70", "state": "MOTION_ACTIVE", "stop_latched": false, "violations": ["reset by operator: two-view 5Hz live loop retry"], "violation_codes": []}
+{"tick": 71, "pos_err_mm": 0.0, "rot_err_deg": 1.0885306286998215, "joint_step_deg": 1.7280269930770664, "converged": false}
+{"tick": 72, "pos_err_mm": 0.0, "rot_err_deg": 0.0, "joint_step_deg": 1.1840811260168278, "converged": true}
+{"tag": "tick72", "state": "MOTION_ACTIVE", "stop_latched": false, "violations": ["reset by operator: two-view 5Hz live loop retry"], "violation_codes": []}
+{"tick": 73, "pos_err_mm": 0.0, "rot_err_deg": 2.332096055938423, "joint_step_deg": 1.4402754962307092, "converged": false}
+{"tick": 74, "pos_err_mm": 0.0, "rot_err_deg": 0.0, "joint_step_deg": 1.9720561866295074, "converged": true}
+{"tag": "tick74", "state": "MOTION_ACTIVE", "stop_latched": false, "violations": ["reset by operator: two-view 5Hz live loop retry"], "violation_codes": []}
+{"tick": 75, "pos_err_mm": 0.3692641029141274, "rot_err_deg": 0.3300949715357557, "joint_step_deg": 0.0, "converged": true}
+{"tick": 76, "pos_err_mm": 4.245489877330771, "rot_err_deg": 2.7508992538027894, "joint_step_deg": 1.527286751465561, "converged": false}
+{"tag": "tick76", "state": "MOTION_ACTIVE", "stop_latched": false, "violations": ["reset by operator: two-view 5Hz live loop retry"], "violation_codes": []}
+{"tick": 77, "pos_err_mm": 0.0, "rot_err_deg": 1.989011840629151, "joint_step_deg": 1.6401928568941153, "converged": false}
+{"tick": 78, "pos_err_mm": 0.0, "rot_err_deg": 0.5859107617790135, "joint_step_deg": 1.4451054446295275, "converged": true}
+{"tag": "tick78", "state": "MOTION_ACTIVE", "stop_latched": false, "violations": ["reset by operator: two-view 5Hz live loop retry"], "violation_codes": []}
+{"tick": 79, "pos_err_mm": 0.0, "rot_err_deg": 0.0, "joint_step_deg": 1.6300636679465421, "converged": true}
+{"tick": 80, "pos_err_mm": 0.0, "rot_err_deg": 6.621453920254611, "joint_step_deg": 1.5840042182697744, "converged": false}
+{"tag": "tick80", "state": "MOTION_ACTIVE", "stop_latched": false, "violations": ["reset by operator: two-view 5Hz live loop retry"], "violation_codes": []}
+{"tick": 81, "pos_err_mm": 1.0842021724855044e-16, "rot_err_deg": 0.0, "joint_step_deg": 1.8459814186952408, "converged": true}
+{"tick": 82, "pos_err_mm": 0.0, "rot_err_deg": 0.0, "joint_step_deg": 0.634083661877575, "converged": true}
+{"tag": "tick82", "state": "MOTION_ACTIVE", "stop_latched": false, "violations": ["reset by operator: two-view 5Hz live loop retry"], "violation_codes": []}
+{"tick": 83, "pos_err_mm": 8.926686345899654, "rot_err_deg": 1.7653094335893156, "joint_step_deg": 1.5220356986011527, "converged": false}
+{"tick": 84, "pos_err_mm": 5.470170051827429, "rot_err_deg": 1.436983411112499, "joint_step_deg": 1.5294507456406121, "converged": false}
+{"tag": "tick84", "state": "MOTION_ACTIVE", "stop_latched": false, "violations": ["reset by operator: two-view 5Hz live loop retry"], "violation_codes": []}
+{"tick": 85, "pos_err_mm": 0.0, "rot_err_deg": 0.38700621554855663, "joint_step_deg": 1.9427753847771885, "converged": true}
+{"tick": 86, "pos_err_mm": 0.6416870420471054, "rot_err_deg": 0.6876146558271994, "joint_step_deg": 0.0, "converged": true}
+{"tag": "tick86", "state": "MOTION_ACTIVE", "stop_latched": false, "violations": ["reset by operator: two-view 5Hz live loop retry"], "violation_codes": []}
+{"tick": 87, "pos_err_mm": 0.0, "rot_err_deg": 0.8165655406279996, "joint_step_deg": 1.6586009345138177, "converged": true}
+{"tick": 88, "pos_err_mm": 0.0, "rot_err_deg": 0.0, "joint_step_deg": 1.3965619454185503, "converged": true}
+{"tag": "tick88", "state": "MOTION_ACTIVE", "stop_latched": false, "violations": ["reset by operator: two-view 5Hz live loop retry"], "violation_codes": []}
+{"tick": 89, "pos_err_mm": 0.665924526021922, "rot_err_deg": 0.11761710109299842, "joint_step_deg": 0.0, "converged": true}
+{"tick": 90, "pos_err_mm": 0.8437248472641642, "rot_err_deg": 0.15819750931964696, "joint_step_deg": 0.0, "converged": true}
+{"tag": "tick90", "state": "MOTION_ACTIVE", "stop_latched": false, "violations": ["reset by operator: two-view 5Hz live loop retry"], "violation_codes": []}
+{"tick": 91, "pos_err_mm": 0.8437248472641642, "rot_err_deg": 0.15819750931964696, "joint_step_deg": 0.0, "converged": true}
+{"tick": 92, "pos_err_mm": 0.8437248472641642, "rot_err_deg": 0.15819750931964696, "joint_step_deg": 0.0, "converged": true}
+{"tag": "tick92", "state": "MOTION_ACTIVE", "stop_latched": false, "violations": ["reset by operator: two-view 5Hz live loop retry"], "violation_codes": []}
+{"tick": 93, "pos_err_mm": 0.8437248472641642, "rot_err_deg": 0.15819750931964696, "joint_step_deg": 0.0, "converged": true}
+{"tick": 94, "pos_err_mm": 0.8437248472641642, "rot_err_deg": 0.15819750931964696, "joint_step_deg": 0.0, "converged": true}
+{"tag": "tick94", "state": "MOTION_ACTIVE", "stop_latched": false, "violations": ["reset by operator: two-view 5Hz live loop retry"], "violation_codes": []}
+{"tick": 95, "pos_err_mm": 2.5051107491359144, "rot_err_deg": 0.0, "joint_step_deg": 1.7083243474007979, "converged": false}
+{"tick": 96, "pos_err_mm": 6.505213034913027e-16, "rot_err_deg": 0.0, "joint_step_deg": 1.7120970845533148, "converged": true}
+{"tag": "tick96", "state": "MOTION_ACTIVE", "stop_latched": false, "violations": ["reset by operator: two-view 5Hz live loop retry"], "violation_codes": []}
+{"tick": 97, "pos_err_mm": 0.849561222176579, "rot_err_deg": 0.18402835602843573, "joint_step_deg": 0.0, "converged": true}
+{"tick": 98, "pos_err_mm": 0.0, "rot_err_deg": 4.075152901153679, "joint_step_deg": 1.598646911218196, "converged": false}
+{"tag": "tick98", "state": "MOTION_ACTIVE", "stop_latched": false, "violations": ["reset by operator: two-view 5Hz live loop retry"], "violation_codes": []}
+{"tick": 99, "pos_err_mm": 0.0, "rot_err_deg": 2.6190036553512295, "joint_step_deg": 1.5111264900228805, "converged": false}
+{"tick": 100, "pos_err_mm": 0.0, "rot_err_deg": 1.2108623498554871, "joint_step_deg": 1.4978512413352323, "converged": false}
+{"tag": "tick100", "state": "MOTION_ACTIVE", "stop_latched": false, "violations": ["reset by operator: two-view 5Hz live loop retry"], "violation_codes": []}
+{"stop": {"accepted": true, "safety": {"header": {"stamp": "2026-12-02T09:39:41.857416+00:00", "frame_id": "base_link"}, "seq": 95612, "state": "STOP_LATCHED", "stop_latched": true, "violation_codes": ["SAFETY_STOP_LATCHED"], "violations": ["reset by operator: two-view 5Hz live loop retry", "software stop by operator: servo cartesian session"], "config_hash": "sha256:e36f6e5035c1d5b69b415476f10283cc62489027321fd836f472e39c4c068367", "profile_hash": "sha256:58d81c1ca03bd9e3996c830daa3fc2f06811cb66111cd2906129960539e688b0", "last_valid_state_at": "2026-12-02T09:39:41.857416+00:00"}, "message": "measured pose hold sent", "requested_at": "2026-12-02T09:39:41.545688+00:00", "confirmation": "request_accepted", "physical_stop": "unverified"}}
+{"tag": "after_stop", "state": "STOP_LATCHED", "stop_latched": true, "violations": ["reset by operator: two-view 5Hz live loop retry", "software stop by operator: servo cartesian session"], "violation_codes": ["SAFETY_STOP_LATCHED"]}
