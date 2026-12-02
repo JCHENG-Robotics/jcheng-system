@@ -83,6 +83,12 @@ class MotionArbiter:
     def _now(self, now: float | None) -> float:
         return self.clock.now() if now is None else now
 
+    def _state_positions(self, now: float) -> list[float]:
+        try:
+            return list(self.hardware.state(now).positions)
+        except Exception:  # noqa: BLE001 - terminal evidence must still complete
+            return []
+
     def _rate_limit(self, source: str, now: float) -> None:
         window = self._rates[source]
         while window and now - window[0] > 1.0:
@@ -318,7 +324,7 @@ class MotionArbiter:
                     message="stop latched before publish",
                     bus_verified=False,
                     calibration_invalidated=False,
-                    measured_positions=self.hardware.state(now).positions,
+                    measured_positions=self._state_positions(now),
                 )
                 self._clear_active(active)
                 return result
@@ -334,7 +340,7 @@ class MotionArbiter:
                     message=str(exc),
                     bus_verified=False,
                     calibration_invalidated=False,
-                    measured_positions=self.hardware.state(now).positions,
+                    measured_positions=self._state_positions(now),
                 )
                 self._clear_active(active)
                 return result
@@ -343,7 +349,7 @@ class MotionArbiter:
                 # UNKNOWN, never cancel back to Absent.
                 self.safety.latch(ErrorCode.MOTION_OUTCOME_UNKNOWN, str(exc))
                 try:
-                    positions = list(self.hardware.state(now).positions)
+                    positions = list(self._state_positions(now))
                 except Exception:
                     positions = []
                 try:
@@ -478,7 +484,7 @@ class MotionArbiter:
                     message="stop latched before streaming plan",
                     bus_verified=False,
                     calibration_invalidated=False,
-                    measured_positions=self.hardware.state(now).positions,
+                    measured_positions=self._state_positions(now),
                 )
                 self._clear_active(active)
                 return result
@@ -494,7 +500,7 @@ class MotionArbiter:
                     message=str(exc),
                     bus_verified=False,
                     calibration_invalidated=False,
-                    measured_positions=self.hardware.state(now).positions,
+                    measured_positions=self._state_positions(now),
                 )
                 self._clear_active(active)
                 return result
@@ -543,7 +549,7 @@ class MotionArbiter:
                     message=message,
                     bus_verified=False,
                     calibration_invalidated=False,
-                    measured_positions=self.hardware.state(now).positions,
+                    measured_positions=self._state_positions(now),
                 )
                 self._clear_active(active)
                 return result
@@ -556,7 +562,7 @@ class MotionArbiter:
                     message="stop latched during stream",
                     bus_verified=False,
                     calibration_invalidated=False,
-                    measured_positions=self.hardware.state(now).positions,
+                    measured_positions=self._state_positions(now),
                 )
                 self._clear_active(active)
                 return result
@@ -572,7 +578,7 @@ class MotionArbiter:
                     message=str(exc),
                     bus_verified=False,
                     calibration_invalidated=False,
-                    measured_positions=self.hardware.state(now).positions,
+                    measured_positions=self._state_positions(now),
                 )
                 self._clear_active(active)
                 return result
@@ -600,7 +606,7 @@ class MotionArbiter:
                     message="stop latched during base pulse",
                     bus_verified=False,
                     calibration_invalidated=False,
-                    measured_positions=self.hardware.state(now).positions,
+                    measured_positions=self._state_positions(now),
                 )
             else:
                 self.safety.end_motion()
@@ -612,7 +618,7 @@ class MotionArbiter:
                     message="base pulse completed (open loop)",
                     bus_verified=False,
                     calibration_invalidated=True,
-                    measured_positions=self.hardware.state(now).positions,
+                    measured_positions=self._state_positions(now),
                 )
             self._clear_active(active)
             return result
@@ -628,7 +634,7 @@ class MotionArbiter:
                 message=str(exc),
                 bus_verified=False,
                 calibration_invalidated=False,
-                measured_positions=self.hardware.state(now).positions,
+                measured_positions=self._state_positions(now),
             )
             self._clear_active(active)
             return result
@@ -742,7 +748,7 @@ class MotionArbiter:
                     message=message,
                     bus_verified=False,
                     calibration_invalidated=False,
-                    measured_positions=self.hardware.state(now).positions,
+                    measured_positions=self._state_positions(now),
                 )
             ]
         if self.safety.stop_latched:
@@ -757,7 +763,7 @@ class MotionArbiter:
                     message="safety stop latched during motion",
                     bus_verified=False,
                     calibration_invalidated=False,
-                    measured_positions=self.hardware.state(now).positions,
+                    measured_positions=self._state_positions(now),
                 )
             ]
         return []
@@ -807,7 +813,7 @@ class MotionArbiter:
                         message="motion aborted by software stop",
                         bus_verified=False,
                         calibration_invalidated=False,
-                        measured_positions=self.hardware.state(now).positions,
+                        measured_positions=self._state_positions(now),
                     )
                     aborted = terminal.outcome == "ABORTED"
         return StopResult(

@@ -356,6 +356,24 @@ def test_stop_concurrent_with_duplicate_request() -> None:
     assert bridge.events.count("send_step") == 0
 
 
+def test_stop_survives_bridge_state_failure() -> None:
+    stack = MockStack.build(ROOT)
+    stack.arm()
+    lease = stack.lease()
+    command = stack.command(lease.lease_id, idempotency_key="t04-motion-state-fail")
+    assert stack.arbiter.start(command) is None
+
+    def fail_state(*args, **kwargs):  # type: ignore[no-untyped-def]
+        raise RuntimeError("bridge state unavailable")
+
+    stack.hardware.state = fail_state  # type: ignore[method-assign]
+    stop = stack.arbiter.stop("operator", "state failure")
+    assert stop.accepted is True
+    retry = stack.arbiter.start(command)
+    assert retry is not None
+    assert retry.outcome in {"ABORTED", "UNKNOWN"}
+
+
 def test_motion_evidence_failure_keeps_terminal() -> None:
     stack = MockStack.build(ROOT)
     stack.arm()
