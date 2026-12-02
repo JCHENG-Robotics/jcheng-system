@@ -22,6 +22,15 @@ All notable changes to this project are documented here. Format based on
   enabling RT. `start()` still refuses; diagnostics expose
   `impedance_configured`/`impedance_calls`. CTest `rokae_impedance_sink`; no
   SDK/RT/motion. `docs/ROKAE-IMPEDANCE-SINK.md`.
+- R8a refill identity and replace-future state (2026-12-02):
+  `jcheng_system_core/refill.py` binds a chunk to `observation_id`,
+  `event_generation`, `observation_stamp` + `horizon_ms` and
+  `continuous_refill`. It rejects stale generations, cross-observation
+  generations, expired/too-long horizons, oversized chunks and refills during
+  a terminal/stopping session. A continuous refill replaces only the
+  unconsumed future and reports `replaced_steps`; the ACK carries the actual
+  accepted step count. 12 tests; no executor wiring, no contract change, no
+  hardware. `docs/REFILL.md`.
 - R6 CAN health and non-blocking TX (2026-12-02): `jcheng_vendor/can_health.py`
   classifies bus-off, restart, RX overflow, TX would-block, short write and
   fatal errno into `ready/degraded/bus_off/failed`. TX is gated before the
@@ -40,6 +49,11 @@ All notable changes to this project are documented here. Format based on
   internal mock for C3; `docs/OBSERVATION-MASK.md` records the proposal and the
   rule that `complete` is not authorization. 10 tests; no contract change, no
   runtime wiring yet.
+- D16/D41 RT impedance hardware probe (2026-12-02): optional ROKAE-only
+  `rt_impedance_hold_probe` executes the repository plan/executor against the
+  real RT controller, holds the current q0 for ~1 s, then `stopMove`/power off.
+  Not built in the default CI and never automatic; field evidence J1 ~0.95° sag
+  in 1 s at site stiffness. `docs/IMPEDANCE-HARDWARE-PROBE.md`.
 - D19 execution identity/recovery primitives (2026-12-02): `ExecutionId`
   stores uint64 ids as canonical decimal TEXT (0..2^64-1) instead of SQLite
   INTEGER, and `assess_uncertain_lease_recovery()` requires exact record/

@@ -65,6 +65,12 @@ if(JCHENG_ENABLE_ROKAE)
       "${ROKAE_SDK_ROOT}/include" "${ROKAE_SDK_ROOT}/external" /usr/include/eigen3)
     install(TARGETS rokae_rt_hold_probe DESTINATION lib/${PROJECT_NAME})
   endif()
+
+  add_executable(rt_impedance_hold_probe tools/rt_impedance_hold_probe.cpp)
+  target_link_libraries(rt_impedance_hold_probe PRIVATE jcheng_rt_executor_rokae)
+  target_include_directories(rt_impedance_hold_probe PRIVATE
+    "${ROKAE_SDK_ROOT}/include" "${ROKAE_SDK_ROOT}/external" /usr/include/eigen3)
+  install(TARGETS rt_impedance_hold_probe DESTINATION lib/${PROJECT_NAME})
 endif()
 
 include(CTest)
