@@ -17,7 +17,7 @@ issues one multi-joint ``JOINT_STEP`` per tick. The gripper positions are
 validated but not executed in this slice: the system gripper command path is a
 separate ``GRIPPER`` motion and needs its own review.
 
-The message contract is ``jcheng_interfaces`` v0.6.0; this core module is
+The message contract is ``jcheng_interfaces`` v0.7.0; this core module is
 ROS-free and is exercised by ``tests/test_skill_intake.py``.
 """
 

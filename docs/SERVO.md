@@ -22,10 +22,10 @@ explicit operator authorization and a stop-path check.
   `<= min(0.5 rad/s * duration, 0.05 rad)`; the existing 0.08 rad start-state
   window; `verify_bus` required; lease, holder, deadman and stop latch apply.
 
-The 0.7.0 interfaces contract adds the kind; the system Phase 1 code accepts it
-while the runtime still pins the released 0.6.0 contract. The Board tagged
-`v0.7.0` on 2026-12-02 (commit `63e21a0`, manifest `sha256:6919c437…`); the
-system contract re-pin is a separate change.
+The 0.7.0 interfaces contract adds the kind. The Board tagged it (`v0.7.0`,
+commit `63e21a0`, manifest `sha256:6919c437…`) and the system now pins 0.7.0
+in `configs/contract.yaml` and the lock; the Phase 1 code already accepted the
+additive kind.
 
 ## Control law
 
@@ -125,6 +125,4 @@ The real-time path still needs:
   stop-path check before any real motion;
 - a dual-camera fused target at 10–20 Hz (perception Phase 2);
 - hardware tuning of `speed_pct` and the deviation/timeout windows (the
-  defaults here are design values, not hardware measurements);
-- the system contract re-pin to interfaces `v0.7.0` (the tag exists; the
-  re-pin is a separate change).
+  defaults here are design values, not hardware measurements).

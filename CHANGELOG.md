@@ -8,6 +8,13 @@ All notable changes to this project are documented here. Format based on
 
 ### Added
 
+- Adopted `jcheng-interfaces` v0.7.0 (2026-12-02): `configs/contract.yaml`,
+  `locks/ecosystem.lock.yaml`, CI tag clones and docs move to
+  `v0.7.0` / `63e21a0` / `sha256:6919c437…`. The lock pins the merged consumer
+  mains (applications `24690b7`, studio `b570017`, teleop `c7109e1`) on
+  `>=0.7,<0.8`. The AR5 profile now carries the site `rokae_xcore`
+  `joint_impedance` backend block on both chains. The profile remains a
+  description, not a motion authorization.
 - Dual-arm streaming evidence alignment (2026-12-02): when a streaming plan
   targets one chain, the executor report carries only that chain's 7 measured
   joints. `MotionArbiter._complete_streaming` now merges those values back into
