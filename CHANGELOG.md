@@ -187,6 +187,40 @@ All notable changes to this project are documented here. Format based on
 
 ### Fixed
 
+- PiPER safety freshness and stop lifecycle (2026-12-02): the safety chain now
+  derives freshness from per-field feedback receipt times (joints 1–6 + status)
+  rather than from receipt or heartbeat time, validates every required
+  timestamp individually (missing/NaN/±Inf/negative/future samples are not
+  fresh) and returns independent snapshots to consumers, so a silent or
+  partially frozen bus latches `STATE_STALE` (SYS-001/TD-0001). Stop records
+  its request before the hold and gates execute/write admission
+  (SYS-002/TD-0002); stop-hold guards cover reset/arm, `_aborted`/`_unknown`
+  and the terminal result/evidence path, so reset cannot clear a stop while
+  the measured hold runs. A stop outcome is window-aware, a non-`COMPLETED`
+  stage fails the MVE run, and an out-of-envelope measured pose still receives
+  a measured-pose hold. Offline tests only; `physical_stop=unverified` and stop
+  latency remain open.
+- Bounded idempotency admission (2026-12-02): duplicate or replayed execute
+  requests can no longer start a second execution or overwrite a terminal
+  result; keys are bound at admission, terminal/evidence failure paths keep the
+  terminal state, and the streaming lifecycle shares the same
+  admission/fallback guard. Offline tests; no contract change.
+- Sim-bridge annotation resolution (2026-12-02): the runtime resolves
+  `MotionCommand` at module import so the test-only simulation bridge no longer
+  fails on a postponed annotation. No behaviour change.
+
+### Changed
+
+- Optional reset phrase and out-of-envelope arm targets (2026-12-02, owner
+  decisions): `SafetyLimits.require_reset_confirm_phrase` defaults to `false`,
+  and `/v1/safety/reset` accepts a missing phrase; the arm confirmation and
+  checklist remain. Arm trajectory/`JOINT_STEP`/`HOME`/`SERVO` targets outside
+  the profile envelope are clamped instead of rejected (`JOINT_LIMIT` remains
+  for the gripper); non-finite values still fail with `INVALID_COMMAND`. The
+  0.08 rad measured-start window, step/velocity/duration and workspace/table
+  bounds are unchanged. Tests, the S8 conformance scenario and the replay
+  fixture follow the new policy; no hardware access.
+
 - AR5 profile right J7 soft limit (2026-12-02): corrected from ±0.84 to
   ±0.85 rad to match the ti5robot `hardware.conf` field patch of 2026-11-10
   (the right arm measured 0.84003 rad and execution bring-up rejected the
