@@ -6,10 +6,10 @@ the Phase 1 servo foundation (a `SERVO` joint-setpoint intent, a ROS-free
 bounded Cartesian controller and a dry-run CLI) and the Phase 2 non-blocking
 PiPER executor. Neither moves the arm in this repository's tests.
 
-Status: **Partially verified** (offline core, dry-run, mock 10 Hz loop and one
-supervised minimum hardware session on 2026-12-02; no fused-target or full
-10–20 Hz closed-loop servo). The larger hardware session still needs an
-explicit operator authorization and a stop-path check.
+Status: **Partially verified** (offline core, dry-run, mock 10 Hz loop, one
+supervised minimum hardware session and one supervised 5 Hz two-view fused
+closed loop on 2026-12-02; no sustained 10–20 Hz loop). The larger hardware
+session still needs an explicit operator authorization and a stop-path check.
 
 ## Contract
 
@@ -135,13 +135,22 @@ instead of vetoing it, and the control law also clamps its converged setpoint.
 This is **not** a fused-target or 10–20 Hz closed-loop result;
 the evidence README lists the limitations.
 
+The fused-target follow-up
+(`deploy/piper-cell/servo_cartesian_session.py --live`, evidence
+`deploy/piper-cell/evidence/20261202_servo_fused/`) ran one supervised
+100-tick loop at 5 Hz: 100/100 setpoints `COMPLETED`, median tick 0.1998 s,
+settled 0.84 mm / 0.16 deg, two-view weights top 0.30 / wrist 0.70. A
+2.0 deg/tick probe hit `STEP_LIMIT` (0.052 rad) on tick 66, so 1.8 deg/tick is
+the next setting. The producer's average rate stayed below 5 Hz under client
+load, so this is not the sustained 10–20 Hz result; it is one run.
+
 ## Remaining hardware work
 
 The real-time path still needs:
 
 - the supervised 10–20 Hz fused-target session and an expanded-envelope /
-  speed calibration (the 2026-12-02 evidence is one minimum 10 Hz joint1
-  session);
+  speed calibration (2026-12-02 has one minimum 10 Hz joint1 session and one
+  5 Hz two-view fused loop; neither is a sustained 10–20 Hz result);
 - a dual-camera fused target at 10–20 Hz (perception Phase 2);
 - hardware tuning of `speed_pct` and the deviation/timeout windows (the
   defaults here are design values, not hardware measurements).

@@ -74,6 +74,7 @@
 | PiPER mid-motion lease-loss hold | L5 | pass — one supervised run; hold at the measured pose, firmware stayed in CAN mode, no sag | `e2e/reports/20261201_piper_lease_loss_hold/` |
 | ROKAE xCore read-only backend | L5 | partial, read-only — connects, reads NRT joint position/velocity/torque and disconnects on both AR5 controllers; no power or motion | `ros2_ws/src/jcheng_rt_executor/docs/ROKAE-BACKEND.md`; `configs/robots/ar5/` |
 | R3 timed-segment streaming executor | L1–L2 | pass, offline/mock — 12 core + 4 watchdog + 8 C++ + 11 Python cases; loopback plan/hold smoke; production runtime unchanged | `ros2_ws/src/jcheng_rt_executor/`; `tests_ros/test_streaming_loopback.py` |
+| Two-view Cartesian servo (fused) | L5 | partial — 100/100 `COMPLETED`, median tick 0.1998 s (5.0 Hz), settled 0.84 mm / 0.16 deg; one run, producer average below 5 Hz, no grasp/place | `deploy/piper-cell/evidence/20261202_servo_fused/` |
 | Deployed gateway stop-fix check | L0 | **finding, open** — the 2026-11-30 Orin deployment copy printed 0 for `def piper_hold_pose`; redeploy/rebuild/restart required before arming | `docs/TRANSPORT-MVE-SESSION.md` |
 
 ## 3. Verified claims
@@ -351,6 +352,22 @@ documents the five stop terms (HOLD/CANCEL/CONTROLLED/PROTECTIVE/EMERGENCY).
 This slice is offline/mock only: no SDK, no RT start and no hardware session.
 The acceptance status remains `inconclusive` for hardware. The lock pins
 applications `3d3821d`, studio `b1a26d6` and teleop `9c5aaa1`.
+
+## 5.2 Post-acceptance note — two-view fused Cartesian servo (2026-12-02)
+
+`deploy/piper-cell/servo_cartesian_session.py --live` closed a supervised
+fused-target servo loop on the Orin (contract 0.7.0, gateway source-run,
+perception PR #50 squash `7108efe`). One run: 100/100 `SERVO` setpoints
+`COMPLETED` at a median 0.1998 s tick (5.0 Hz, mean 0.2001 s), settling at
+0.84 mm / 0.16 deg with the two-view weights top 0.30 / wrist 0.70; the
+safety was `MOTION_ACTIVE` throughout and a clean `/v1/motion/stop` left
+`STOP_LATCHED`. A second probe at 2.0 deg/tick hit `STEP_LIMIT` on tick 66
+(0.052 rad > 0.050 rad), so the next session uses 1.8 deg/tick. The producer's
+average update rate stayed below 5 Hz under client load, the wrist position
+still uses the four-corner plane fallback, and no grasp, place or seated-place
+success is claimed. This is one run, not a repeatability result; the system
+acceptance stays `inconclusive` for hardware. Evidence:
+`deploy/piper-cell/evidence/20261202_servo_fused/`.
 
 ## 6. Sign-off
 
