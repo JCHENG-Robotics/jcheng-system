@@ -21,6 +21,23 @@ All notable changes to this project are documented here. Format based on
   the full robot state by joint name, so AR5 evidence keeps all 14 joints
   instead of replacing the state with a 7-value list. A width that cannot be
   aligned is not guessed; the full measured state is kept.
+- Non-blocking PiPER `SERVO` executor (2026-12-02): `jcheng_vendor/piper_servo.py`
+  adds `PiperServoExecutor`, which enables the joints and enters CAN mode once,
+  sends later setpoints as one `JointCtrl` write with no settle, and owns
+  feedback in `tick()` (bus read, `safety.update_state`, stop/lease/`ctrl_mode`/
+  deviation/setpoint-timeout gates with a measured-pose hold and latch).
+  `PiperDispatcher` routes `SERVO` to it and keeps trajectory/step/gripper on
+  the existing executor, rejects cross-kind concurrency `MOTION_BUSY`, and
+  makes `stop` reach whichever executor is active. `PiperStack.tick()` lets the
+  servo tick own the bus read while a session is active; the gateway
+  `TickThread` calls `stack.tick()` when present. The CAN bridge serializes
+  concurrent readers (gateway poll vs servo tick) so one reader cannot steal
+  feedback frames from the other. Limits: 20 servo commands/s
+  per source, 20 requests/s gateway-wide (unchanged), a 10 Hz client design,
+  a 0.05 rad per-tick cap and the 0.08 rad measured-start window. Offline
+  tests cover one enable/CAN for 20 setpoints, the 10 Hz loop, lease loss,
+  stop, `ctrl_mode`, deviation, rate limiting and the non-blocking HTTP path.
+  No hardware motion; a supervised 10–20 Hz session remains.
 - R3f feedback stamp gate (2026-12-02): the executor no longer substitutes
   `steady_now_ns()` for `JointFeedback.stamp_ns == 0`. A zero or repeated stamp
   cannot refresh the feedback watchdog; with `require_feedback=true` the node

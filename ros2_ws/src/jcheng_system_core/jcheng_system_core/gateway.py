@@ -445,8 +445,15 @@ class TickThread:
     def _run(self) -> None:
         while not self._stop.wait(self.period_s):
             try:
-                self.stack.sync_state()
-                self.stack.arbiter.tick()
+                # A stack with its own tick owns the bus read (the PiPER stack
+                # skips the blocking sync_state while a servo session is
+                # active). Other stacks keep the original sync + arbiter tick.
+                tick = getattr(self.stack, "tick", None)
+                if callable(tick):
+                    tick()
+                else:
+                    self.stack.sync_state()
+                    self.stack.arbiter.tick()
             except Exception:  # noqa: BLE001 - the HTTP path reports its own errors
                 continue
 

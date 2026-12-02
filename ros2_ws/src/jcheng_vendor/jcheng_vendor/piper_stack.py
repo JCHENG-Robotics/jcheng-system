@@ -1,14 +1,17 @@
 """Composition root for the PiPER HTTP gateway (offline).
 
 This is the PiPER counterpart of :mod:`jcheng_vendor.gateway_stack`. It wires
-the follower bridge, the trajectory executor, the safety supervisor and the
-lease manager into the same object surface ``GatewayApp`` already consumes, so
-``/v1/motion/validate`` and ``/v1/motion/execute`` accept a
-``JOINT_TRAJECTORY`` without a new HTTP shape.
+the follower bridge, the trajectory executor, the streaming servo executor,
+the safety supervisor and the lease manager into the same object surface
+``GatewayApp`` already consumes, so ``/v1/motion/validate`` and
+``/v1/motion/execute`` accept a ``JOINT_TRAJECTORY``, ``JOINT_STEP``,
+``GRIPPER`` or ``SERVO`` without a new HTTP shape.
 
-No ROS node or deploy unit is changed here. The stack is ROS-free and is
-exercised with a fake bridge in the tests; a thin node/launch binding is the
-next increment.
+The gateway tick calls :meth:`PiperStack.tick`: when a servo session is active
+the servo executor owns the bus read and the safety update; otherwise the
+stack keeps the existing measured-state sync. No ROS node or deploy unit is
+changed here. The stack is ROS-free and is exercised with a fake bridge in the
+tests; a thin node/launch binding is the next increment.
 """
 
 from __future__ import annotations
@@ -32,6 +35,7 @@ from jcheng_system_core.timebase import Clock
 
 from .executor import BusSample
 from .piper_executor import PiperBridge, PiperTrajectoryExecutor
+from .piper_servo import PiperDispatcher, PiperServoExecutor
 from .piper_readonly import (
     CTRL_MODE_CAN,
     CTRL_MODE_STANDBY,
@@ -181,10 +185,11 @@ class PiperStack:
     hardware: PiperGatewayHardware
     guard: PublisherGuard
     evidence: EvidenceStore
-    arbiter: PiperTrajectoryExecutor
+    arbiter: PiperDispatcher
     mode: str = "hardware"
     capabilities: tuple[str, ...] = ("hardware",)
     hardware_authority: HardwareAuthority | None = None
+    servo: PiperServoExecutor | None = None
 
     @property
     def version(self) -> ContractVersion:
@@ -231,7 +236,7 @@ class PiperStack:
             guard=guard,
             max_base_duty=0.0,
         )
-        arbiter = PiperTrajectoryExecutor(
+        trajectory = PiperTrajectoryExecutor(
             profile=profile,
             contract=contract.version,
             clock=clock,
@@ -241,6 +246,16 @@ class PiperStack:
             evidence=evidence,
             settle_s=settle_s,
         )
+        servo = PiperServoExecutor(
+            profile=profile,
+            contract=contract.version,
+            clock=clock,
+            safety=safety,
+            authority=hardware_authority,
+            bridge=hardware,
+            evidence=evidence,
+        )
+        arbiter = PiperDispatcher(trajectory=trajectory, servo=servo)
         authority.set_stop_hook(
             lambda lease_id, reason: arbiter.stop(
                 "lease_revoke", f"{lease_id}: {reason}"
@@ -257,6 +272,7 @@ class PiperStack:
             evidence=evidence,
             arbiter=arbiter,
             hardware_authority=hardware_authority,
+            servo=servo,
         )
 
     # -- lifecycle ---------------------------------------------------------
@@ -293,6 +309,20 @@ class PiperStack:
             ),
             self.clock.now(),
         )
+
+    def tick(self, now: float | None = None) -> None:
+        """Advance the gateway tick.
+
+        An active servo session owns the bus read and the safety update, so
+        the 0.2 s ``sync_state`` poll must not run first: it would add a
+        second reader and stretch the servo loop past its 10 Hz period. When
+        no servo session is active the measured-state sync is unchanged.
+        """
+        if self.arbiter.servo_active:
+            self.arbiter.tick(now)
+            return
+        self.sync_state()
+        self.arbiter.tick(now)
 
     def arm(self, operator: str = "operator") -> object:
         self.sync_state()
