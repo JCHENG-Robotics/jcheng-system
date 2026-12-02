@@ -16,11 +16,27 @@ All notable changes to this project are documented here. Format based on
   Invalid profiles fail `RobotProfile.from_file`; `start_plan()` yields the
   ordered pre-`startMove` calls. 12 tests; no SDK, RT stream or motion.
   `docs/IMPEDANCE-GUARD.md`.
+- D16/D41 C++ impedance start executor (2026-12-02): header-only
+  `jcheng_rt_executor/impedance_executor.hpp` adds the `ImpedanceSink` seam and
+  `execute_impedance_start_plan()`, which calls the sink in plan order and
+  stops at the first failure with the step name. CTest `impedance_executor`
+  (fake sink; site/damping/filter/position/failure/empty cases). No SDK, RT
+  stream or motion. `docs/IMPEDANCE-EXECUTOR.md`.
 - D16/D41 C++ impedance start plan (2026-12-02): header-only
   `jcheng_rt_executor/impedance_plan.hpp` validates the same 7-axis site rules
   and yields the ordered pre-`startMove` calls. CTest `impedance_plan`;
   standalone `g++ -std=c++17 -Wall -Wextra -Werror`. No SDK, RT stream or
   motion. `docs/IMPEDANCE-PLAN.md`.
+- PiPER SERVO hardware evidence (2026-12-02): two supervised sessions on the
+  Orin with the 0.7.0 gateway — 11/11 setpoints `COMPLETED` at 10 Hz each, the
+  tick stayed `MOTION_ACTIVE`, and each operator stop latched with a
+  measured-pose hold. Session 1: hold + `joint1` +0.01 rad; final
+  `j1=j2=j3=0`. Session 2: hold + `joint1` +0.05 rad; final measured
+  `j1=0.049375` (target 0.05, error 0.000625 rad). The first attempt was
+  rejected `JOINT_LIMIT` before any motion (the teach pose was outside the v2
+  envelope); an operator client must clamp. L5 evidence:
+  `deploy/piper-cell/evidence/20261202_servo_minimum/`. Partial: no fused
+  target, no 10–20 Hz closed loop and no speed calibration.
 - Adopted `jcheng-interfaces` v0.7.0 (2026-12-02): `configs/contract.yaml`,
   `locks/ecosystem.lock.yaml`, CI tag clones and docs move to
   `v0.7.0` / `63e21a0` / `sha256:6919c437…`. The lock pins the merged consumer
