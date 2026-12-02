@@ -28,11 +28,19 @@ RESET_CONFIRM = "I_HAVE_VERIFIED_THE_BUS_AND_CLEARED_THE_STOP"
 ALLOWED_KINDS = {
     "JOINT_TRAJECTORY": {"moveit", "fast"},
     "JOINT_STEP": {"step", "pose"},
+    "SERVO": {"pose"},
     "POSE": {"pose"},
     "HOME": {"pose", "step"},
     "BASE_PULSE": {"base"},
     "GRIPPER": {"gripper"},
 }
+
+# A SERVO command is one bounded joint setpoint for a real-time loop. The
+# gateway/executor are still one-shot and rate-limited; this window keeps a
+# single tick small enough for the measured-start check and the pose profile.
+SERVO_MIN_DURATION_S = 0.05
+SERVO_MAX_DURATION_S = 0.5
+SERVO_MAX_STEP_RAD = 0.05
 
 
 @dataclass(frozen=True)
@@ -464,7 +472,7 @@ class SafetySupervisor:
             if violations:
                 return self._reject(now, ErrorCode.VELOCITY_LIMIT, violations[0], checks, duration_s=duration, point_count=points)
 
-        elif command.kind in ("JOINT_STEP", "HOME"):
+        elif command.kind in ("JOINT_STEP", "HOME", "SERVO"):
             if command.kind == "HOME":
                 names = command.joint_names or self.profile.joint_names
                 positions = command.target_positions or [0.0] * len(names)
@@ -485,7 +493,19 @@ class SafetySupervisor:
             if command.duration_s is None or command.duration_s <= 0:
                 return self._reject(now, ErrorCode.DURATION_LIMIT, "duration_s is required", checks)
             profile_config = self.profile.profile(command.profile)
-            if command.profile == "step":
+            if command.kind == "SERVO":
+                if command.profile != "pose":
+                    return self._reject(now, ErrorCode.UNKNOWN_PROFILE, "SERVO uses the pose profile", checks)
+                if not (SERVO_MIN_DURATION_S <= command.duration_s <= SERVO_MAX_DURATION_S):
+                    return self._reject(now, ErrorCode.DURATION_LIMIT, "duration outside servo window", checks)
+                step = max(abs(position - self.last_state.positions[self.profile.joint_order.index(name)]) for name, position in zip(names, positions))
+                limit = min(
+                    float(profile_config.get("max_velocity_rad_s", 0.0)) * command.duration_s,
+                    SERVO_MAX_STEP_RAD,
+                )
+                if step > limit + 1e-9:
+                    return self._reject(now, ErrorCode.STEP_LIMIT, f"servo step {step:.3f} rad exceeds limit", checks)
+            elif command.profile == "step":
                 if not (float(profile_config["min_duration_s"]) <= command.duration_s <= float(profile_config["max_duration_s"])):
                     return self._reject(now, ErrorCode.DURATION_LIMIT, "duration outside step profile", checks)
                 step = max(abs(position - self.last_state.positions[self.profile.joint_order.index(name)]) for name, position in zip(names, positions))

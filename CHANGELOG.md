@@ -6,6 +6,23 @@ All notable changes to this project are documented here. Format based on
 
 ## [Unreleased]
 
+### Added
+
+- End-effector servo foundation (2026-12-02): the PiPER gateway/executor
+  accepts the additive interfaces 0.7.0 `SERVO` kind (a bounded one-tick
+  joint setpoint under the `pose` profile), `jcheng_system_core/servo.py`
+  provides a ROS-free bounded Cartesian step with IK backtracking,
+  workspace/table clearance and per-tick joint caps, and
+  `deploy/piper-cell/servo_mve.py` runs a 10 Hz **dry-run** loop from a fused
+  cell target and a measured/recorded state. Safety gates: duration
+  0.05–0.5 s, per-tick step `min(0.5 rad/s * duration, 0.05 rad)`, the 0.08 rad
+  start-state window, lease/deadman/stop latch. Tests cover the core, the
+  dry-run CLI, the executor and the HTTP stack. No CAN write, no arm motion.
+  The PiPER HTTP executor is blocking and rate-limited (5 commands/s), so the
+  real 10–20 Hz hardware servo is the Phase 2 streaming executor; the runtime
+  contract pin remains 0.6.0 until the Board tags interfaces 0.7.0.
+  Evidence/docs: `docs/SERVO.md`.
+
 ### Fixed
 
 - AR5 profile right J7 soft limit (2026-12-02): corrected from ±0.84 to
