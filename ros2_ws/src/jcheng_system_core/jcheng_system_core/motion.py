@@ -98,6 +98,77 @@ class MotionArbiter:
             raise MotionRejected(ErrorCode.RATE_LIMITED, "command rate limit exceeded")
         window.append(now)
 
+    def _admit_locked(
+        self,
+        command: MotionCommand,
+        now: float,
+        idempotency_key: str,
+        payload_hash: str,
+    ) -> tuple[ValidationReport | None, MotionResult | None]:
+        """Admit a new motion while holding ``_lock``.
+
+        Returns ``(report, None)`` when admitted, or ``(None, result)`` when the
+        request is rejected/terminal. Every rejection before a protected write
+        cancels the idempotency entry.
+        """
+        admission = self._idempotency.admit(idempotency_key, payload_hash)
+        if admission.status == "conflict":
+            return None, self._rejected(
+                command,
+                ErrorCode.IDEMPOTENCY_CONFLICT.value,
+                "idempotency key reused with a different payload",
+                now,
+            )
+        if admission.status == "terminal":
+            return None, admission.result
+        if admission.status == "in_progress":
+            return None, self._rejected(
+                command,
+                ErrorCode.MOTION_BUSY.value,
+                "idempotent request is already in progress",
+                now,
+            )
+        if admission.status == "full":
+            return None, self._rejected(
+                command,
+                ErrorCode.MOTION_BUSY.value,
+                "idempotency capacity exhausted; existing keys remain queryable, "
+                "new keys unavailable until executor restart",
+                now,
+            )
+        if self._active is not None:
+            self._idempotency.cancel(idempotency_key, payload_hash)
+            return None, self._rejected(
+                command,
+                ErrorCode.MOTION_BUSY.value,
+                "another motion is active",
+                now,
+            )
+        try:
+            self._rate_limit(command.source, now)
+        except MotionRejected as exc:
+            self._idempotency.cancel(idempotency_key, payload_hash)
+            return None, self._rejected(command, exc.code, exc.message, now)
+        try:
+            report = self.validate(command, now)
+        except Exception:
+            self._idempotency.cancel(idempotency_key, payload_hash)
+            raise
+        if not report.approved:
+            self._idempotency.cancel(idempotency_key, payload_hash)
+            return None, self._rejected(
+                command,
+                report.reason_code,
+                report.violations[0] if report.violations else "validation failed",
+                now,
+            )
+        try:
+            self.safety.begin_motion()
+        except MotionRejected as exc:
+            self._idempotency.cancel(idempotency_key, payload_hash)
+            return None, self._rejected(command, exc.code, exc.message, now)
+        return report, None
+
     def _rejected(self, command: MotionCommand, code: str, message: str, now: float) -> MotionResult:
         state = self.hardware.state(now)
         return MotionResult(
@@ -283,38 +354,11 @@ class MotionArbiter:
         payload_hash = command.payload_hash()
         idempotency_key = command.idempotency_key
         with self._lock:
-            admission = self._idempotency.admit(
-                idempotency_key, payload_hash
+            report, rejected = self._admit_locked(
+                command, now, idempotency_key, payload_hash
             )
-            if admission.status == "conflict":
-                return self._rejected(command, ErrorCode.IDEMPOTENCY_CONFLICT.value, "idempotency key reused with a different payload", now)
-            if admission.status == "terminal":
-                return admission.result
-            if admission.status == "in_progress":
-                return self._rejected(command, ErrorCode.MOTION_BUSY.value, "idempotent request is already in progress", now)
-            if admission.status == "full":
-                return self._rejected(command, ErrorCode.MOTION_BUSY.value, "idempotency capacity exhausted; existing keys remain queryable, new keys unavailable until executor restart", now)
-            if self._active is not None:
-                self._idempotency.cancel(idempotency_key, payload_hash)
-                return self._rejected(command, ErrorCode.MOTION_BUSY.value, "another motion is active", now)
-            try:
-                self._rate_limit(command.source, now)
-            except MotionRejected as exc:
-                self._idempotency.cancel(idempotency_key, payload_hash)
-                return self._rejected(command, exc.code, exc.message, now)
-            try:
-                report = self.validate(command, now)
-            except Exception:
-                self._idempotency.cancel(idempotency_key, payload_hash)
-                raise
-            if not report.approved:
-                self._idempotency.cancel(idempotency_key, payload_hash)
-                return self._rejected(command, report.reason_code, report.violations[0] if report.violations else "validation failed", now)
-            try:
-                self.safety.begin_motion()
-            except MotionRejected as exc:
-                self._idempotency.cancel(idempotency_key, payload_hash)
-                return self._rejected(command, exc.code, exc.message, now)
+            if rejected is not None:
+                return rejected
             active = ActiveMotion(command=command, report=report, started_at=now, payload_hash=payload_hash, idempotency_key=idempotency_key)
             self._active = active
             if self.safety.stop_latched:
@@ -402,73 +446,11 @@ class MotionArbiter:
         payload_hash = command.payload_hash()
         idempotency_key = command.idempotency_key
         with self._lock:
-            admission = self._idempotency.admit(
-                idempotency_key, payload_hash
+            report, rejected = self._admit_locked(
+                command, now, idempotency_key, payload_hash
             )
-            if admission.status == "conflict":
-                return self._rejected(
-                    command,
-                    ErrorCode.IDEMPOTENCY_CONFLICT.value,
-                    "idempotency key reused with a different payload",
-                    now,
-                )
-            if admission.status == "terminal":
-                return admission.result
-            if admission.status == "in_progress":
-                return self._rejected(
-                    command,
-                    ErrorCode.MOTION_BUSY.value,
-                    "idempotent request is already in progress",
-                    now,
-                )
-            if admission.status == "full":
-                return self._rejected(
-                    command,
-                    ErrorCode.MOTION_BUSY.value,
-                    "idempotency capacity exhausted; existing keys remain queryable, new keys unavailable until executor restart",
-                    now,
-                )
-            if self._active is not None:
-                self._idempotency.cancel(
-                    idempotency_key, payload_hash
-                )
-                return self._rejected(
-                    command,
-                    ErrorCode.MOTION_BUSY.value,
-                    "another motion is active",
-                    now,
-                )
-            try:
-                self._rate_limit(command.source, now)
-            except MotionRejected as exc:
-                self._idempotency.cancel(
-                    idempotency_key, payload_hash
-                )
-                return self._rejected(command, exc.code, exc.message, now)
-            try:
-                report = self.validate(command, now)
-            except Exception:
-                self._idempotency.cancel(
-                    idempotency_key, payload_hash
-                )
-                raise
-            if not report.approved:
-                self._idempotency.cancel(
-                    idempotency_key, payload_hash
-                )
-                return self._rejected(
-                    command,
-                    report.reason_code,
-                    report.violations[0] if report.violations else "validation failed",
-                    now,
-                )
-            try:
-                self.safety.begin_motion()
-            except MotionRejected as exc:
-                self._idempotency.cancel(
-                    idempotency_key, payload_hash
-                )
-                return self._rejected(command, exc.code, exc.message, now)
+            if rejected is not None:
+                return rejected
 
             active = ActiveMotion(
                 command=command,
