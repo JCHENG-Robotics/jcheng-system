@@ -8,6 +8,11 @@ All notable changes to this project are documented here. Format based on
 
 ### Added
 
+- R8d refill loopback (2026-12-02): `tests/test_refill_loopback.py`
+  drives `RefillState` with the learning envelope dict shape and checks the
+  decision ACK shape (first chunk, replace-future, blocked cross-observation,
+  horizon expiry, stopping, post-consume accept). 1 end-to-end scenario; no
+  cross-repo import, executor wiring or hardware.
 - D16/D41 ROKAE RT backend (2026-12-02): separate `RokaeRtBackend` under
   `JCHENG_ENABLE_ROKAE_RT` (default OFF). `start()` powers on, selects RT mode,
   executes the impedance/position plan, runs a 1 kHz callback that emits the
@@ -16,12 +21,6 @@ All notable changes to this project are documented here. Format based on
   until the first RT sample, never zeros. Hardware evidence: 1 s hold,
   valid=127/quality=1, J1 ~−0.86°, then power off. No lease/authority or
   trajectory integration. `docs/ROKAE-RT-BACKEND.md`.
-- D16/D41 ROKAE impedance sink + backend plan storage (2026-12-02):
-  SDK-free `RokaeRtApi`/`RokaeImpedanceSink` seam, and
-  `RokaeBackend::configure_impedance()` validates/stores the site plan without
-  enabling RT. `start()` still refuses; diagnostics expose
-  `impedance_configured`/`impedance_calls`. CTest `rokae_impedance_sink`; no
-  SDK/RT/motion. `docs/ROKAE-IMPEDANCE-SINK.md`.
 - R8a refill identity and replace-future state (2026-12-02):
   `jcheng_system_core/refill.py` binds a chunk to `observation_id`,
   `event_generation`, `observation_stamp` + `horizon_ms` and
@@ -31,6 +30,12 @@ All notable changes to this project are documented here. Format based on
   unconsumed future and reports `replaced_steps`; the ACK carries the actual
   accepted step count. 12 tests; no executor wiring, no contract change, no
   hardware. `docs/REFILL.md`.
+- D16/D41 ROKAE impedance sink + backend plan storage (2026-12-02):
+  SDK-free `RokaeRtApi`/`RokaeImpedanceSink` seam, and
+  `RokaeBackend::configure_impedance()` validates/stores the site plan without
+  enabling RT. `start()` still refuses; diagnostics expose
+  `impedance_configured`/`impedance_calls`. CTest `rokae_impedance_sink`; no
+  SDK/RT/motion. `docs/ROKAE-IMPEDANCE-SINK.md`.
 - R6 CAN health and non-blocking TX (2026-12-02): `jcheng_vendor/can_health.py`
   classifies bus-off, restart, RX overflow, TX would-block, short write and
   fatal errno into `ready/degraded/bus_off/failed`. TX is gated before the
