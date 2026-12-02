@@ -71,3 +71,12 @@ streaming executor 的 `applied_segment`/terminal 报告提供，R8d 再合并�
 - 不新增第二个运动起源。
 - 不把 refill 当作绕过 HOLD/租约/终态的通道。
 - 不在没有第二个消费者时修改 L1 契约。
+
+## 7. R8d loopback
+
+`tests/test_refill_loopback.py` drives this state machine with the dict shape
+emitted by `jcheng_learning.refill.RefillEnvelope.to_dict()` and returns the
+decision dict consumed by the learning `RefillAck`. It covers a first chunk, a
+continuous replace of the unconsumed future, a blocked new observation, horizon
+expiry, a stopping session, and a new chunk after the previous one is consumed.
+No cross-repository import is used.
