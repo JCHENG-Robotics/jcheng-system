@@ -8,6 +8,14 @@ All notable changes to this project are documented here. Format based on
 
 ### Added
 
+- PiPER SERVO minimum hardware evidence (2026-12-02): one supervised session
+  on the Orin with the 0.7.0 gateway — 11/11 setpoints `COMPLETED` at 10 Hz,
+  the tick stayed `MOTION_ACTIVE`, the operator stop latched with a
+  measured-pose hold, and the final measured pose was `j1=j2=j3=0`. The first
+  attempt was rejected `JOINT_LIMIT` before any frame (the teach pose was
+  outside the v2 envelope); an operator client must clamp. L5 evidence:
+  `deploy/piper-cell/evidence/20261202_servo_minimum/`. Partial: no fused
+  target, no 10–20 Hz closed loop and no speed calibration.
 - Adopted `jcheng-interfaces` v0.7.0 (2026-12-02): `configs/contract.yaml`,
   `locks/ecosystem.lock.yaml`, CI tag clones and docs move to
   `v0.7.0` / `63e21a0` / `sha256:6919c437…`. The lock pins the merged consumer

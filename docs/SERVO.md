@@ -6,8 +6,9 @@ the Phase 1 servo foundation (a `SERVO` joint-setpoint intent, a ROS-free
 bounded Cartesian controller and a dry-run CLI) and the Phase 2 non-blocking
 PiPER executor. Neither moves the arm in this repository's tests.
 
-Status: **Partially verified** (offline core, dry-run and a mock 10 Hz servo
-loop; no hardware servo). The real 10–20 Hz hardware session still needs an
+Status: **Partially verified** (offline core, dry-run, mock 10 Hz loop and one
+supervised minimum hardware session on 2026-12-02; no fused-target or full
+10–20 Hz closed-loop servo). The larger hardware session still needs an
 explicit operator authorization and a stop-path check.
 
 ## Contract
@@ -117,12 +118,24 @@ operator stop, `ctrl_mode` change, joint deviation, the 20/s source limit, the
 first-setpoint step/start window, active-stream validation, the non-blocking
 HTTP path (no reads on later setpoints) and dispatcher busy serialization.
 
+## Hardware evidence
+
+`deploy/piper-cell/evidence/20261202_servo_minimum/` records one supervised
+minimum session on the Orin (contract 0.7.0, one operator, cell cleared):
+11/11 setpoints `COMPLETED` at 10 Hz, the tick stayed `MOTION_ACTIVE`, and the
+operator stop latched with a measured-pose hold; the final measured pose was
+`j1=j2=j3=0`. The first attempt was rejected `JOINT_LIMIT` before any frame
+because the teach-pose target was outside the v2 envelope; an operator client
+must clamp (the control law already does). This is **not** a fused-target or
+10–20 Hz closed-loop result; the evidence README lists the limitations.
+
 ## Remaining hardware work
 
 The real-time path still needs:
 
-- a supervised 10–20 Hz session with explicit operator authorization and a
-  stop-path check before any real motion;
+- the supervised 10–20 Hz fused-target session and an expanded-envelope /
+  speed calibration (the 2026-12-02 evidence is one minimum 10 Hz joint1
+  session);
 - a dual-camera fused target at 10–20 Hz (perception Phase 2);
 - hardware tuning of `speed_pct` and the deviation/timeout windows (the
   defaults here are design values, not hardware measurements).

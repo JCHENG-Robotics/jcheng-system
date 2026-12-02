@@ -45,6 +45,7 @@
 | ArmPi Ultra image rebuild + publish | L5 | pass — 20 nodes / 60 topics identical, colour ~6.5 Hz, aligned depth ~3.9 Hz, reboot persistent | `deploy/armpi-ultra/docs/ACCEPTANCE-20261125.md` |
 | M5.1 ROS transport | L2–L3 | pass — 5 tests | `tests_ros/`; CI `m5-mock` |
 | M5.2 hardware motion | L5 | inconclusive — joint, gripper, stop, lease/limit rejection pass; S7/S9 not run | `jcheng-manipulation/docs/ecosystem/evidence/m52-final-20261124/` |
+| PiPER SERVO minimum session | L5 | Partially verified — 11/11 setpoints COMPLETED at 10 Hz, tick `MOTION_ACTIVE`, stop latched; final `j1=j2=j3=0`; one supervised session, no fused target or speed calibration | `deploy/piper-cell/evidence/20261202_servo_minimum/` |
 | M6 S13 replay | L4 | pass — 21/21 decisions; validate mean 0.0166 ms, p95 ≤0.0352 ms | `jcheng-manipulation/docs/ecosystem/evidence/m6-s13-20261124/` |
 | M6 S17 plan-only | L1 | pass — construction and rejection tests | `tests/test_moveit_plan_only.py` |
 | M6 S17 real MoveIt plan-only | L5 | pass — MoveIt 2.5.10, `SUCCESS`, 8-point plan, 0 controller servers, no command topics | `jcheng-manipulation/docs/ecosystem/evidence/m6-s17-20261125/` |
