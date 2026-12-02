@@ -6,10 +6,14 @@ from dataclasses import replace
 from pathlib import Path
 import threading
 
+import pytest
+
+from jcheng_system_core.errors import MotionRejected
 from jcheng_system_core.idempotency import IdempotencyCache
 from jcheng_system_core.stack import MockStack
 
 from test_piper_executor import _command, _setup as _piper_setup
+from jcheng_vendor.piper_executor import _StopAbort
 from test_vendor_executor_c2p import _setup as _vendor_setup
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -233,6 +237,86 @@ def test_prewrite_exception_cancels_admission() -> None:
     assert bridge.enable_calls == 1
 
 
+def test_stop_abort_handler_exception_becomes_terminal() -> None:
+    profile, contract, executor, bridge, lease = _piper_setup()
+    command = _command(profile, contract, lease)
+    command.idempotency_key = "t04-piper-stopabort-handler"
+
+    def fail_action():  # type: ignore[no-untyped-def]
+        raise RuntimeError("stop abort action failed")
+
+    def raise_abort(*args, **kwargs):  # type: ignore[no-untyped-def]
+        raise _StopAbort(fail_action)
+
+    executor._run = raise_abort  # type: ignore[method-assign]
+    with pytest.raises(RuntimeError):
+        executor.execute(command)
+    retry = executor.execute(command)
+    assert retry.outcome == "UNKNOWN"
+    assert retry.reason_code == "MOTION_OUTCOME_UNKNOWN"
+
+
+def test_aborted_handler_exception_becomes_terminal() -> None:
+    profile, contract, executor, bridge, lease = _piper_setup()
+    command = _command(profile, contract, lease)
+    command.idempotency_key = "t04-piper-aborted-handler"
+
+    def fail_run(*args, **kwargs):  # type: ignore[no-untyped-def]
+        raise MotionRejected("TEST", "mid-run rejection")
+
+    def fail_aborted(*args, **kwargs):  # type: ignore[no-untyped-def]
+        raise RuntimeError("aborted handler failed")
+
+    executor._run = fail_run  # type: ignore[method-assign]
+    executor._aborted = fail_aborted  # type: ignore[method-assign]
+    with pytest.raises(RuntimeError):
+        executor.execute(command)
+    retry = executor.execute(command)
+    assert retry.outcome == "UNKNOWN"
+
+
+def test_unknown_safety_state_blocks_arm_and_execute() -> None:
+    profile, contract, executor, bridge, lease = _piper_setup()
+    command = _command(profile, contract, lease)
+    command.idempotency_key = "t04-piper-unknown-safety"
+
+    def fail_run(*args, **kwargs):  # type: ignore[no-untyped-def]
+        raise RuntimeError("run crashed")
+
+    def fail_unknown(*args, **kwargs):  # type: ignore[no-untyped-def]
+        raise RuntimeError("unknown failed before guard")
+
+    executor._run = fail_run  # type: ignore[method-assign]
+    executor._unknown = fail_unknown  # type: ignore[method-assign]
+    with pytest.raises(RuntimeError):
+        executor.execute(command)
+    state = executor.safety.current_state()
+    assert state.stop_latched is True
+    assert "MOTION_OUTCOME_UNKNOWN" in state.violation_codes
+    with pytest.raises(MotionRejected):
+        executor.safety.begin_motion()
+
+
+def test_idempotency_key_mutation_uses_admission_identity() -> None:
+    profile, contract, executor, bridge, lease = _piper_setup()
+    command = _command(profile, contract, lease)
+    original_key = "t04-piper-key-mutation"
+    command.idempotency_key = original_key
+    original_enable = bridge.enable_joints
+
+    def mutate_then_enable() -> int:
+        command.idempotency_key = "mutated-after-admit"
+        return original_enable()
+
+    bridge.enable_joints = mutate_then_enable  # type: ignore[method-assign]
+    first = executor.execute(command)
+    assert first.outcome == "COMPLETED"
+    retry_command = replace(command, idempotency_key=original_key)
+    retry = executor.execute(retry_command)
+    assert retry is first
+    assert bridge.enable_calls == 1
+
+
 def test_unknown_failure_falls_back_to_terminal() -> None:
     profile, contract, executor, bridge, lease = _piper_setup()
     command = _command(profile, contract, lease)
@@ -372,6 +456,50 @@ def test_stop_survives_bridge_state_failure() -> None:
     retry = stack.arbiter.start(command)
     assert retry is not None
     assert retry.outcome in {"ABORTED", "UNKNOWN"}
+
+
+def test_tick_hardware_failure_terminalizes_active() -> None:
+    stack = MockStack.build(ROOT)
+    stack.arm()
+    lease = stack.lease()
+    command = stack.command(lease.lease_id, idempotency_key="t04-tick-hardware")
+    assert stack.arbiter.start(command) is None
+
+    def fail_tick(*args, **kwargs):  # type: ignore[no-untyped-def]
+        raise RuntimeError("hardware tick failed")
+
+    stack.hardware.tick = fail_tick  # type: ignore[method-assign]
+    with pytest.raises(RuntimeError):
+        stack.arbiter.tick()
+    retry = stack.arbiter.start(command)
+    assert retry is not None
+    assert retry.outcome == "UNKNOWN"
+
+
+def test_tick_streaming_poll_failure_terminalizes_active() -> None:
+    stack = MockStack.build(ROOT)
+    stack.arm()
+    lease = stack.lease()
+    command = stack.command(lease.lease_id, idempotency_key="t04-tick-poll")
+    assert stack.arbiter.start(command) is None
+    active = stack.arbiter._active
+    assert active is not None
+
+    class FailingSession:
+        stopping = False
+
+        def poll(self):  # type: ignore[no-untyped-def]
+            raise RuntimeError("streaming poll failed")
+
+        def hold(self, reason):  # type: ignore[no-untyped-def]
+            return 1
+
+    active.streaming = FailingSession()  # type: ignore[assignment]
+    with pytest.raises(RuntimeError):
+        stack.arbiter.tick()
+    retry = stack.arbiter.start(command)
+    assert retry is not None
+    assert retry.outcome == "UNKNOWN"
 
 
 def test_motion_evidence_failure_keeps_terminal() -> None:
