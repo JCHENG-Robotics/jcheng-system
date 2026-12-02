@@ -58,6 +58,9 @@ class MockStack:
             allow_deadman_opt_out=allow_deadman_opt_out,
             require_holder=require_holder,
         )
+        # R4: leases are fenced by the safety generation they were issued
+        # under; a stop or reset makes every older lease stale.
+        authority.set_generation_source(safety.current_generation)
         hardware = hardware or MockHardwareBridge(profile, clock)
         guard = PublisherGuard()
         evidence = EvidenceStore(clock, evidence_path)
