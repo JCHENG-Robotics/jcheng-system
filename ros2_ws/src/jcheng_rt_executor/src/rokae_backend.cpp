@@ -10,6 +10,8 @@
 
 #include <rokae/robot.h>
 
+#include "jcheng_rt_executor/state_receive.hpp"
+
 namespace jcheng_rt_executor {
 namespace {
 
@@ -32,6 +34,7 @@ struct RokaeBackend::Impl {
   std::string local_ip;
   std::unique_ptr<rokae::ArRobot> robot;
   BackendState state{};
+  StateReceiveTracker receive_tracker{};
   bool connected{false};
   std::string type;
   std::string version;
@@ -42,23 +45,31 @@ struct RokaeBackend::Impl {
       set_error(error, "ROKAE not connected");
       return false;
     }
+    // D03: a read that reports no new payload must not advance the sample
+    // stamp. The NRT calls below either return a fresh value or an error; an
+    // error retains the last sample and counts as a miss until it goes stale.
+    const auto now_ns = steady_now_ns();
     std::error_code ec;
     const auto q = robot->jointPos(ec);
     if (ec) {
+      receive_tracker.observe(0, now_ns);
       set_error(error, "ROKAE jointPos: " + ec.message());
       return false;
     }
     const auto dq = robot->jointVel(ec);
     if (ec) {
+      receive_tracker.observe(0, now_ns);
       set_error(error, "ROKAE jointVel: " + ec.message());
       return false;
     }
     const auto tau = robot->jointTorque(ec);
     if (ec) {
+      receive_tracker.observe(0, now_ns);
       set_error(error, "ROKAE jointTorque: " + ec.message());
       return false;
     }
     if (q.size() != 7 || dq.size() != 7 || tau.size() != 7) {
+      receive_tracker.observe(0, now_ns);
       set_error(error, "ROKAE NRT state is not 7-dimensional");
       return false;
     }
@@ -67,7 +78,8 @@ struct RokaeBackend::Impl {
       state.v[i] = dq[i];
       state.tau[i] = tau[i];
     }
-    state.stamp_ns = steady_now_ns();
+    receive_tracker.observe(1, now_ns);
+    state.stamp_ns = receive_tracker.last_sample_ns();
     state.quality = 1;  // measured NRT state
     state.valid_mask = 0x7F;
     state.connected = true;
@@ -158,7 +170,11 @@ std::string RokaeBackend::diagnostics() const {
   if (!impl_) {
     return "ROKAE backend not initialised";
   }
-  return "type=" + impl_->type + " version=" + impl_->version + " id=" + impl_->id;
+  const auto now_ns = steady_now_ns();
+  return "type=" + impl_->type + " version=" + impl_->version + " id=" + impl_->id +
+         " state_fresh=" + (impl_->receive_tracker.fresh(now_ns) ? "1" : "0") +
+         " receive_misses=" +
+         std::to_string(impl_->receive_tracker.consecutive_misses());
 }
 
 }  // namespace jcheng_rt_executor

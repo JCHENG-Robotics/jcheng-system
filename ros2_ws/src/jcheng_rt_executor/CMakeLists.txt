@@ -72,6 +72,14 @@ if(BUILD_TESTING)
   add_executable(test_backend test/test_backend.cpp)
   target_link_libraries(test_backend jcheng_rt_executor_core)
   add_test(NAME backend COMMAND test_backend)
+
+  add_executable(test_state_receive test/test_state_receive.cpp)
+  target_link_libraries(test_state_receive jcheng_rt_executor_core)
+  add_test(NAME state_receive COMMAND test_state_receive)
+
+  add_executable(test_rt_qualification test/test_rt_qualification.cpp)
+  target_link_libraries(test_rt_qualification jcheng_rt_executor_core)
+  add_test(NAME rt_qualification COMMAND test_rt_qualification)
 endif()
 
 install(DIRECTORY include/ DESTINATION include)

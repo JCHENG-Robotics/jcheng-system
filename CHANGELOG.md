@@ -17,6 +17,13 @@ All notable changes to this project are documented here. Format based on
 
 ### Added
 
+- R3f qualification primitives (2026-12-02): `StateReceiveTracker` encodes the
+  field rule that a vendor state read returning 0 is not a new sample (no
+  restamp, retain until stale); the read-only ROKAE backend now uses it and
+  reports `state_fresh`/`receive_misses`. `RtQualificationGate` encodes the
+  bounded 100 ms warm-up / 250 ms window / >=90% callback rate / <=5 ms max
+  gap gate that must pass before the arm is published READY. Both are
+  synthetic-time tested and do not start or move hardware.
 - R3e3d measured completion evidence (2026-12-02): `MeasuredCompletionTracker`
   ports the 3PI field rule that a plan-complete report is not a physical
   completion. With `require_measured_completion`, `StreamingSession` only
