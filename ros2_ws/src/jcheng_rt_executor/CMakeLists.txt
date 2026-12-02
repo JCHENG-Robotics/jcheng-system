@@ -77,6 +77,10 @@ if(BUILD_TESTING)
   target_link_libraries(test_impedance_plan jcheng_rt_executor_core)
   add_test(NAME impedance_plan COMMAND test_impedance_plan)
 
+  add_executable(test_impedance_executor test/test_impedance_executor.cpp)
+  target_link_libraries(test_impedance_executor jcheng_rt_executor_core)
+  add_test(NAME impedance_executor COMMAND test_impedance_executor)
+
   add_executable(test_state_receive test/test_state_receive.cpp)
   target_link_libraries(test_state_receive jcheng_rt_executor_core)
   add_test(NAME state_receive COMMAND test_state_receive)
