@@ -88,6 +88,12 @@ class _HoldOutcome:
     is true only when the requested hold duration was reached; a feedback
     read failure mid-window sets ``feedback_lost`` and leaves it false, so a
     successful-write count cannot by itself claim a complete window.
+
+    Time fields are deliberately separate: ``request_elapsed_s`` starts before
+    the first feedback read, ``read_elapsed_s`` is that read's cost,
+    ``elapsed_s`` is the hold window itself (starting after the read), and
+    ``first_write_delay_s`` is the first accepted write measured from the
+    request start.
     """
 
     feedback_available: bool
@@ -99,6 +105,9 @@ class _HoldOutcome:
     detail: str = ""
     expected_window_s: float = 0.0
     elapsed_s: float = 0.0
+    request_elapsed_s: float = 0.0
+    read_elapsed_s: float = 0.0
+    first_write_delay_s: float = 0.0
     window_complete: bool = False
     feedback_lost: bool = False
 
@@ -591,24 +600,34 @@ class PiperTrajectoryExecutor:
         write fails would be a new physical-control policy; it is deliberately
         not done here and is tracked by Stop Safety Policy Validation.
         """
-        started = time.monotonic()
+        request_started = time.monotonic()
         try:
             state = self._read()
         except MotionRejected:
+            now = time.monotonic()
             outcome = self._quick_stop_outcome(
-                _HoldOutcome(feedback_available=False)
+                _HoldOutcome(
+                    feedback_available=False,
+                    request_elapsed_s=now - request_started,
+                    read_elapsed_s=now - request_started,
+                )
             )
-            self.last_stop_latency_ms = (time.monotonic() - started) * 1000.0
+            self.last_stop_latency_ms = (now - request_started) * 1000.0
             return outcome
 
+        # The hold window starts after the initial feedback read. The read
+        # cost belongs to the request total, not to the configured hold time.
+        read_done = time.monotonic()
+        hold_started = read_done
         attempts = 0
         successes = 0
         blocked_reason = ""
         detail = ""
         feedback_lost = False
         window_complete = False
+        first_write_delay_s = 0.0
         first = True
-        deadline = started + hold_s
+        deadline = hold_started + hold_s
         while True:
             target, blocked_reason, detail = self._hold_target(state)
             if target is None:
@@ -617,9 +636,8 @@ class PiperTrajectoryExecutor:
             if self.authority.piper_hold_pose(target):
                 successes += 1
                 if first:
-                    self.last_stop_latency_ms = (
-                        time.monotonic() - started
-                    ) * 1000.0
+                    first_write_delay_s = time.monotonic() - request_started
+                    self.last_stop_latency_ms = first_write_delay_s * 1000.0
                     first = False
             if time.monotonic() >= deadline:
                 window_complete = True
@@ -631,6 +649,7 @@ class PiperTrajectoryExecutor:
                 feedback_lost = True
                 break
 
+        now = time.monotonic()
         outcome = _HoldOutcome(
             feedback_available=True,
             hold_attempts=attempts,
@@ -638,7 +657,10 @@ class PiperTrajectoryExecutor:
             blocked_reason=blocked_reason,
             detail=detail,
             expected_window_s=hold_s,
-            elapsed_s=time.monotonic() - started,
+            elapsed_s=now - hold_started,
+            request_elapsed_s=now - request_started,
+            read_elapsed_s=read_done - request_started,
+            first_write_delay_s=first_write_delay_s,
             window_complete=window_complete,
             feedback_lost=feedback_lost,
         )
@@ -657,21 +679,26 @@ class PiperTrajectoryExecutor:
                 feedback_available=True,
                 blocked_reason=blocked_reason,
                 detail=detail,
+                request_elapsed_s=0.0,
+                read_elapsed_s=0.0,
             )
             if blocked_reason == "invalid":
                 outcome = self._quick_stop_outcome(outcome)
             return outcome
+        started = time.monotonic()
         successes = 0
         for _ in range(3):
             if self.authority.piper_hold_pose(target):
                 successes += 1
             time.sleep(0.05)
+        elapsed = time.monotonic() - started
         return _HoldOutcome(
             feedback_available=True,
             hold_attempts=3,
             hold_successes=successes,
             expected_window_s=0.15,
-            elapsed_s=0.15,
+            elapsed_s=elapsed,
+            request_elapsed_s=elapsed,
             window_complete=True,
         )
 
@@ -686,8 +713,9 @@ class PiperTrajectoryExecutor:
         if outcome.feedback_lost:
             return (
                 "measured pose hold interrupted: feedback lost after "
-                f"{outcome.elapsed_s:.2f}s "
-                f"({outcome.hold_successes}/{outcome.hold_attempts} writes)"
+                f"{outcome.elapsed_s:.2f}s of hold "
+                f"({outcome.request_elapsed_s:.2f}s request; "
+                f"{outcome.hold_successes}/{outcome.hold_attempts} writes)"
             )
         if outcome.hold_successes and outcome.hold_attempts:
             if outcome.partial:
