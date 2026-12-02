@@ -12,7 +12,7 @@ fixed at 7. A service must select a chain, not count all profile joints.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import math
 import threading
 import uuid
@@ -115,7 +115,7 @@ class StreamingPlanService:
             state = self._stack.hardware.state()
             try:
                 chain_id, joint_names = self._resolve_chain(submission.chain_id)
-                segments = submission.segments
+                segments = self._clamp_segments(submission.segments, joint_names)
                 self._check_segments(segments, joint_names, state)
             except ValueError as exc:
                 return False, str(exc)
@@ -260,7 +260,7 @@ class StreamingPlanService:
                     raise ValueError("plan is not time-contiguous")
                 if previous.q1 != segment.q0:
                     raise ValueError("plan position discontinuity")
-            self._check_joint_limits(index, segment, joint_names)
+            self._check_joint_rates(index, segment, joint_names)
             previous = segment
 
         current = dict(zip(state.joint_names, state.positions))
@@ -301,21 +301,61 @@ class StreamingPlanService:
             values.append(value)
         return tuple(values)
 
-    def _check_joint_limits(
+    def _clamp_segments(
+        self,
+        segments: Sequence[PlanSegment],
+        joint_names: Sequence[str],
+    ) -> tuple[PlanSegment, ...]:
+        """Clamp segment endpoints into the chain joint limits.
+
+        A plan can start from a measured pose that sits just outside the
+        profile envelope (post-stop/sag). Clamping every q0/q1 with the same
+        per-joint function keeps the time-contiguity and position-continuity
+        checks intact and gives the C++ executor a plan it will accept. The
+        declared v/a values are left unchanged; the rate checks still bound
+        them.
+        """
+        width = len(joint_names)
+        profile = self._stack.profile
+        limits = {
+            name: (profile.joint(name).lower_rad, profile.joint(name).upper_rad)
+            for name in joint_names
+        }
+        clamped: list[PlanSegment] = []
+        for index, segment in enumerate(segments):
+            if len(segment.q0) != width or len(segment.q1) != width:
+                raise ValueError(
+                    f"segment {index}: q arrays must have length {width}"
+                )
+            if any(
+                not math.isfinite(float(value))
+                for value in tuple(segment.q0) + tuple(segment.q1)
+            ):
+                raise ValueError(f"segment {index}: non-finite value")
+            q0 = tuple(
+                min(max(float(value), limits[name][0]), limits[name][1])
+                for name, value in zip(joint_names, segment.q0)
+            )
+            q1 = tuple(
+                min(max(float(value), limits[name][0]), limits[name][1])
+                for name, value in zip(joint_names, segment.q1)
+            )
+            if q0 == segment.q0 and q1 == segment.q1:
+                clamped.append(segment)
+            else:
+                clamped.append(replace(segment, q0=q0, q1=q1))
+        return tuple(clamped)
+
+    def _check_joint_rates(
         self,
         index: int,
         segment: PlanSegment,
         joint_names: Sequence[str],
     ) -> None:
+        """Check endpoint rate/acceleration caps; endpoints are clamped, not vetoed."""
         profile = self._stack.profile
         for position, name in enumerate(joint_names):
             joint = profile.joint(name)
-            for label, values in (("q0", segment.q0), ("q1", segment.q1)):
-                value = float(values[position])
-                if not joint.lower_rad <= value <= joint.upper_rad:
-                    raise ValueError(
-                        f"segment {index}: {label} {name} outside joint limits"
-                    )
             for label, values, limit in (
                 ("v0", segment.v0, joint.max_velocity_rad_s),
                 ("v1", segment.v1, joint.max_velocity_rad_s),

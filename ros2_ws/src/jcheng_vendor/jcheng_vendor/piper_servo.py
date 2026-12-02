@@ -293,19 +293,18 @@ class PiperServoExecutor:
         """Apply one setpoint to a full six-joint base pose.
 
         The base is the measured pose for the first tick and the last command
-        target afterwards, so a lagging arm does not accumulate error.  An
-        explicit target outside the profile envelope fails closed; an
-        out-of-envelope base is clamped the same way the trajectory executor
-        clamps a measured start.
+        target afterwards, so a lagging arm does not accumulate error. Both the
+        base and an explicit target are clamped to the profile envelope: the
+        stop/sag case can leave the arm outside it, and the servo tick still
+        has to run and send a firmware-accepted target. The safety supervisor's
+        per-tick step cap remains the bound on the commanded correction.
         """
         target = self._clamp_positions(list(base_rad))
         for name, value in zip(command.joint_names, command.target_positions):
             joint = self.profile.joint(name)
-            if not (joint.lower_rad - 1e-9 <= float(value) <= joint.upper_rad + 1e-9):
-                raise MotionRejected(
-                    ErrorCode.JOINT_LIMIT, f"{name} target outside joint limits"
-                )
-            target[self.profile.joint_order.index(name)] = float(value)
+            target[self.profile.joint_order.index(name)] = min(
+                max(float(value), joint.lower_rad), joint.upper_rad
+            )
         return target
 
     @staticmethod

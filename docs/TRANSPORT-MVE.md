@@ -48,9 +48,12 @@ CLI pose. The colour path is unchanged.
 
 - The script never arms the gateway; the operator arms through the standard
   flow. `--execute` additionally requires the arm confirmation phrase.
-- The measured start is the first trajectory point, so the safety
-  start-state-distance check is zero; the gateway still re-validates every
-  point, the lease, the deadman and the stop latch.
+- The planner clamps an out-of-envelope measured start into the profile
+  limits, so the first trajectory point is that clamped start and the
+  start-state-distance check bounds the offset; the gateway still re-validates
+  every point, the lease, the deadman and the stop latch.
+- Since 2026-12-02 the profile envelope is a clamp boundary, not a veto; the
+  planner's IK still clamps every waypoint to the limits.
 - The cell `cell -> base_link` edge is `Partially verified` and the tool is
   `Unverified` (jaw axis unmeasured). The v0 move is a hover, not a grasp.
 - The workspace box is a local planner guard around the segment, not a cell

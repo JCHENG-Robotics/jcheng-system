@@ -130,8 +130,9 @@ Session 4: 11/11, all six joints; errors below 0.0004 rad. Session 5: 6/6,
 `joint1` 0.01 rad/tick (0.1 rad/s); final `0.198863` of the 0.198929 target
 (error 0.000066 rad). No session hit a tick deviation latch. The first attempt
 was rejected `JOINT_LIMIT` before any motion because the teach-pose target was
-outside the v2 envelope; an operator client must clamp (the control law
-already does). This is **not** a fused-target or 10–20 Hz closed-loop result;
+outside the v2 envelope; since 2026-12-02 the executor clamps such a target
+instead of vetoing it, and the control law also clamps its converged setpoint.
+This is **not** a fused-target or 10–20 Hz closed-loop result;
 the evidence README lists the limitations.
 
 ## Remaining hardware work

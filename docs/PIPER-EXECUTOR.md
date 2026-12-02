@@ -254,6 +254,11 @@ External controller requirements (supplementary channel only):
    j3 > 0) would otherwise be clamped by the firmware while the commanded
    interpolation still ran outside it, tripping the 0.5° per-frame tolerance.
    A supervised 3.0 s step with the clamp completed with bus verification.
+   Since 2026-12-02 the safety supervisor no longer vetoes an out-of-envelope
+   target or trajectory point; the existing step/servo clamp remains the
+   hardware boundary for those kinds (a trajectory point is sent as given),
+   and the step/velocity/duration and 0.08 rad start-state windows still
+   apply.
 4. **Done in this change (HTTP process/deploy):** `PiperGatewayNode`
    (`jcheng_piper_gateway`) serves the stack on loopback and refuses to start
    without `enable_motion:=true` and a token. `deploy/piper-cell/` gains a

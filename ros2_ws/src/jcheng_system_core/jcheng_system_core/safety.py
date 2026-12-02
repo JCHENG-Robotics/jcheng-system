@@ -447,10 +447,6 @@ class SafetySupervisor:
             **kwargs,
         )
 
-    def _within_limits(self, name: str, position: float) -> bool:
-        joint = self.profile.joint(name)
-        return joint.lower_rad <= position <= joint.upper_rad
-
     def _start_distance(self, command: MotionCommand) -> float:
         if self.last_state is None:
             return math.inf
@@ -622,8 +618,13 @@ class SafetySupervisor:
                 if index > 0 and point.time_from_start <= trajectory.points[index - 1].time_from_start:
                     return self._reject(now, ErrorCode.INVALID_COMMAND, f"point {index}: time is not increasing", checks)
                 for name, position in zip(trajectory.joint_names, point.positions):
-                    if not math.isfinite(position) or not self._within_limits(name, position):
-                        return self._reject(now, ErrorCode.JOINT_LIMIT, f"point {index}: {name} outside limits", checks)
+                    if not math.isfinite(position):
+                        return self._reject(
+                            now,
+                            ErrorCode.INVALID_COMMAND,
+                            f"point {index}: {name} must be finite",
+                            checks,
+                        )
             distance = self._start_distance(command)
             if distance > self.limits.start_state_max_distance_rad:
                 return self._reject(now, ErrorCode.START_STATE, f"start distance {distance:.3f} rad", checks)
@@ -647,8 +648,13 @@ class SafetySupervisor:
             for name, position in zip(names, positions):
                 if name not in self.profile.joints:
                     return self._reject(now, ErrorCode.INVALID_COMMAND, f"unknown joint {name}", checks)
-                if not math.isfinite(position) or not self._within_limits(name, position):
-                    return self._reject(now, ErrorCode.JOINT_LIMIT, f"{name} outside limits", checks)
+                if not math.isfinite(position):
+                    return self._reject(
+                        now,
+                        ErrorCode.INVALID_COMMAND,
+                        f"{name} must be finite",
+                        checks,
+                    )
             if command.duration_s is None or command.duration_s <= 0:
                 return self._reject(now, ErrorCode.DURATION_LIMIT, "duration_s is required", checks)
             profile_config = self.profile.profile(command.profile)

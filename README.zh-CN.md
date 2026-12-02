@@ -128,7 +128,8 @@ HTTP/CLI client
   `/v1/motion/stop` 返回 `request_accepted` / `physical_stop=unverified`。
 - `JOINT_STEP` 解析为以实测起点出发、在 `duration_s` 到达单一目标的移动，并
   经过同一个 `HardwareAuthority.validate_arm` 门（契约、租约、armed、实测状态
-  新鲜、关节限位、时长与 0.08 rad 起点窗口）。`GRIPPER` 仍被拒绝，因为桥从不
+  新鲜、时长与 0.08 rad 起点窗口；关节包络自 2026-12-02 起只作 clamp 边界，
+  不再否决）。`GRIPPER` 仍被拒绝，因为桥从不
   使能 motor 7。0.08 rad 窗口使单步实际受限，即使 profile 允许
   `max_step_rad: 0.35`。
 - `jcheng_piper_runtime` 增加域 41 的 `ExecuteMotion` 与 authority/safety 服务

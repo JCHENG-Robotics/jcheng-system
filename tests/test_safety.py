@@ -22,17 +22,33 @@ def test_step_is_approved(root: Path) -> None:
     assert report.approved
 
 
-def test_joint_limit_veto(root: Path) -> None:
+def test_out_of_envelope_step_is_admitted(root: Path) -> None:
+    # 2026-12-02 policy: the profile envelope is not a motion veto. piper_x
+    # joint2 lower limit is 0.0, so a small negative target is just outside
+    # it and still inside the step/start windows.
+    stack = MockStack.build(root, clock=ManualClock(), robot="piper_x")
+    stack.arm()
+    lease = stack.lease()
+    command = stack.command(
+        lease_id=lease.lease_id,
+        joint_names=["joint2"],
+        target_positions=[-0.01],
+    )
+    report = stack.arbiter.validate(command)
+    assert report.approved, report.violations
+
+
+def test_non_finite_step_target_is_still_rejected(root: Path) -> None:
     stack = _armed(root)
     lease = stack.lease()
     command = stack.command(
         lease_id=lease.lease_id,
         joint_names=["joint2"],
-        target_positions=[2.0],
+        target_positions=[float("nan")],
     )
     report = stack.arbiter.validate(command)
     assert not report.approved
-    assert report.reason_code == ErrorCode.JOINT_LIMIT.value
+    assert report.reason_code == ErrorCode.INVALID_COMMAND.value
 
 
 def test_stale_state_latches(root: Path) -> None:

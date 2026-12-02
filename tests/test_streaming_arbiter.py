@@ -106,7 +106,9 @@ def test_stop_latch_prevents_further_frames(root) -> None:
     assert len(bridge.frames) == frames
 
 
-def test_invalid_frame_aborts_the_stream(root) -> None:
+def test_out_of_envelope_frame_is_published(root) -> None:
+    # 2026-12-02 policy: the envelope is not a stream-frame veto. The step
+    # window still bounds the frame, so a 1 mrad excursion is admitted.
     stack, bridge, clock = _stack(root)
     lease = _lease(stack)
     stack.sync_state()
@@ -114,11 +116,26 @@ def test_invalid_frame_aborts_the_stream(root) -> None:
     frames = len(bridge.frames)
     now = _advance(clock, stack, 0.051)
     command = _command(stack, lease.lease_id)
-    command.target_positions[2] = 0.5  # joint3 upper limit is 0.0
+    command.target_positions[2] = 0.001  # joint3 upper limit is 0.0
+    result = stack.arbiter.stream(command, now)
+    assert result is None
+    assert len(bridge.frames) == frames + 1
+    assert bridge.frames[-1].targets[2] == 0.001
+
+
+def test_over_rate_frame_aborts_the_stream(root) -> None:
+    stack, bridge, clock = _stack(root)
+    lease = _lease(stack)
+    stack.sync_state()
+    assert stack.arbiter.start(_command(stack, lease.lease_id), 0.0) is None
+    frames = len(bridge.frames)
+    now = _advance(clock, stack, 0.051)
+    command = _command(stack, lease.lease_id)
+    command.target_positions[2] = 0.5  # far beyond the per-frame step window
     result = stack.arbiter.stream(command, now)
     assert result is not None
     assert result.outcome == "ABORTED"
-    assert result.reason_code == ErrorCode.JOINT_LIMIT.value
+    assert result.reason_code == ErrorCode.STEP_LIMIT.value
     assert len(bridge.frames) == frames
 
 
