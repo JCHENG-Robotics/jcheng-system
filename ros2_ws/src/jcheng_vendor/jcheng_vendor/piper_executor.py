@@ -27,6 +27,7 @@ from collections import defaultdict, deque
 import math
 import threading
 import time
+from typing import Callable
 
 from jcheng_system_core.config import RobotProfile
 from jcheng_system_core.errors import ErrorCode, MotionRejected
@@ -64,11 +65,16 @@ GRIPPER_PROFILES = {"gripper"}
 
 
 class _StopAbort(Exception):
-    """Internal terminal result raised by a stop-checked write helper."""
+    """Deferred terminal result raised by a stop-checked write helper.
 
-    def __init__(self, result: MotionResult) -> None:
-        super().__init__(result.message)
-        self.result = result
+    The action is executed only after the stop gate has been released, so
+    _aborted/_unknown reads, holds, evidence writes and waits stay outside the
+    critical section.
+    """
+
+    def __init__(self, action: Callable[[], MotionResult]) -> None:
+        super().__init__("deferred motion result")
+        self.action = action
 
 
 class PiperBridge:
@@ -154,13 +160,19 @@ class PiperTrajectoryExecutor:
         return self.clock.now() if now is None else float(now)
 
     def _stop_pending(self) -> bool:
-        return self._stop_event.is_set() or self.safety.current_state().stop_latched
+        return (
+            self._stop_event.is_set()
+            or self.safety.current_state().stop_latched
+            or self._stop_hold_count() > 0
+        )
 
     def _enter_stop_hold(self) -> None:
-        with self._stop_gate_lock:
-            self._stop_event.set()
-            with self._stop_count_lock:
-                self._stop_holds_active += 1
+        # Mark the request before touching the authority lock. A normal write
+        # already in flight may finish, but the next write sees the count and
+        # aborts; stop does not wait for a blocked write to release the gate.
+        self._stop_event.set()
+        with self._stop_count_lock:
+            self._stop_holds_active += 1
 
     def _exit_stop_hold(self) -> None:
         # Do not take _stop_gate_lock here: a hold may still own the
@@ -205,7 +217,9 @@ class PiperTrajectoryExecutor:
         with self._stop_gate_lock:
             if self._stop_pending():
                 raise _StopAbort(
-                    self._aborted(command, self._now(), "software stop", None)
+                    lambda: self._aborted(
+                        command, self._now(), "software stop", None
+                    )
                 )
             getattr(self.authority, method_name)(command, *args, now)
 
@@ -219,15 +233,20 @@ class PiperTrajectoryExecutor:
         with self._stop_gate_lock:
             if self._stop_pending():
                 raise _StopAbort(
-                    self._aborted(command, self._now(), "software stop", report)
+                    lambda: self._aborted(
+                        command, self._now(), "software stop", report
+                    )
                 )
             try:
                 self.authority.piper_send_joint_targets(
                     command, joints_mdeg, self._now()
                 )
             except MotionRejected as exc:
+                message = str(exc)
                 raise _StopAbort(
-                    self._unknown(command, self._now(), str(exc), state, report)
+                    lambda: self._unknown(
+                        command, self._now(), message, state, report
+                    )
                 ) from exc
 
     def _write_gripper(
@@ -241,16 +260,19 @@ class PiperTrajectoryExecutor:
         with self._stop_gate_lock:
             if self._stop_pending():
                 raise _StopAbort(
-                    self._aborted(command, self._now(), "software stop", report)
+                    lambda: self._aborted(
+                        command, self._now(), "software stop", report
+                    )
                 )
             try:
                 self.bridge.send_gripper(angle, effort, 0x01, 0x00)
             except Exception as exc:  # noqa: BLE001 - bridge boundary
+                message = f"gripper write failed: {exc}"
                 raise _StopAbort(
-                    self._unknown(
+                    lambda: self._unknown(
                         command,
                         self._now(),
-                        f"gripper write failed: {exc}",
+                        message,
                         state,
                         report,
                     )
@@ -262,7 +284,9 @@ class PiperTrajectoryExecutor:
         with self._stop_gate_lock:
             if self._stop_pending():
                 raise _StopAbort(
-                    self._aborted(command, self._now(), "software stop", report)
+                    lambda: self._aborted(
+                        command, self._now(), "software stop", report
+                    )
                 )
             self.authority.piper_hold()
 
@@ -728,7 +752,7 @@ class PiperTrajectoryExecutor:
                 return self._run_gripper(command, now, report)
             return self._run(command, now, report)
         except _StopAbort as exc:
-            return exc.result
+            return exc.action()
         except MotionRejected as exc:
             # A mid-run authority rejection (lease, guard, safety) aborts the
             # motion; the outcome is unknown only if frames were already sent.
@@ -984,6 +1008,7 @@ class PiperTrajectoryExecutor:
                 ErrorCode.INVALID_COMMAND, "operator_id is required"
             )
         requested_at = self._now(now)
+        self.safety.begin_stop_hold()
         self._enter_stop_hold()
         try:
             self.safety.latch(
@@ -993,6 +1018,7 @@ class PiperTrajectoryExecutor:
             held = self._hold_at_measured(0.5)
         finally:
             self._exit_stop_hold()
+            self.safety.end_stop_hold()
         self.safety.end_motion()
         message = (
             "measured pose hold sent"

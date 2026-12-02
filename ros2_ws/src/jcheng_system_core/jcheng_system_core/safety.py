@@ -102,6 +102,7 @@ class SafetySupervisor:
         self.last_state_at: float = 0.0
         self.last_valid_state_at: float = 0.0
         self.last_state_fresh = False
+        self._stop_hold_count = 0
         self.active_motion = False
         self.config_hash = profile.config_hash
         self.profile_hash = profile.profile_hash
@@ -137,6 +138,25 @@ class SafetySupervisor:
             self.unknown_latched = True
         self._bump()
         return self.current_state()
+
+    @_locked
+    def begin_stop_hold(self) -> None:
+        """Mark the measured-pose stop hold as in progress.
+
+        This is an internal lifecycle guard, not a motion API: reset/arm/
+        validate must not clear or bypass a stop latch until the hold completes.
+        """
+        self._stop_hold_count += 1
+        self._bump()
+
+    @_locked
+    def end_stop_hold(self) -> None:
+        self._stop_hold_count = max(0, self._stop_hold_count - 1)
+        self._bump()
+
+    def _stop_hold_active(self) -> bool:
+        with self._lock:
+            return self._stop_hold_count > 0
 
     def _require_contract(self, contract: ContractVersion) -> None:
         mismatch = contract.mismatch(self.contract)
@@ -207,6 +227,10 @@ class SafetySupervisor:
             raise MotionRejected(ErrorCode.INVALID_COMMAND, "confirmation phrase mismatch")
         if profile_hash and profile_hash != self.profile_hash:
             raise MotionRejected(ErrorCode.PROFILE_HASH_MISMATCH, "profile hash mismatch")
+        if self._stop_hold_active():
+            raise MotionRejected(
+                ErrorCode.SAFETY_STOP_LATCHED, "stop hold is in progress"
+            )
         if self.stop_latched:
             raise MotionRejected(ErrorCode.SAFETY_STOP_LATCHED, "safety stop is latched")
         if self.state != "DISARMED":
@@ -243,6 +267,10 @@ class SafetySupervisor:
             raise MotionRejected(ErrorCode.INVALID_COMMAND, "operator_id is required")
         if confirm_phrase != self.limits.reset_confirm_phrase:
             raise MotionRejected(ErrorCode.INVALID_COMMAND, "reset confirmation phrase mismatch")
+        if self._stop_hold_active():
+            raise MotionRejected(
+                ErrorCode.SAFETY_STOP_LATCHED, "stop hold is in progress"
+            )
         if not self.stop_latched:
             return self.current_state()
         if self.unknown_latched and not bus_ok:
@@ -269,6 +297,10 @@ class SafetySupervisor:
             self.latch(ErrorCode.STATE_STALE, "measured state is missing or stale")
             raise MotionRejected(
                 ErrorCode.STATE_STALE, "measured state is missing or stale"
+            )
+        if self._stop_hold_active():
+            raise MotionRejected(
+                ErrorCode.SAFETY_STOP_LATCHED, "stop hold is in progress"
             )
         if self.state != "ARMED_IDLE" or self.stop_latched:
             raise MotionRejected(ErrorCode.SYSTEM_DISARMED, "system is not armed")
@@ -425,6 +457,25 @@ class SafetySupervisor:
             )
         return max_velocity, max_acceleration
 
+    def _stop_rejection(
+        self, now: float, checks: list[str]
+    ) -> ValidationReport | None:
+        if self._stop_hold_active():
+            return self._reject(
+                now,
+                ErrorCode.SAFETY_STOP_LATCHED,
+                "stop hold is in progress",
+                checks,
+            )
+        if self.stop_latched:
+            return self._reject(
+                now,
+                ErrorCode.SAFETY_STOP_LATCHED,
+                "safety stop is latched",
+                checks,
+            )
+        return None
+
     @_locked
     def validate(
         self,
@@ -440,8 +491,9 @@ class SafetySupervisor:
             return self._reject(now, mismatch[0], mismatch[1], checks)
         if not lease_ok:
             return self._reject(now, lease_code or ErrorCode.NO_LEASE.value, "control lease is not valid", checks)
-        if self.stop_latched:
-            return self._reject(now, ErrorCode.SAFETY_STOP_LATCHED, "safety stop is latched", checks)
+        rejected = self._stop_rejection(now, checks)
+        if rejected is not None:
+            return rejected
         if self.state not in ("ARMED_IDLE", "MOTION_ACTIVE"):
             return self._reject(now, ErrorCode.SYSTEM_DISARMED, "system is not armed", checks)
         if not self._measured_state_ok(now):
