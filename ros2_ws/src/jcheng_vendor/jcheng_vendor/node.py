@@ -94,6 +94,7 @@ class VendorRuntimeNode(Node):
             ),
             require_holder=bool(self.get_parameter("require_holder").value),
         )
+        self.authority.set_generation_source(self.safety.current_generation)
         evidence_path = str(self.get_parameter("evidence_path").value or "") or None
         self.evidence = EvidenceStore(self.clock, evidence_path)
         self.bridge = VendorBridge(

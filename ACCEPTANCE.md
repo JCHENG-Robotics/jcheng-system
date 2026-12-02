@@ -1,7 +1,7 @@
 # Acceptance report — jcheng-system
 
 > Status: **inconclusive** as of 2026-12-02 for v0.3.0-dev0 (on
-> `jcheng-interfaces` v0.7.0).
+> `jcheng-interfaces` v0.8.0).
 > Operator: JerichoCheng. Reviewer: pending.
 > Scope: M3 mock stack, M4 read-only integration, M5.1 mock transport,
 > M5.2 supervised hardware motion, M6 offline replay/plan-only, the real MoveIt
@@ -338,6 +338,19 @@ hardware session remains out of scope, and the acceptance status stays
 `inconclusive` for hardware. The runtime and the deployed gateway must be
 restarted from the v0.7.0 code; the lock pins applications `24690b77`, studio
 `b5700179` and teleop `c7109e18`.
+
+## 5.2 Post-acceptance note — R4 generation leases and stop kinds (2026-12-02)
+
+`jcheng-interfaces` **v0.8.0** (tag `v0.8.0`, commit `a88d2617`) is pinned in
+`configs/contract.yaml`, the lock and the CI tag clones. It adds
+`ControlLease.generation`, `SafetyState.safety_generation`/`stop_kind` and the
+`LEASE_GENERATION_STALE` code. The system binds every lease to the safety
+generation at issuance; latch/reset/disarm increment it, so a reset never
+revives an older lease and the client must re-acquire. `docs/SAFETY.md`
+documents the five stop terms (HOLD/CANCEL/CONTROLLED/PROTECTIVE/EMERGENCY).
+This slice is offline/mock only: no SDK, no RT start and no hardware session.
+The acceptance status remains `inconclusive` for hardware. The lock pins
+applications `3d3821d`, studio `b1a26d6` and teleop `9c5aaa1`.
 
 ## 6. Sign-off
 
