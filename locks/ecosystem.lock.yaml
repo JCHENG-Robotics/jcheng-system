@@ -1,7 +1,7 @@
 schema_version: 1
-release: "2026.12.1"
+release: "2026.12.2"
 channel: dev
-created_at: "2026-12-01T12:40:00Z"
+created_at: "2026-12-02T00:00:00Z"
 toolchain:
   ros_distro: humble
   ros_image: "ros:humble-ros-base@sha256:dfc94c85d8e01f230951b2a85ca5576e08473081c3da5fbbe8f3ab844703b9ba"
@@ -11,23 +11,23 @@ toolchain:
 repos:
   jcheng-interfaces:
     url: "https://github.com/JCHENG-Robotics/jcheng-interfaces"
-    version: "0.6.0"
-    tag: "v0.6.0"
-    commit: "29fc545da819aab1e3eca8f0ad68419c03f9c71b"
-    contract_hash: "sha256:60e9afd29a19fcc67318350b92287a38aca8ec26da2e4d7a7f4e800eacef48cb"
+    version: "0.7.0"
+    tag: "v0.7.0"
+    commit: "63e21a0a70cae3044db0f245989f1b43b26dbe55"
+    contract_hash: "sha256:6919c4379548096dfa3b7e605d1ce1a79225f195e26a61b6cf1b9b14a7e2ebc0"
 modules:
   jcheng-applications:
     version: "0.1.0"
-    commit: "f2254919a25185c4d20b6a96625900d8919de654"
-    interfaces: ">=0.6,<0.7"
+    commit: "24690b774c1d45441da0e47c6d610795b88a16e8"
+    interfaces: ">=0.7,<0.8"
   jcheng-studio:
     version: "0.10.0"
-    commit: "ced544bf440dd78f3ea4735282c74ae4ce1fdc84"
-    interfaces: ">=0.6,<0.7"
+    commit: "b5700179aa6eaffe324b1acd66f0f51f6e8ea1ec"
+    interfaces: ">=0.7,<0.8"
   jcheng-teleop:
     version: "0.3.0"
-    commit: "a84b4e505c2b8c44cdedf05e72398e59aabfe0fe"
-    interfaces: ">=0.6,<0.7"
+    commit: "c7109e1817925ab1010aadb6ae808a91a084b985"
+    interfaces: ">=0.7,<0.8"
 robot:
   name: armpi_ultra
   profile_version: "1.0.0"
