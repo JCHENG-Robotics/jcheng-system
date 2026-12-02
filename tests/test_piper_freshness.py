@@ -26,7 +26,7 @@ from jcheng_vendor.piper_readonly import (
 from jcheng_vendor.piper_stack import PiperGatewayHardware
 
 from test_piper_bridge import FOLLOWER, FakeBus
-from test_piper_executor import _setup
+from test_piper_executor import _command, _setup
 
 ROOT = Path(__file__).resolve().parents[1]
 PROFILE = RobotProfile.from_file(ROOT / "configs" / "robots" / "piper_x" / "profile.yaml")
@@ -138,6 +138,19 @@ def test_gateway_and_executor_both_reject_stale_feedback() -> None:
         executor._read()
 
 
+def test_freshness_is_checked_before_motion_enable_writes() -> None:
+    profile, contract, executor, bridge, lease = _setup()
+    old = _state(time.monotonic(), joint_age_s=10.0, status_age_s=10.0)
+    bridge.read_state = lambda timeout_s=0.2: old
+
+    result = executor.execute(_command(profile, contract, lease))
+
+    assert result.outcome == "UNKNOWN"
+    assert bridge.enable_calls == 0
+    assert bridge.mode_calls == 0
+    assert bridge.sent == []
+
+
 def test_executor_update_safety_latches_stale_feedback() -> None:
     _, _, executor, _, _ = _setup()
     executor._update_safety(
@@ -172,3 +185,31 @@ def test_returned_state_is_a_snapshot_not_the_mutable_cache() -> None:
     snapshot = bridge.read_state(0.1)
     bus.state.joints_deg["joint1"] = 999.0
     assert snapshot.joints_deg["joint1"] != 999.0
+
+
+def test_fake_clock_0_6_stale_state_latches_safety() -> None:
+    hardware = _gateway(_state(0.0))
+    hardware.read_state(0.0)
+    assert hardware.state(now=0.0, freshness_now=0.0).fresh is True
+    stale = hardware.state(now=0.6, freshness_now=0.6)
+    assert stale.fresh is False
+
+    _, _, executor, _, _ = _setup()
+    executor.safety.update_state(stale, 0.6)
+    safety = executor.safety.current_state()
+    assert safety.stop_latched is True
+    assert "STATE_STALE" in safety.violation_codes
+
+
+def test_same_value_new_frame_refreshes_receipt_time() -> None:
+    from jcheng_vendor.piper_readonly import CAN_ID_STATUS
+    from test_piper_readonly import LEADER_STATUS
+
+    state = _state(1.0)
+    before = state.last_frame_at
+    state.apply(CAN_ID_STATUS, LEADER_STATUS, now=1.1)
+    assert state.last_frame_at == pytest.approx(1.1)
+    assert state.status_at == pytest.approx(1.1)
+    assert state.last_frame_at is not None and before is not None
+    assert state.last_frame_at > before
+    assert state.is_fresh(now=1.1, max_age_s=0.5) is True

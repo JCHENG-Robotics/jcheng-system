@@ -293,6 +293,10 @@ class PiperControlBus:
             word, dlc, data = _CAN_FRAME.unpack(raw)
             if word & (0x80000000 | 0x40000000):  # EFF / RTR
                 continue
+            # Timestamp is user-space receipt, not the kernel receive time.
+            # A backlogged CAN queue can therefore make an old frame look
+            # current; fixing that needs recvmsg/SO_TIMESTAMPNS and a
+            # realtime-to-monotonic conversion (see AQA-01 residual note).
             self._state.apply(word & 0x000007FF, data[:dlc], now=time.monotonic())
             ready, _, _ = select.select([self._socket], [], [], 0)
         return self._state.snapshot()

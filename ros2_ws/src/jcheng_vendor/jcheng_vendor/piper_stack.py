@@ -122,6 +122,7 @@ class PiperGatewayHardware:
         now: float | None = None,
         *,
         max_age_s: float | None = None,
+        freshness_now: float | None = None,
     ) -> RobotState:
         stamp = self.clock.now() if now is None else float(now)
         if self._last_state is None:
@@ -153,7 +154,10 @@ class PiperGatewayHardware:
             profile_hash=self.profile.profile_hash,
             truth="measured",
             verification="bus",
-            fresh=state.is_fresh(max_age_s=timeout),
+            fresh=state.is_fresh(
+                now=freshness_now,
+                max_age_s=timeout,
+            ),
             stamp=stamp,
         )
 
