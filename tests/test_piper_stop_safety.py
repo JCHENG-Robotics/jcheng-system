@@ -902,7 +902,7 @@ def test_unknown_guard_covers_terminal_result() -> None:
     lease = stack.lease()
     command = stack.command(lease.lease_id)
     bridge.fail_send = True
-    original_result = stack.arbiter._result
+    original_result = stack.arbiter.trajectory._result
     entered = threading.Event()
     release = threading.Event()
 
@@ -912,7 +912,7 @@ def test_unknown_guard_covers_terminal_result() -> None:
             raise RuntimeError("result barrier timed out")
         return original_result(*args, **kwargs)
 
-    stack.arbiter._result = blocked_result  # type: ignore[method-assign]
+    stack.arbiter.trajectory._result = blocked_result  # type: ignore[method-assign]
     worker = threading.Thread(target=lambda: stack.arbiter.execute(command))
     worker.start()
     assert entered.wait(3.0)
