@@ -46,6 +46,11 @@ class PiperCanBridge(PiperBridge):
         self.channel = channel
         self._bus = bus or PiperControlBus(channel.interface)
         self._send_lock = threading.Lock()
+        # ``PiperControlBus`` keeps one decoded cache and consumes every frame
+        # it reads, so two readers on the same socket can steal frames from
+        # each other and report an incomplete state. The gateway poll and the
+        # servo tick both read; serialize them at the bridge boundary.
+        self._read_lock = threading.Lock()
         self._last_state: PiperChannelState | None = None
         self._closed = False
 
@@ -89,9 +94,10 @@ class PiperCanBridge(PiperBridge):
             )
 
     def read_state(self, timeout_s: float = 0.2) -> PiperChannelState:
-        state = self._bus.read_state(timeout_s).snapshot()
-        self._last_state = state
-        return state
+        with self._read_lock:
+            state = self._bus.read_state(timeout_s).snapshot()
+            self._last_state = state
+            return state
 
     def hold(self) -> int:
         with self._send_lock:

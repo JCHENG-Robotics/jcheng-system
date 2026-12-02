@@ -36,9 +36,12 @@ START_DEG = {
 }
 
 
-def _status(arm_status: int = ARM_STATUS_NORMAL) -> PiperStatus:
+def _status(
+    arm_status: int = ARM_STATUS_NORMAL,
+    ctrl_mode: int = CTRL_MODE_CAN,
+) -> PiperStatus:
     return PiperStatus(
-        ctrl_mode=CTRL_MODE_CAN,
+        ctrl_mode=ctrl_mode,
         arm_status=arm_status,
         mode_feed=0x01,
         teach_status=0x00,
@@ -57,16 +60,19 @@ class FakePiperBridge:
         ignore_targets: bool = False,
         arm_status: int = ARM_STATUS_NORMAL,
         clamp_targets: bool = False,
+        ctrl_mode: int = CTRL_MODE_CAN,
     ) -> None:
         self.profile = profile
         self.ignore_targets = ignore_targets
         self.arm_status = arm_status
         self.clamp_targets = clamp_targets
+        self.ctrl_mode = ctrl_mode
         self.fail_reads = False
         self.joints = dict(START_DEG)
         self.sent: list[tuple[int, ...]] = []
         self.enable_calls = 0
         self.mode_calls = 0
+        self.read_calls = 0
         self.quick_stops = 0
         self.holds = 0
         self.hold_poses = 0
@@ -119,11 +125,12 @@ class FakePiperBridge:
         return 1
 
     def read_state(self, timeout_s: float = 0.2) -> PiperChannelState:
+        self.read_calls += 1
         if self.fail_reads:
             raise RuntimeError("feedback unavailable")
         state = PiperChannelState(
             joints_deg=dict(self.joints),
-            status=_status(self.arm_status),
+            status=_status(self.arm_status, self.ctrl_mode),
             gripper=self.gripper,
             frames=1,
         )

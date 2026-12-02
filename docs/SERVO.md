@@ -1,15 +1,14 @@
-# End-effector servo (Phase 1, offline/dry-run)
+# End-effector servo (Phase 1 dry-run, Phase 2 non-blocking core)
 
 The PiPER cell's pick/place chain is open-loop: the last supervised place ended
 on the rim, and a retry's lift jam came from a bad pick `y`. This page records
-the Phase 1 servo foundation: a `SERVO` joint-setpoint intent, a ROS-free
-bounded Cartesian controller, and a dry-run CLI. It does **not** move the arm.
+the Phase 1 servo foundation (a `SERVO` joint-setpoint intent, a ROS-free
+bounded Cartesian controller and a dry-run CLI) and the Phase 2 non-blocking
+PiPER executor. Neither moves the arm in this repository's tests.
 
-Status: **Partially verified** (offline core + dry-run; no hardware servo).
-The current PiPER HTTP executor is a blocking, measured-start step executor
-(20 Hz internal interpolation, 5 commands/s per source, 0.08 rad start window),
-so a real 10–20 Hz hardware servo is the Phase 2 streaming executor. Phase 1
-validates the contract, control law and target path at a simulated 10 Hz.
+Status: **Partially verified** (offline core, dry-run and a mock 10 Hz servo
+loop; no hardware servo). The real 10–20 Hz hardware session still needs an
+explicit operator authorization and a stop-path check.
 
 ## Contract
 
@@ -65,12 +64,65 @@ python3 deploy/piper-cell/servo_mve.py \
   writes a `jcheng.system.servo_dry_run.v1` report.
 - `--execute` is refused in Phase 1 by design.
 
-## Phase 2 (not implemented)
+## Phase 2 non-blocking executor (offline)
 
-The real-time path needs a non-blocking PiPER servo executor: enable/CAN once,
-apply setpoints at the servo rate without a per-command settle, read the bus
-asynchronously, and keep the same lease/deadman/stop/limits. The existing
-`StreamingSession` state machine and `jcheng_rt_executor` are the starting
-points; the PiPER bridge needs its own non-blocking backend. Phase 2 also needs
-the dual-camera fused target at 10–20 Hz and a supervised hardware session with
-a stop-path check and explicit operator authorization.
+`jcheng_vendor/piper_servo.py` adds `PiperServoExecutor` and
+`PiperDispatcher`. The ordinary trajectory executor remains blocking; only the
+`SERVO` kind uses the streaming path.
+
+- **First setpoint:** full `HardwareAuthority.validate_arm` (contract, lease,
+  holder, deadman, armed state, measured freshness, the 0.08 rad start-state
+  window and the per-tick step), then `enable_joints`, `enter_can_mode`, one
+  bus read, `safety.update_state`, `safety.begin_motion`, and the first
+  `JointCtrl` write. Enable and CAN happen exactly once per session.
+- **Later setpoints:** one `piper_send_joint_targets` write and an immediate
+  return. There is no interpolation, settle or final verification; `tick()`
+  owns feedback. The target is built from the **last commanded target**, not
+  the lagging measured pose. A setpoint above the per-tick limit is rejected
+  `STEP_LIMIT` without ending the session.
+- **`tick()`:** reads the bus with a short timeout, updates
+  `safety.update_state`, and terminates on a stop latch, lease loss,
+  `ctrl_mode` outside standby/CAN, arm fault, a missing/stale read, a setpoint
+  timeout (`0.5 s` default; the 300 ms lease deadman normally trips first) or
+  a measured-vs-commanded deviation above `0.08 rad`. Termination sends a
+  measured-pose hold and latches `MOTION_OUTCOME_UNKNOWN` or `SAFETY_FAULT`; a
+  stop already latched by the operator is `ABORTED` without a second latch.
+- **`PiperDispatcher`:** sends `SERVO` to the servo executor and
+  trajectory/step/gripper to the existing executor. While a servo session is
+  active, a non-servo command is rejected `MOTION_BUSY` (and the reverse), so
+  the two paths cannot drive the same arm under one safety state. `stop()`
+  reaches whichever executor is active; the shared safety latch covers both.
+- **`PiperStack.tick()`:** while a servo session is active it lets the servo
+  tick own the bus read and the safety update; otherwise it keeps the existing
+  blocking `sync_state` + arbiter tick. The gateway `TickThread` calls
+  `stack.tick()` when the stack provides it.
+
+Rate limits: the servo source is limited to **20 commands/s** (the gateway's
+global 20 requests/s per token is unchanged); the client is designed for
+**10 Hz**. Each tick is bounded to `min(0.5 rad/s * duration, 0.05 rad)`. The
+first setpoint also keeps the existing 0.08 rad measured-start window.
+
+HTTP result semantics: the first accepted setpoint returns `COMPLETED` with
+`bus_verified=true` (it read the bus before the write); later setpoints return
+`COMPLETED` with `bus_verified=false` and the message "servo setpoint accepted;
+tick owns feedback". A terminal tick failure is reported through the safety
+state and the next setpoint is rejected. Streaming setpoints are not written
+to the evidence store; a session-start result is not a motion-completion
+claim.
+
+Offline tests (`tests/test_piper_servo.py`) cover: 20 setpoints with one
+enable/CAN, a 10 Hz loop with ticks between setpoints, lease-deadman loss,
+operator stop, `ctrl_mode` change, joint deviation, the 20/s source limit, the
+first-setpoint step/start window, active-stream validation, the non-blocking
+HTTP path (no reads on later setpoints) and dispatcher busy serialization.
+
+## Remaining hardware work
+
+The real-time path still needs:
+
+- a supervised 10–20 Hz session with explicit operator authorization and a
+  stop-path check before any real motion;
+- a dual-camera fused target at 10–20 Hz (perception Phase 2);
+- hardware tuning of `speed_pct` and the deviation/timeout windows (the
+  defaults here are design values, not hardware measurements);
+- the interfaces 0.7.0 tag and the system contract re-pin.
