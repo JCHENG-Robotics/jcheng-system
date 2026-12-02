@@ -674,3 +674,133 @@ def test_lease_revoke_during_stop_hold_exits_bounded() -> None:
     assert revoked == [True]
     assert execution[0].outcome in {"ABORTED", "UNKNOWN"}, execution[0]
     assert stack.safety.current_state().stop_latched is True
+
+
+def test_execute_admission_rejected_while_request_stop_hold_active() -> None:
+    bridge = ControlledBridge(_profile())
+    profile, contract, executor, bridge, lease = _setup(bridge=bridge)
+    bridge.hold_release.clear()
+    stop_result = []
+    stopper = threading.Thread(
+        target=lambda: stop_result.append(executor.request_stop())
+    )
+    stopper.start()
+    assert bridge.hold_started.wait(3.0)
+
+    result = executor.execute(_command(profile, contract, lease))
+
+    assert result.outcome == "REJECTED", result
+    assert result.reason_code == "SAFETY_STOP_LATCHED"
+    assert bridge.sent == []
+    assert executor.safety.current_state().stop_latched is False
+
+    bridge.hold_release.set()
+    stopper.join(3.0)
+    assert not stopper.is_alive()
+    assert stop_result == [True]
+
+
+def test_reset_and_arm_rejected_during_unknown_hold() -> None:
+    bridge = ControlledBridge(_profile())
+    stack, app = _gateway(bridge)
+    stack.arm()
+    lease = stack.lease()
+    command = stack.command(lease.lease_id)
+    bridge.fail_send = True
+    bridge.hold_release.clear()
+    execution = []
+    worker = threading.Thread(
+        target=lambda: execution.append(stack.arbiter.execute(command))
+    )
+    worker.start()
+    assert bridge.hold_started.wait(3.0)
+
+    reset_status, reset_payload = _post(
+        app,
+        "/v1/safety/reset",
+        {
+            "operator_id": "operator",
+            "reason": "during unknown hold",
+            "confirm_phrase": stack.safety.limits.reset_confirm_phrase,
+            "contract": stack.version.to_dict(),
+        },
+    )
+    arm_status, arm_payload = _post(
+        app,
+        "/v1/safety/arm",
+        {
+            "operator_id": "operator",
+            "checklist_hash": "during-unknown-hold",
+            "confirm_phrase": stack.safety.limits.arm_confirm_phrase,
+            "contract": stack.version.to_dict(),
+            "profile_hash": stack.profile.profile_hash,
+        },
+    )
+    assert reset_status != 200
+    assert reset_payload["error"]["code"] == "SAFETY_STOP_LATCHED"
+    assert arm_status != 200
+    assert arm_payload["error"]["code"] == "SAFETY_STOP_LATCHED"
+
+    bridge.hold_release.set()
+    worker.join(3.0)
+    assert not worker.is_alive()
+    assert execution[0].outcome == "UNKNOWN", execution[0]
+
+
+def test_reset_and_arm_rejected_during_aborted_hold() -> None:
+    bridge = ControlledBridge(_profile())
+    stack, app = _gateway(bridge)
+    stack.arm()
+    lease = stack.lease()
+    command = stack.command(lease.lease_id, duration_s=2.0)
+    bridge.hold_release.clear()
+    execution = []
+    worker = threading.Thread(
+        target=lambda: execution.append(stack.arbiter.execute(command))
+    )
+    worker.start()
+    deadline = time.monotonic() + 3.0
+    while not bridge.sent and time.monotonic() < deadline:
+        time.sleep(0.001)
+    assert bridge.sent
+
+    request = threading.Thread(target=stack.arbiter.request_stop)
+    request.start()
+    deadline = time.monotonic() + 3.0
+    while bridge.hold_poses < 2 and time.monotonic() < deadline:
+        time.sleep(0.001)
+    assert bridge.hold_poses >= 2
+
+    reset_status, reset_payload = _post(
+        app,
+        "/v1/safety/reset",
+        {
+            "operator_id": "operator",
+            "reason": "during aborted hold",
+            "confirm_phrase": stack.safety.limits.reset_confirm_phrase,
+            "contract": stack.version.to_dict(),
+        },
+    )
+    arm_status, arm_payload = _post(
+        app,
+        "/v1/safety/arm",
+        {
+            "operator_id": "operator",
+            "checklist_hash": "during-aborted-hold",
+            "confirm_phrase": stack.safety.limits.arm_confirm_phrase,
+            "contract": stack.version.to_dict(),
+            "profile_hash": stack.profile.profile_hash,
+        },
+    )
+    assert reset_status != 200
+    assert reset_payload["error"]["code"] == "SAFETY_STOP_LATCHED"
+    assert arm_status != 200
+    assert arm_payload["error"]["code"] == "SAFETY_STOP_LATCHED"
+
+    bridge.hold_release.set()
+    request.join(3.0)
+    worker.join(3.0)
+    assert not request.is_alive()
+    assert not worker.is_alive()
+    assert execution[0].outcome == "ABORTED", execution[0]
+    assert stack.safety.current_state().stop_latched is False

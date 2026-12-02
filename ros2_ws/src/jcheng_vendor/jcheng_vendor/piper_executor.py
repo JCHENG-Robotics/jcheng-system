@@ -550,7 +550,11 @@ class PiperTrajectoryExecutor:
         message: str,
         report: ValidationReport | None = None,
     ) -> MotionResult:
-        self._hold_at_measured(0.2)
+        self.safety.begin_stop_hold()
+        try:
+            self._hold_at_measured(0.2)
+        finally:
+            self.safety.end_stop_hold()
         self.safety.end_motion()
         return self._result(
             command,
@@ -572,23 +576,31 @@ class PiperTrajectoryExecutor:
         report: ValidationReport | None = None,
     ) -> MotionResult:
         self.safety.latch(ErrorCode.MOTION_OUTCOME_UNKNOWN, message)
-        if state is not None:
-            self._hold_pose_from_state(state)
-        else:
-            # A per-frame rejection without a state (e.g. the lease was
-            # released or expired mid-motion) used to go straight to the
-            # vendor quick stop, which drops position control and lets the
-            # unbraked arm sag. Re-read the bus and hold at the measured pose
-            # instead; the quick stop is only the fallback when the bus read
-            # or the hold also fails.
-            fresh: PiperChannelState | None = None
-            try:
-                fresh = self._read()
-            except MotionRejected:
-                fresh = None
-            held = self._hold_pose_from_state(fresh) if fresh is not None else False
-            if not held:
-                self.authority.piper_quick_stop()
+        self.safety.begin_stop_hold()
+        try:
+            if state is not None:
+                self._hold_pose_from_state(state)
+            else:
+                # A per-frame rejection without a state (e.g. the lease was
+                # released or expired mid-motion) used to go straight to the
+                # vendor quick stop, which drops position control and lets the
+                # unbraked arm sag. Re-read the bus and hold at the measured
+                # pose instead; the quick stop is only the fallback when the
+                # bus read or the hold also fails.
+                fresh: PiperChannelState | None = None
+                try:
+                    fresh = self._read()
+                except MotionRejected:
+                    fresh = None
+                held = (
+                    self._hold_pose_from_state(fresh)
+                    if fresh is not None
+                    else False
+                )
+                if not held:
+                    self.authority.piper_quick_stop()
+        finally:
+            self.safety.end_stop_hold()
         self.safety.end_motion()
         return self._result(
             command,
