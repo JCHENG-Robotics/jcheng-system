@@ -8,12 +8,19 @@ All notable changes to this project are documented here. Format based on
 
 ### Added
 
+- D16/D41 impedance profile guard (2026-12-02): `robot-profile.v2`
+  `ethernet_arm` `rokae_xcore` backends now validate `joint_impedance` at load
+  — `confirmed=true`, 7-axis stiffness `>0` with J1–J4=3000 / J5–J7=300 Nm/rad
+  ceilings, all-zero damping = controller default (otherwise strictly
+  positive), `max_position_deviation_rad` in 2°–15°, filter 0 or 1–1000 Hz.
+  Invalid profiles fail `RobotProfile.from_file`; `start_plan()` yields the
+  ordered pre-`startMove` calls. 12 tests; no SDK, RT stream or motion.
+  `docs/IMPEDANCE-GUARD.md`.
 - D16/D41 C++ impedance start plan (2026-12-02): header-only
-  `jcheng_rt_executor/impedance_plan.hpp` validates the 7-axis site rules
-  (`confirmed`, stiffness/ceilings, damping, deviation, filter) and yields the
-  ordered pre-`startMove` calls. CTest `impedance_plan`; standalone
-  `g++ -std=c++17 -Wall -Wextra -Werror`. No SDK, RT stream or motion.
-  `docs/IMPEDANCE-PLAN.md`.
+  `jcheng_rt_executor/impedance_plan.hpp` validates the same 7-axis site rules
+  and yields the ordered pre-`startMove` calls. CTest `impedance_plan`;
+  standalone `g++ -std=c++17 -Wall -Wextra -Werror`. No SDK, RT stream or
+  motion. `docs/IMPEDANCE-PLAN.md`.
 - Adopted `jcheng-interfaces` v0.7.0 (2026-12-02): `configs/contract.yaml`,
   `locks/ecosystem.lock.yaml`, CI tag clones and docs move to
   `v0.7.0` / `63e21a0` / `sha256:6919c437…`. The lock pins the merged consumer
