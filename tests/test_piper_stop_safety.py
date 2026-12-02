@@ -805,3 +805,174 @@ def test_reset_and_arm_rejected_during_aborted_hold() -> None:
     assert not worker.is_alive()
     assert execution[0].outcome == "ABORTED", execution[0]
     assert stack.safety.current_state().stop_latched is False
+
+
+def test_stop_request_linearizes_count_before_advisory_event() -> None:
+    bridge = ControlledBridge(_profile())
+    profile, contract, executor, bridge, lease = _setup(bridge=bridge)
+    bridge.hold_release.clear()
+    counts_at_event = []
+    original_set = executor._stop_event.set
+
+    def checked_set() -> None:
+        counts_at_event.append(executor._stop_holds_active)
+        original_set()
+
+    executor._stop_event.set = checked_set  # type: ignore[method-assign]
+    stopper = threading.Thread(target=executor.request_stop)
+    stopper.start()
+    assert bridge.hold_started.wait(3.0)
+    assert counts_at_event
+    assert counts_at_event[0] >= 1
+    bridge.hold_release.set()
+    stopper.join(3.0)
+    assert not stopper.is_alive()
+
+
+def test_hold_count_without_event_still_rejects_admission() -> None:
+    bridge = ControlledBridge(_profile())
+    profile, contract, executor, bridge, lease = _setup(bridge=bridge)
+    with executor._stop_count_lock:
+        executor._stop_holds_active += 1
+    try:
+        result = executor.execute(_command(profile, contract, lease))
+    finally:
+        with executor._stop_count_lock:
+            executor._stop_holds_active -= 1
+    assert result.outcome == "REJECTED", result
+    assert result.reason_code == "SAFETY_STOP_LATCHED"
+    assert bridge.sent == []
+
+
+def test_unknown_guard_is_established_before_latch() -> None:
+    bridge = ControlledBridge(_profile())
+    stack, app = _gateway(bridge)
+    stack.arm()
+    lease = stack.lease()
+    command = stack.command(lease.lease_id)
+    bridge.fail_send = True
+    original_latch = stack.safety.latch
+    entered = threading.Event()
+    release = threading.Event()
+
+    def blocked_latch(*args, **kwargs):
+        entered.set()
+        if not release.wait(3.0):
+            raise RuntimeError("latch barrier timed out")
+        return original_latch(*args, **kwargs)
+
+    stack.safety.latch = blocked_latch  # type: ignore[method-assign]
+    worker = threading.Thread(target=lambda: stack.arbiter.execute(command))
+    worker.start()
+    assert entered.wait(3.0)
+    reset_status, reset_payload = _post(
+        app,
+        "/v1/safety/reset",
+        {
+            "operator_id": "operator",
+            "reason": "during unknown latch",
+            "confirm_phrase": stack.safety.limits.reset_confirm_phrase,
+            "contract": stack.version.to_dict(),
+        },
+    )
+    arm_status, arm_payload = _post(
+        app,
+        "/v1/safety/arm",
+        {
+            "operator_id": "operator",
+            "checklist_hash": "during-unknown-latch",
+            "confirm_phrase": stack.safety.limits.arm_confirm_phrase,
+            "contract": stack.version.to_dict(),
+            "profile_hash": stack.profile.profile_hash,
+        },
+    )
+    assert reset_status != 200
+    assert reset_payload["error"]["code"] == "SAFETY_STOP_LATCHED"
+    assert arm_status != 200
+    assert arm_payload["error"]["code"] == "SAFETY_STOP_LATCHED"
+    release.set()
+    worker.join(3.0)
+    assert not worker.is_alive()
+
+
+def test_unknown_guard_covers_terminal_result() -> None:
+    bridge = ControlledBridge(_profile())
+    stack, app = _gateway(bridge)
+    stack.arm()
+    lease = stack.lease()
+    command = stack.command(lease.lease_id)
+    bridge.fail_send = True
+    original_result = stack.arbiter._result
+    entered = threading.Event()
+    release = threading.Event()
+
+    def blocked_result(*args, **kwargs):
+        entered.set()
+        if not release.wait(3.0):
+            raise RuntimeError("result barrier timed out")
+        return original_result(*args, **kwargs)
+
+    stack.arbiter._result = blocked_result  # type: ignore[method-assign]
+    worker = threading.Thread(target=lambda: stack.arbiter.execute(command))
+    worker.start()
+    assert entered.wait(3.0)
+    reset_status, reset_payload = _post(
+        app,
+        "/v1/safety/reset",
+        {
+            "operator_id": "operator",
+            "reason": "during terminal result",
+            "confirm_phrase": stack.safety.limits.reset_confirm_phrase,
+            "contract": stack.version.to_dict(),
+        },
+    )
+    assert reset_status != 200
+    assert reset_payload["error"]["code"] == "SAFETY_STOP_LATCHED"
+    release.set()
+    worker.join(3.0)
+    assert not worker.is_alive()
+
+
+def test_stop_guard_covers_end_motion_and_result() -> None:
+    bridge = ControlledBridge(_profile())
+    stack, app = _gateway(bridge)
+    stack.arm()
+    original_end = stack.safety.end_motion
+    entered = threading.Event()
+    release = threading.Event()
+
+    def blocked_end():
+        entered.set()
+        if not release.wait(3.0):
+            raise RuntimeError("end_motion barrier timed out")
+        return original_end()
+
+    stack.safety.end_motion = blocked_end  # type: ignore[method-assign]
+    stop_results = []
+    stopper = threading.Thread(
+        target=lambda: stop_results.append(
+            _post(
+                app,
+                "/v1/motion/stop",
+                {"operator_id": "operator", "reason": "terminal guard"},
+            )
+        )
+    )
+    stopper.start()
+    assert entered.wait(3.0)
+    reset_status, reset_payload = _post(
+        app,
+        "/v1/safety/reset",
+        {
+            "operator_id": "operator",
+            "reason": "during stop terminal",
+            "confirm_phrase": stack.safety.limits.reset_confirm_phrase,
+            "contract": stack.version.to_dict(),
+        },
+    )
+    assert reset_status != 200
+    assert reset_payload["error"]["code"] == "SAFETY_STOP_LATCHED"
+    release.set()
+    stopper.join(3.0)
+    assert not stopper.is_alive()
+    assert stop_results[0][0] == 200
