@@ -1118,28 +1118,46 @@ class PiperTrajectoryExecutor:
             self._unknown(command, self._now(), message, None, report)
         except Exception:
             # Keep Safety consistent with the fallback UNKNOWN even if the
-            # normal _unknown path failed before/after its latch.
+            # normal _unknown path failed before/after its latch. Re-establish
+            # the stop-hold guard around the fallback so Reset/Arm cannot
+            # observe or clear a latched UNKNOWN before its terminal is
+            # committed.
+            guarded = False
             try:
-                self.safety.latch(ErrorCode.MOTION_OUTCOME_UNKNOWN, message)
+                self.safety.begin_stop_hold()
+                guarded = True
             except Exception:
                 pass
-            # Last-resort terminal write: never leave a possibly executed
-            # request In Progress.
             try:
-                self._result(
-                    command,
-                    self._now(),
-                    outcome="UNKNOWN",
-                    code=ErrorCode.MOTION_OUTCOME_UNKNOWN.value,
-                    message=message,
-                    bus_verified=False,
-                    state=None,
-                    report=report,
-                )
-            except Exception:
-                # Never allow cleanup to make a possible execution retryable;
-                # leave the conservative In Progress entry.
-                pass
+                try:
+                    self.safety.latch(
+                        ErrorCode.MOTION_OUTCOME_UNKNOWN, message
+                    )
+                except Exception:
+                    pass
+                # Last-resort terminal write: never leave a possibly executed
+                # request In Progress.
+                try:
+                    self._result(
+                        command,
+                        self._now(),
+                        outcome="UNKNOWN",
+                        code=ErrorCode.MOTION_OUTCOME_UNKNOWN.value,
+                        message=message,
+                        bus_verified=False,
+                        state=None,
+                        report=report,
+                    )
+                except Exception:
+                    # Never allow cleanup to make a possible execution
+                    # retryable; leave the conservative In Progress entry.
+                    pass
+            finally:
+                if guarded:
+                    try:
+                        self.safety.end_stop_hold()
+                    except Exception:
+                        pass
 
     def _run(
         self, command: MotionCommand, now: float, report: ValidationReport

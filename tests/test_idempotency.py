@@ -15,6 +15,14 @@ from jcheng_system_core.stack import MockStack
 from test_piper_executor import _command, _setup as _piper_setup
 from jcheng_vendor.piper_executor import _StopAbort
 from test_vendor_executor_c2p import _setup as _vendor_setup
+from test_streaming_session_arbiter import (
+    RecordingPort,
+    _command as _stream_command,
+    _lease as _stream_lease,
+    _segment,
+    _session as _stream_session,
+    _stack as _stream_stack,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -541,3 +549,166 @@ def test_motion_arbiter_in_progress_and_terminal() -> None:
     assert terminal is not None
     assert terminal.outcome in {"ABORTED", "COMPLETED"}
     assert len(stack.hardware.commands) == 1
+
+
+def test_streaming_poll_failure_holds_and_defers_release(root) -> None:
+    stack, bridge, clock = _stream_stack(root)
+    lease = _stream_lease(stack)
+    command = _stream_command(stack, lease.lease_id)
+    command.idempotency_key = "t04-stream-poll-lifecycle"
+    port = RecordingPort()
+    session = _stream_session(port, clock)
+    assert (
+        stack.arbiter.start_streaming(
+            command, session, [_segment(stack)], 0, 0.0
+        )
+        is None
+    )
+    assert len(port.plans) == 1
+
+    original_poll = session.poll
+    calls = {"count": 0}
+
+    def flaky_poll():  # type: ignore[no-untyped-def]
+        if calls["count"] == 0:
+            calls["count"] += 1
+            raise RuntimeError("streaming poll adapter failed")
+        return original_poll()
+
+    session.poll = flaky_poll  # type: ignore[method-assign]
+    with pytest.raises(RuntimeError):
+        stack.arbiter.tick()
+
+    # The cache terminal must not stand in for a physical stop: the approved
+    # hold path is still requested and the active slot is retained.
+    assert [reason for _, reason in port.holds] == ["SAFETY"]
+    active = stack.arbiter._active
+    assert active is not None
+    assert active.terminal is not None
+    assert active.terminal.outcome == "UNKNOWN"
+    state = stack.safety.current_state()
+    assert state.stop_latched is True
+    assert "MOTION_OUTCOME_UNKNOWN" in state.violation_codes
+
+    # Same key returns the first terminal without a second plan.
+    retry = stack.arbiter.start_streaming(
+        command, session, [_segment(stack)], 0, 0.0
+    )
+    assert retry is not None
+    assert retry.outcome == "UNKNOWN"
+    assert len(port.plans) == 1
+
+    # A different key cannot start while the physical executor is unresolved.
+    other_port = RecordingPort()
+    other_session = _stream_session(other_port, clock, base=200)
+    other = _stream_command(stack, lease.lease_id)
+    other.idempotency_key = "t04-stream-poll-other"
+    blocked = stack.arbiter.start_streaming(
+        other, other_session, [_segment(stack)], 0, 0.0
+    )
+    assert blocked is not None
+    assert blocked.reason_code == "MOTION_BUSY"
+    assert other_port.plans == []
+
+    # After the hold timeout the session is terminal; the next tick releases
+    # the active slot using the normal streaming cleanup path.
+    clock.advance(session._hold_timeout_s + 0.01)
+    stack.arbiter.tick()
+    assert session.terminal is not None
+    assert stack.arbiter._active is None
+
+    # Legal recovery: reset, re-arm and a new key admit exactly one new plan.
+    stack.sync_state()
+    stack.safety.reset(
+        "operator",
+        "clear streaming unknown",
+        stack.safety.limits.reset_confirm_phrase,
+        stack.version,
+        bus_ok=True,
+    )
+    stack.arm()
+    new_lease = _stream_lease(stack)
+    recovered_port = RecordingPort()
+    recovered_session = _stream_session(recovered_port, clock, base=300)
+    recovered_command = _stream_command(stack, new_lease.lease_id)
+    recovered_command.idempotency_key = "t04-stream-poll-recovered"
+    assert (
+        stack.arbiter.start_streaming(
+            recovered_command,
+            recovered_session,
+            [_segment(stack)],
+            0,
+            0.0,
+        )
+        is None
+    )
+    assert len(recovered_port.plans) == 1
+
+
+def test_unknown_fallback_guard_blocks_reset_and_arm() -> None:
+    profile, contract, executor, bridge, lease = _piper_setup()
+    command = _command(profile, contract, lease)
+    command.idempotency_key = "t04-piper-fallback-guard"
+    entered = threading.Event()
+    release = threading.Event()
+    failures: list[BaseException] = []
+
+    def fail_run(*args, **kwargs):  # type: ignore[no-untyped-def]
+        raise RuntimeError("run crashed")
+
+    def fail_unknown(*args, **kwargs):  # type: ignore[no-untyped-def]
+        raise RuntimeError("unknown failed before guard")
+
+    original_latch = executor.safety.latch
+
+    def blocking_latch(*args, **kwargs):  # type: ignore[no-untyped-def]
+        entered.set()
+        assert release.wait(3.0)
+        return original_latch(*args, **kwargs)
+
+    executor._run = fail_run  # type: ignore[method-assign]
+    executor._unknown = fail_unknown  # type: ignore[method-assign]
+    executor.safety.latch = blocking_latch  # type: ignore[method-assign]
+
+    def work():  # type: ignore[no-untyped-def]
+        try:
+            executor.execute(command)
+        except BaseException as exc:  # noqa: BLE001 - asserted below
+            failures.append(exc)
+
+    worker = threading.Thread(target=work)
+    worker.start()
+    assert entered.wait(3.0)
+
+    # Reset/Arm must not be able to clear or arm during the fallback window;
+    # the stop-hold guard is established before the fallback latch.
+    with pytest.raises(MotionRejected) as reset_exc:
+        executor.safety.reset(
+            operator_id="operator",
+            reason="race during fallback",
+            confirm_phrase="",
+            contract=contract.version,
+            bus_ok=True,
+        )
+    assert reset_exc.value.code == "SAFETY_STOP_LATCHED"
+    with pytest.raises(MotionRejected) as arm_exc:
+        executor.safety.arm(
+            operator_id="operator",
+            checklist_hash="mock-checklist",
+            confirm_phrase=executor.safety.limits.arm_confirm_phrase,
+            contract=contract.version,
+            profile_hash=executor.profile.profile_hash,
+        )
+    assert arm_exc.value.code == "SAFETY_STOP_LATCHED"
+
+    release.set()
+    worker.join(3.0)
+    assert failures and isinstance(failures[0], RuntimeError)
+    assert executor.safety._stop_hold_count == 0
+
+    state = executor.safety.current_state()
+    assert state.stop_latched is True
+    assert "MOTION_OUTCOME_UNKNOWN" in state.violation_codes
+    retry = executor.execute(command)
+    assert retry.outcome == "UNKNOWN"
+    assert bridge.enable_calls == 0

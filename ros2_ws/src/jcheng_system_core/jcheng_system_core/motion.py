@@ -681,6 +681,30 @@ class MotionArbiter:
 
     # ---- lifecycle ----
 
+    def _drain_terminal_streaming(
+        self, active: ActiveMotion, now: float
+    ) -> None:
+        """Release a terminal streaming active once the session is terminal.
+
+        The idempotency terminal only records the logical outcome. If the
+        session is still stopping (hold requested, ack pending) or still has no
+        terminal, the active motion stays in place so a new request cannot be
+        admitted while the physical executor may still be moving.
+        """
+        session = active.streaming
+        if session is None:
+            return
+        try:
+            outcome = session.terminal
+            if outcome is None:
+                if not session.stopping:
+                    return
+                outcome = session.poll()
+        except Exception:  # noqa: BLE001 - keep active for the next tick
+            return
+        if outcome is not None:
+            self._complete_streaming(active, outcome, now)
+
     def _fail_active(
         self, active: ActiveMotion, now: float, exc: Exception
     ) -> MotionResult:
@@ -720,6 +744,45 @@ class MotionArbiter:
             active.terminal = result
             return result
 
+    def _tick_streaming(
+        self, active: ActiveMotion, now: float
+    ) -> list[MotionResult]:
+        session = active.streaming
+        assert session is not None
+        try:
+            outcome = session.poll()
+        except Exception as exc:
+            self._fail_active(active, now, exc)
+            # Keep using the approved streaming hold path: the cache terminal
+            # must not skip the physical stop request.
+            try:
+                if not session.stopping:
+                    session.hold("SAFETY")
+            except Exception:  # noqa: BLE001 - operator stop remains available
+                pass
+            raise
+        if outcome is not None:
+            return [self._complete_streaming(active, outcome, now)]
+        if self.safety.stop_latched:
+            # A latched stop is the primary reason; it also invalidated the
+            # lease generation, but the operator-facing cause is the stop.
+            if not session.stopping:
+                session.hold("SAFETY")
+            return []
+        lease = self.authority.check(
+            active.command.lease_id,
+            self.scope_for_kind(active.command.kind),
+            now,
+            holder=active.command.holder or None,
+        )
+        if not lease.ok:
+            message = lease.message or "lease expired or revoked"
+            self.safety.latch(lease.code, message)
+            active.abort_code = lease.code
+            if not session.stopping:
+                session.hold("LEASE")
+        return []
+
     def tick(self, now: float | None = None) -> list[MotionResult]:
         now = self._now(now)
         self.authority.expire(now)
@@ -734,36 +797,16 @@ class MotionArbiter:
         self.safety.tick(now)
         with self._lock:
             active = self._active
-            if active is None or active.terminal is not None:
+            if active is None:
+                return []
+            if active.terminal is not None:
+                # A terminal cache/safety result does not prove the physical
+                # executor stopped. A streaming active is only released after
+                # the session reaches its own terminal (hold ack or timeout).
+                self._drain_terminal_streaming(active, now)
                 return []
         if active.streaming is not None:
-            try:
-                outcome = active.streaming.poll()
-            except Exception as exc:
-                self._fail_active(active, now, exc)
-                raise
-            if outcome is not None:
-                return [self._complete_streaming(active, outcome, now)]
-            if self.safety.stop_latched:
-                # A latched stop is the primary reason; it also invalidated the
-                # lease generation, but the operator-facing cause is the stop.
-                if not active.streaming.stopping:
-                    active.streaming.hold("SAFETY")
-                return []
-            lease = self.authority.check(
-                active.command.lease_id,
-                self.scope_for_kind(active.command.kind),
-                now,
-                holder=active.command.holder or None,
-            )
-            if not lease.ok:
-                message = lease.message or "lease expired or revoked"
-                self.safety.latch(lease.code, message)
-                active.abort_code = lease.code
-                if not active.streaming.stopping:
-                    active.streaming.hold("LEASE")
-                return []
-            return []
+            return self._tick_streaming(active, now)
         lease = self.authority.check(
             active.command.lease_id,
             self.scope_for_kind(active.command.kind),
