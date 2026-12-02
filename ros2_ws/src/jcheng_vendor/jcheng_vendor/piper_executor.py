@@ -740,13 +740,7 @@ class PiperTrajectoryExecutor:
     def _run(
         self, command: MotionCommand, now: float, report: ValidationReport
     ) -> MotionResult:
-        self._write_setup(command, "piper_enable_joints", self._now(now))
-        self._write_setup(
-            command,
-            "piper_enter_can_mode",
-            self._now(now),
-            self.speed_pct,
-        )
+        # Freshness must be proven before the first motion-enabling write.
         try:
             state = self._read()
         except MotionRejected as exc:
@@ -773,6 +767,13 @@ class PiperTrajectoryExecutor:
             # value, so the first outgoing frame and the interpolation agree
             # with what the firmware will accept.
             previous = tuple(self._rad_to_mdeg(value) for value in points[0][0])
+        self._write_setup(command, "piper_enable_joints", self._now(now))
+        self._write_setup(
+            command,
+            "piper_enter_can_mode",
+            self._now(now),
+            self.speed_pct,
+        )
         self._write_target(command, previous, report, state)
 
         previous_time = 0.0

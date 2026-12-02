@@ -96,7 +96,12 @@ class SafetySupervisor:
         self.violations: list[str] = []
         self.seq = 0
         self.last_state: RobotState | None = None
+        # last_state_at is the last received update/heartbeat; it is not proof
+        # of a valid measurement. last_valid_state_at advances only on a
+        # fresh, complete measurement update.
         self.last_state_at: float = 0.0
+        self.last_valid_state_at: float = 0.0
+        self.last_state_fresh = False
         self.active_motion = False
         self.config_hash = profile.config_hash
         self.profile_hash = profile.profile_hash
@@ -115,7 +120,7 @@ class SafetySupervisor:
             violations=tuple(self.violations),
             config_hash=self.config_hash,
             profile_hash=self.profile_hash,
-            last_valid_state_at=self.last_state_at,
+            last_valid_state_at=self.last_valid_state_at,
             seq=self.seq,
         )
 
@@ -138,25 +143,38 @@ class SafetySupervisor:
         if mismatch:
             raise MotionRejected(mismatch[0], mismatch[1])
 
+    def _measured_state_ok(self, now: float) -> bool:
+        return (
+            self.last_state is not None
+            and self.last_state_fresh
+            and now - self.last_valid_state_at <= self.limits.state_timeout_s
+        )
+
     def _require_fresh_state(self, now: float) -> None:
-        if self.last_state is None or now - self.last_state_at > self.limits.state_timeout_s:
+        if not self._measured_state_ok(now):
             self.latch(ErrorCode.STATE_STALE, "measured state is missing or stale")
             raise MotionRejected(ErrorCode.STATE_STALE, "measured state is missing or stale")
 
     @_locked
     def update_state(self, robot_state: RobotState, now: float | None = None) -> SafetyState:
         now = self.clock.now() if now is None else now
+        positions_ok = len(robot_state.positions) == len(self.profile.joint_names)
+        fresh = bool(robot_state.fresh and positions_ok)
         self.last_state = robot_state
         self.last_state_at = now
+        self.last_state_fresh = fresh
+        if fresh:
+            self.last_valid_state_at = now
         self._bump()
         if not robot_state.fresh:
             self.latch(ErrorCode.STATE_STALE, "robot state is marked stale")
-        if len(robot_state.positions) != len(self.profile.joint_names):
+        if not positions_ok:
             self.latch(ErrorCode.STATE_STALE, "robot state joint count mismatch")
         return self.current_state()
 
     @_locked
     def heartbeat(self, now: float | None = None) -> SafetyState:
+        """Record transport liveness; never refresh measured-state freshness."""
         now = self.clock.now() if now is None else now
         self.last_state_at = now
         self._bump()
@@ -166,7 +184,7 @@ class SafetySupervisor:
     def tick(self, now: float | None = None) -> SafetyState:
         now = self.clock.now() if now is None else now
         if self.state in ("ARMED_IDLE", "MOTION_ACTIVE"):
-            if self.last_state is None or now - self.last_state_at > self.limits.state_timeout_s:
+            if not self._measured_state_ok(now):
                 return self.latch(ErrorCode.SAFETY_HEARTBEAT_MISSING, "safety heartbeat is missing")
         return self.current_state()
 
@@ -194,7 +212,7 @@ class SafetySupervisor:
         if self.state != "DISARMED":
             return self.current_state()
         now = self.clock.now() if now is None else now
-        if self.last_state is None or now - self.last_state_at > self.limits.state_timeout_s:
+        if not self._measured_state_ok(now):
             raise MotionRejected(ErrorCode.STATE_STALE, "cannot arm without fresh measured state")
         self.state = "ARMED_IDLE"
         self._bump()
@@ -233,7 +251,7 @@ class SafetySupervisor:
                 "bus check is required before clearing an unknown outcome",
             )
         now = self.clock.now() if now is None else now
-        if self.last_state is None or now - self.last_state_at > self.limits.state_timeout_s:
+        if not self._measured_state_ok(now):
             raise MotionRejected(ErrorCode.STATE_STALE, "cannot reset without fresh measured state")
         self.stop_latched = False
         self.unknown_latched = False
@@ -247,6 +265,11 @@ class SafetySupervisor:
 
     @_locked
     def begin_motion(self) -> SafetyState:
+        if not self._measured_state_ok(self.clock.now()):
+            self.latch(ErrorCode.STATE_STALE, "measured state is missing or stale")
+            raise MotionRejected(
+                ErrorCode.STATE_STALE, "measured state is missing or stale"
+            )
         if self.state != "ARMED_IDLE" or self.stop_latched:
             raise MotionRejected(ErrorCode.SYSTEM_DISARMED, "system is not armed")
         self.state = "MOTION_ACTIVE"
@@ -421,7 +444,7 @@ class SafetySupervisor:
             return self._reject(now, ErrorCode.SAFETY_STOP_LATCHED, "safety stop is latched", checks)
         if self.state not in ("ARMED_IDLE", "MOTION_ACTIVE"):
             return self._reject(now, ErrorCode.SYSTEM_DISARMED, "system is not armed", checks)
-        if self.last_state is None or now - self.last_state_at > self.limits.state_timeout_s:
+        if not self._measured_state_ok(now):
             self.latch(ErrorCode.STATE_STALE, "measured state is missing or stale")
             return self._reject(now, ErrorCode.STATE_STALE, "measured state is missing or stale", checks)
         if command.require_measured_state and self.last_state.truth != "measured":

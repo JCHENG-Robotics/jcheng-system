@@ -561,8 +561,10 @@ def test_supplementary_stop_aborts_without_auto_recovery() -> None:
     assert any(
         "supplementary stop (non-certified" in item for item in state.violations
     )
-    assert bridge.enable_calls == 1
-    assert bridge.mode_calls == 1
+    # Freshness/status is checked before any motion-enabling write; a
+    # supplementary stop must not be preceded by enable/mode frames.
+    assert bridge.enable_calls == 0
+    assert bridge.mode_calls == 0
     assert bridge.quick_stops >= 1
     assert not hasattr(bridge, "exit_quick_stop")
     assert not hasattr(bridge, "reset")
