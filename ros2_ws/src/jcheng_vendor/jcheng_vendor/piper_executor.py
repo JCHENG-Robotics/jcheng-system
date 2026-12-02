@@ -64,11 +64,6 @@ SERVO_PROFILES = {"pose"}
 GRIPPER_KIND = "GRIPPER"
 GRIPPER_PROFILES = {"gripper"}
 
-# Joint targets are sent in 0.001 degree units. A pose exactly at the profile
-# limit can round to a value one command quantum outside it; that quantum is
-# not a meaningful envelope violation and must not feed back as one.
-_ENVELOPE_EPS_RAD = math.radians(0.001)
-
 
 class _StopAbort(Exception):
     """Deferred terminal result raised by a stop-checked write helper.
@@ -88,9 +83,9 @@ class _HoldOutcome:
     """What the stop path actually attempted, without claiming a physical stop.
 
     ``hold_successes`` counts accepted bridge writes, not confirmed motion.
-    ``blocked_reason`` is ``"envelope"`` when the measured pose is outside the
-    profile/URDF envelope, or ``"invalid"`` when a required value is missing or
-    non-finite. A blocked hold sends no JointCtrl target.
+    ``blocked_reason`` is ``"invalid"`` when a required value is missing or
+    non-finite; a blocked hold sends no JointCtrl target. The profile envelope
+    is not a stop gate: an out-of-envelope measured pose is held as measured.
     """
 
     feedback_available: bool
@@ -549,17 +544,17 @@ class PiperTrajectoryExecutor:
     def _hold_target(
         self, state: PiperChannelState
     ) -> tuple[tuple[int, ...] | None, str, str]:
-        """Return a measured-pose target only inside the profile envelope.
+        """Return the measured pose as a hold target, without clamping.
 
-        The profile joint limits are the URDF/approved envelope used by the
-        other motion paths. They are checked here without clamping: a
+        The profile joint limits are deliberately not a stop gate: after a
+        stop or a sag the measured pose can sit outside the envelope
+        (``_clamp_positions`` documents j2 < 0 / j3 > 0), and that is exactly
+        when the hold still has to be written. Clamping is also wrong here: a
         firmware-clamped target can pull the arm toward a limit during a stop.
         Returns ``(target, blocked_reason, detail)``; ``blocked_reason`` is
-        ``"invalid"`` for missing/non-finite feedback and ``"envelope"`` for a
-        pose outside the approved limits.
+        ``"invalid"`` for missing/non-finite feedback.
         """
         values: list[int] = []
-        outside: list[str] = []
         for name in self.profile.joint_names:
             degree = state.joints_deg.get(name)
             if degree is None:
@@ -567,16 +562,7 @@ class PiperTrajectoryExecutor:
             value = float(degree)
             if not math.isfinite(value):
                 return None, "invalid", f"non-finite {name}"
-            joint = self.profile.joint(name)
-            value_rad = math.radians(value)
-            if (
-                value_rad < joint.lower_rad - _ENVELOPE_EPS_RAD
-                or value_rad > joint.upper_rad + _ENVELOPE_EPS_RAD
-            ):
-                outside.append(name)
             values.append(int(round(value * 1000.0)))
-        if outside:
-            return None, "envelope", ", ".join(outside)
         return tuple(values), "", ""
 
     def _quick_stop_outcome(self, outcome: _HoldOutcome) -> _HoldOutcome:
@@ -643,11 +629,7 @@ class PiperTrajectoryExecutor:
         )
         # Missing/non-finite feedback is the same degraded case as an
         # unreadable bus: the documented fallback is the vendor quick stop.
-        # An out-of-envelope pose has no approved fallback yet, so it is
-        # latched and reported without sending a clamped target.
-        if outcome.blocked_reason == "invalid":
-            outcome = self._quick_stop_outcome(outcome)
-        elif outcome.failed:
+        if outcome.blocked_reason == "invalid" or outcome.failed:
             outcome = self._quick_stop_outcome(outcome)
         return outcome
 
@@ -677,8 +659,6 @@ class PiperTrajectoryExecutor:
         return outcome
 
     def _stop_message(self, outcome: _HoldOutcome) -> str:
-        if outcome.blocked_reason == "envelope":
-            return f"measured pose hold blocked: out of envelope: {outcome.detail}"
         if outcome.blocked_reason == "invalid":
             suffix = (
                 "vendor quick stop fallback sent"
@@ -713,12 +693,7 @@ class PiperTrajectoryExecutor:
 
     def _latch_stop_failure(self, outcome: _HoldOutcome) -> None:
         """Record a stop-output failure without overwriting the stop latch."""
-        if outcome.blocked_reason == "envelope":
-            self.safety.latch(
-                ErrorCode.JOINT_LIMIT,
-                f"measured pose hold blocked by envelope: {outcome.detail}",
-            )
-        elif outcome.blocked_reason == "invalid":
+        if outcome.blocked_reason == "invalid":
             self.safety.latch(
                 ErrorCode.STATE_STALE,
                 f"invalid stop feedback: {outcome.detail}",

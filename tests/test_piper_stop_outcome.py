@@ -1,4 +1,4 @@
-"""SYS-003/SYS-004: honest stop outcome and measured-hold envelope.
+"""SYS-003: honest stop outcome reporting.
 
 These tests are offline fault injection: no CAN socket, no robot, no motion
 command is sent to hardware. The fake bridge records every hold/quick-stop
@@ -8,7 +8,6 @@ call so the stop result can be checked against what actually happened.
 from __future__ import annotations
 
 from collections import deque
-import math
 
 from jcheng_system_core.errors import ErrorCode
 
@@ -140,37 +139,26 @@ def test_hold_and_quick_stop_failure_latches_fault() -> None:
     assert ErrorCode.SAFETY_FAULT.value in result.safety.violation_codes
 
 
-def test_out_of_envelope_measured_pose_is_blocked_without_writes() -> None:
+def test_out_of_envelope_measured_pose_is_still_held() -> None:
     profile, contract, executor, bridge, lease = _stack()
     out_of_envelope = dict(START_DEG)
     out_of_envelope["joint2"] = -15.0
     out_of_envelope["joint5"] = 105.0
     bridge.joints = out_of_envelope
+    expected = tuple(
+        int(round(out_of_envelope[name] * 1000.0))
+        for name in profile.joint_names
+    )
 
     result = executor.stop("operator", "out of envelope")
 
     assert result.accepted is True
     assert result.physical_stop == "unverified"
-    assert result.message.startswith("measured pose hold blocked")
-    assert "out of envelope" in result.message
-    assert bridge.hold_attempts == 0
-    assert bridge.quick_stop_attempts == 0
-    codes = set(result.safety.violation_codes)
-    assert ErrorCode.JOINT_LIMIT.value in codes
-    assert ErrorCode.SAFETY_STOP_LATCHED.value in codes
-
-
-def test_boundary_measured_pose_is_inside_the_envelope() -> None:
-    profile, contract, executor, bridge, lease = _stack()
-    at_limit = dict(START_DEG)
-    at_limit["joint2"] = math.degrees(profile.joint("joint2").lower_rad)
-    at_limit["joint5"] = math.degrees(profile.joint("joint5").upper_rad)
-    bridge.joints = at_limit
-
-    result = executor.stop("operator", "boundary hold")
-
     assert result.message == "measured pose hold sent"
+    assert expected in bridge.sent
     assert bridge.hold_attempts > 0
+    assert bridge.quick_stop_attempts == 0
+    assert ErrorCode.JOINT_LIMIT.value not in result.safety.violation_codes
 
 
 def test_non_finite_feedback_never_reaches_a_write() -> None:
