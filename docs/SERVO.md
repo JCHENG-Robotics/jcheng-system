@@ -120,14 +120,17 @@ HTTP path (no reads on later setpoints) and dispatcher busy serialization.
 
 ## Hardware evidence
 
-`deploy/piper-cell/evidence/20261202_servo_minimum/` records one supervised
-minimum session on the Orin (contract 0.7.0, one operator, cell cleared):
-11/11 setpoints `COMPLETED` at 10 Hz, the tick stayed `MOTION_ACTIVE`, and the
-operator stop latched with a measured-pose hold; the final measured pose was
-`j1=j2=j3=0`. The first attempt was rejected `JOINT_LIMIT` before any frame
-because the teach-pose target was outside the v2 envelope; an operator client
-must clamp (the control law already does). This is **not** a fused-target or
-10–20 Hz closed-loop result; the evidence README lists the limitations.
+`deploy/piper-cell/evidence/20261202_servo_minimum/` records two supervised
+sessions on the Orin (contract 0.7.0, one operator, cell cleared). Session 1:
+11/11 setpoints `COMPLETED` at 10 Hz, hold + `joint1` +0.01 rad, the tick
+stayed `MOTION_ACTIVE`, and the operator stop latched with a measured-pose
+hold; the final measured pose was `j1=j2=j3=0`. Session 2: 11/11 at 10 Hz,
+hold + `joint1` +0.05 rad; the final measured `j1=0.049375` (target 0.05,
+error 0.000625 rad) with no tick deviation latch. The first attempt was
+rejected `JOINT_LIMIT` before any motion because the teach-pose target was
+outside the v2 envelope; an operator client must clamp (the control law
+already does). This is **not** a fused-target or 10–20 Hz closed-loop result;
+the evidence README lists the limitations.
 
 ## Remaining hardware work
 
