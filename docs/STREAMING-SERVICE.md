@@ -64,6 +64,12 @@ previous session's epoch, so the C++ epoch fence never sees a reused plan.
 `COMPLETED`, a stop with a hold ack ends `ABORTED`, and a missing ack times out
 to `UNKNOWN` and latches safety.
 
+A report from the 7-joint executor carries only the active chain's measured
+joints. On completion the arbiter merges those values back into the full robot
+state by joint name; the other chain keeps its last measured values. This keeps
+dual-AR5 evidence at 14 joints. A report width that does not match the command
+joints or the full state is not guessed.
+
 ## Verification
 
 - `tests/test_streaming_service.py`: 13 mock cases (left/right chain, non-7
