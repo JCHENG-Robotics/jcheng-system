@@ -45,7 +45,7 @@ def test_replay_matches_valid_and_invalid_decisions(tmp_path: Path, root: Path) 
                 "label": "invalid",
                 "commands": [
                     {
-                        "label": "beyond_limit",
+                        "label": "over_velocity",
                         "preview": {
                             "valid": False,
                             "targets": [
@@ -53,7 +53,7 @@ def test_replay_matches_valid_and_invalid_decisions(tmp_path: Path, root: Path) 
                                     "joint": "joint1",
                                     "from_rad": 0.05,
                                     "target_rad": 2.0,
-                                    "duration_s": 1.0,
+                                    "duration_s": 0.1,
                                 }
                             ],
                         },

@@ -39,8 +39,8 @@ The ROS-free `StreamingPlanService` checks:
 - non-empty lease, intent and source; a positive monotonic `start_time_ns`;
 - 7-wide `q0`/`q1` arrays (and 7-wide `v`/`a` when supplied), finite values;
 - time-contiguous segments with exactly matching `q1 == next.q0`;
-- every `q` endpoint inside the chain joint limits, and endpoint `v`/`a`
-  inside the profile caps;
+- `q` endpoints are clamped into the chain joint limits (an out-of-envelope
+  start is accepted); endpoint `v`/`a` inside the profile caps;
 - the first `q0` within `start_state_max_distance_rad` of the measured state;
 - duplicate `source:intent_id` submissions and a still-active stream are
   rejected.

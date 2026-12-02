@@ -38,17 +38,19 @@ All notable changes to this project are documented here. Format based on
   and yields the ordered pre-`startMove` calls. CTest `impedance_plan`;
   standalone `g++ -std=c++17 -Wall -Wextra -Werror`. No SDK, RT stream or
   motion. `docs/IMPEDANCE-PLAN.md`.
-- PiPER SERVO hardware evidence (2026-12-02): three supervised sessions on the
-  Orin with the 0.7.0 gateway — 11/11 setpoints `COMPLETED` at 10 Hz each, the
-  tick stayed `MOTION_ACTIVE`, and each operator stop latched with a
+- PiPER SERVO hardware evidence (2026-12-02): five supervised sessions on the
+  Orin with the 0.7.0 gateway — 11/11 (or 6/6) setpoints `COMPLETED` at 10 Hz,
+  the tick stayed `MOTION_ACTIVE`, and each operator stop latched with a
   measured-pose hold. Session 1: hold + `joint1` +0.01 rad; final
   `j1=j2=j3=0`. Session 2: hold + `joint1` +0.05 rad; final measured
-  `j1=0.049375` (target 0.05, error 0.000625 rad). Session 3: hold +
-  `joint1`/`joint2`/`joint3` 0.05/0.02/-0.02 rad; final errors <0.0005 rad per
-  joint. The first attempt was rejected `JOINT_LIMIT` before any motion (the
-  teach pose was outside the v2 envelope); an operator client must clamp. L5
-  evidence: `deploy/piper-cell/evidence/20261202_servo_minimum/`. Partial: no
-  fused target, no 10–20 Hz closed loop and no speed calibration.
+  `j1=0.049375` (error 0.000625 rad). Session 3: `joint1`/`joint2`/`joint3`
+  +0.05/+0.02/-0.02 rad; errors <0.0005 rad. Session 4: all six joints; errors
+  <0.0004 rad. Session 5: `joint1` 0.01 rad/tick (0.1 rad/s); final 0.198863
+  of the 0.198929 target (error 0.000066 rad). The first attempt was rejected
+  `JOINT_LIMIT` before any motion (the teach pose was outside the v2
+  envelope); an operator client must clamp. L5 evidence:
+  `deploy/piper-cell/evidence/20261202_servo_minimum/`. Partial: no fused
+  target, no 10–20 Hz closed loop and no speed calibration.
 - R4 generation leases and classified stops (2026-12-02): `LeaseManager`
   binds every issued lease to the current `SafetyState` generation (initial 1)
   and rejects a lease whose generation no longer matches with the new

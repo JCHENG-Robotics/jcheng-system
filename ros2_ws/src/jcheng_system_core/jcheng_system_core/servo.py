@@ -156,6 +156,14 @@ def _axis_angle(axis: np.ndarray, angle: float) -> np.ndarray:
             + (1.0 - math.cos(angle)) * (cross @ cross))
 
 
+def _clamp_joints(values, chain: ArmChain, limits) -> tuple[float, ...]:
+    """Clamp a joint vector into the profile limits."""
+    return tuple(
+        min(max(float(value), limits[name][0]), limits[name][1])
+        for name, value in zip(chain.joints, values)
+    )
+
+
 def compute_step(current_positions, target_tcp, chain: ArmChain, tool,
                  limits, workspace: Workspace,
                  config: ServoConfig = ServoConfig()) -> ServoStep:
@@ -164,7 +172,10 @@ def compute_step(current_positions, target_tcp, chain: ArmChain, tool,
     ``current_positions`` and the target are in the same base frame; ``tool``
     is the measured ``flange_link -> tcp`` transform. The step is fail-closed:
     a target outside the workspace/table, an IK miss, or a joint step above the
-    per-tick cap raises :class:`ServoRejected`.
+    per-tick cap raises :class:`ServoRejected`. The measured pose may sit
+    outside the profile envelope after a stop or sag; that is not a rejection
+    reason here. The IK seed is clamped to the limits, so the returned setpoint
+    stays inside the envelope the firmware accepts.
     """
     current = np.asarray(current_positions, dtype=np.float64).reshape(-1)
     if current.shape != (len(chain.joints),):
@@ -177,10 +188,6 @@ def compute_step(current_positions, target_tcp, chain: ArmChain, tool,
         workspace.check(target[:3, 3])
     except Exception as error:  # KinematicsError
         raise ServoRejected(str(error)) from error
-    for name, value in zip(chain.joints, current):
-        lower, upper = limits[name]
-        if value < lower - 1e-9 or value > upper + 1e-9:
-            raise ServoRejected('{} is outside its joint limits'.format(name))
 
     current_tcp = tcp_pose(chain, current, tool)
     position_error = target[:3, 3] - current_tcp[:3, 3]
@@ -193,7 +200,7 @@ def compute_step(current_positions, target_tcp, chain: ArmChain, tool,
             and rotation_error <= config.rotation_tolerance_rad):
         return ServoStep(
             joint_names=tuple(chain.joints),
-            target_positions=tuple(float(v) for v in current),
+            target_positions=_clamp_joints(current, chain, limits),
             duration_s=0.0,
             tcp_position=tuple(float(v) for v in current_tcp[:3, 3]),
             target_position=tuple(float(v) for v in target[:3, 3]),

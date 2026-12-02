@@ -134,15 +134,24 @@ def test_a_target_outside_the_workspace_is_rejected(
             START, target, chain, TOOL, limits, WORKSPACE, CONFIG)
 
 
-def test_current_positions_outside_limits_are_rejected(
+def test_current_positions_outside_limits_are_accepted(
     chain: ArmChain, limits
 ) -> None:
+    # A stop can leave the measured pose just outside the profile envelope.
+    # The control law still runs; the converged setpoint is clamped into the
+    # limits the firmware accepts.
     current = list(START)
-    current[0] = 5.0
-    target = tcp_pose(chain, START, TOOL)
-    with pytest.raises(ServoRejected, match="joint limits"):
-        compute_step(
-            current, target, chain, TOOL, limits, WORKSPACE, CONFIG)
+    index = chain.joints.index("joint6")
+    upper = limits["joint6"][1]
+    current[index] = upper + 0.01
+    target = tcp_pose(chain, current, TOOL)
+    step = compute_step(
+        current, target, chain, TOOL, limits, WORKSPACE, CONFIG)
+    assert step.converged is True
+    assert step.target_positions[index] == upper
+    for name, value in zip(step.joint_names, step.target_positions):
+        lower, upper = limits[name]
+        assert lower - 1e-9 <= value <= upper + 1e-9
 
 
 def test_a_non_rigid_target_is_rejected(chain: ArmChain, limits) -> None:

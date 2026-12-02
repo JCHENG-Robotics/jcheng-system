@@ -384,3 +384,30 @@ def test_measured_completion_opt_in_requires_fresh_evidence(root) -> None:
     session.on_report(measured(0.011, 161))
     results = stack.arbiter.tick(clock.now())
     assert [result.outcome for result in results] == ["COMPLETED"]
+
+
+def test_out_of_envelope_segment_endpoint_is_clamped(root) -> None:
+    # 2026-12-02 policy: a plan may start from a measured pose just outside
+    # the chain envelope; the service clamps q0/q1 instead of rejecting it.
+    stack, clock = _stack(root)
+    service, port = _service(stack, clock)
+    index = stack.profile.joint_order.index("left_joint_6")
+    stack.hardware.positions[index] = 0.84  # left_joint_6 upper limit
+    stack.sync_state()
+    segments = (
+        PlanSegment(
+            t0_ns=0,
+            t1_ns=50_000_000,
+            q0=tuple(0.84 if item == index else 0.0 for item in range(7)),
+            q1=tuple(0.841 if item == index else 0.0 for item in range(7)),
+        ),
+    )
+    lease = _lease(stack)
+
+    accepted, message = service.submit(
+        _submission(lease.lease_id, segments=segments)
+    )
+
+    assert accepted, message
+    assert port.plans
+    assert port.plans[0].segments[0].q1[index] == 0.84
