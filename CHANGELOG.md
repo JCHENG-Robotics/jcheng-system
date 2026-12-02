@@ -8,6 +8,15 @@ All notable changes to this project are documented here. Format based on
 
 ### Added
 
+- R8a refill identity and replace-future state (2026-12-02):
+  `jcheng_system_core/refill.py` binds a chunk to `observation_id`,
+  `event_generation`, `observation_stamp` + `horizon_ms` and
+  `continuous_refill`. It rejects stale generations, cross-observation
+  generations, expired/too-long horizons, oversized chunks and refills during
+  a terminal/stopping session. A continuous refill replaces only the
+  unconsumed future and reports `replaced_steps`; the ACK carries the actual
+  accepted step count. 12 tests; no executor wiring, no contract change, no
+  hardware. `docs/REFILL.md`.
 - R6 CAN health and non-blocking TX (2026-12-02): `jcheng_vendor/can_health.py`
   classifies bus-off, restart, RX overflow, TX would-block, short write and
   fatal errno into `ready/degraded/bus_off/failed`. TX is gated before the
