@@ -107,6 +107,8 @@ class HardwareExecutor:
         self._active: MotionCommand | None = None
         self._stop_event = threading.Event()
         self._idempotency = IdempotencyCache()
+        self._active_payload_hash: str | None = None
+        self.evidence_failures: list[dict[str, str]] = []
         self._rates: dict[str, deque[float]] = defaultdict(deque)
         self._evidence_lock = threading.Lock()
         self.last_stop_latency_ms: float | None = None
@@ -175,14 +177,40 @@ class HardwareExecutor:
             calibration_invalidated=False,
             completed_at=now,
         )
-        with self._evidence_lock:
-            result.evidence_id = self.evidence.record_motion(
-                command, report, result, operator="operator"
-            )
+        # Terminal first: evidence failure must not leave an executed request
+        # In Progress or rewrite the determined outcome.
+        payload_hash = self._active_payload_hash or command.payload_hash()
         self._idempotency.complete(
-            command.idempotency_key, command.payload_hash(), result
+            command.idempotency_key, payload_hash, result
         )
+        self._record_motion_evidence(command, report, result)
         return result
+
+    def _record_motion_evidence(
+        self, command: MotionCommand, report: Any, result: MotionResult
+    ) -> None:
+        try:
+            with self._evidence_lock:
+                result.evidence_id = self.evidence.record_motion(
+                    command, report, result, operator="operator"
+                )
+        except Exception as exc:  # noqa: BLE001 - evidence must not mask result
+            self.evidence_failures.append(
+                {
+                    "intent_id": command.intent_id,
+                    "outcome": result.outcome,
+                    "error": str(exc),
+                }
+            )
+            try:
+                self.evidence.record_event(
+                    "evidence_write_failed",
+                    intent_id=command.intent_id,
+                    outcome=result.outcome,
+                    error=str(exc),
+                )
+            except Exception:  # noqa: BLE001 - best-effort observability
+                pass
 
     # ---- validation ----
 
@@ -208,9 +236,11 @@ class HardwareExecutor:
 
     def execute(self, command: MotionCommand, now: float | None = None) -> MotionResult:
         now = self._now(now)
+        payload_hash = command.payload_hash()
+        report: Any | None = None
         with self._active_lock:
             admission = self._idempotency.admit(
-                command.idempotency_key, command.payload_hash()
+                command.idempotency_key, payload_hash
             )
             if admission.status == "conflict":
                 return self._rejected(
@@ -232,26 +262,26 @@ class HardwareExecutor:
                 return self._rejected(
                     command,
                     ErrorCode.MOTION_BUSY.value,
-                    "idempotency cache is full; retry with a new key after completion",
+                    "idempotency capacity exhausted; existing keys remain queryable, "
+                    "new keys unavailable until executor restart",
                     now,
                 )
             if self._active is not None:
-                self._idempotency.cancel(
-                    command.idempotency_key, command.payload_hash()
-                )
+                self._idempotency.cancel(command.idempotency_key, payload_hash)
                 return self._rejected(command, ErrorCode.MOTION_BUSY.value, "another motion is active", now)
             try:
                 self._rate_limit(command.source, now)
             except MotionRejected as exc:
-                self._idempotency.cancel(
-                    command.idempotency_key, command.payload_hash()
-                )
+                self._idempotency.cancel(command.idempotency_key, payload_hash)
                 return self._rejected(command, exc.code, exc.message, now)
-            report = self.validate(command, now)
+            try:
+                report = self.validate(command, now)
+            except Exception:
+                # Validation precedes every protected write; safe to cancel.
+                self._idempotency.cancel(command.idempotency_key, payload_hash)
+                raise
             if not report.approved:
-                self._idempotency.cancel(
-                    command.idempotency_key, command.payload_hash()
-                )
+                self._idempotency.cancel(command.idempotency_key, payload_hash)
                 return self._rejected(
                     command,
                     report.reason_code,
@@ -261,18 +291,15 @@ class HardwareExecutor:
             try:
                 self._check_kind(command)
             except MotionRejected as exc:
-                self._idempotency.cancel(
-                    command.idempotency_key, command.payload_hash()
-                )
+                self._idempotency.cancel(command.idempotency_key, payload_hash)
                 return self._rejected(command, exc.code, exc.message, now)
             try:
                 self.safety.begin_motion()
             except MotionRejected as exc:
-                self._idempotency.cancel(
-                    command.idempotency_key, command.payload_hash()
-                )
+                self._idempotency.cancel(command.idempotency_key, payload_hash)
                 return self._rejected(command, exc.code, exc.message, now)
             self._active = command
+            self._active_payload_hash = payload_hash
             self._stop_event.clear()
 
         try:
@@ -435,25 +462,48 @@ class HardwareExecutor:
             )
         except Exception as exc:
             if self._idempotency.in_progress(
-                command.idempotency_key, command.payload_hash()
+                command.idempotency_key, payload_hash
             ):
                 self.safety.latch(ErrorCode.MOTION_OUTCOME_UNKNOWN, str(exc))
-                self.hardware_authority.hold_arm()
-                self.safety.end_motion()
-                self._complete(
-                    command,
-                    report,
-                    self.clock.now(),
-                    outcome="UNKNOWN",
-                    code=ErrorCode.MOTION_OUTCOME_UNKNOWN.value,
-                    message=f"unhandled execution error: {exc}",
-                    bus_verified=False,
-                    measured_positions=list(self.bridge.state().positions),
-                )
+                try:
+                    self.hardware_authority.hold_arm()
+                except Exception:  # noqa: BLE001 - best-effort stop
+                    pass
+                try:
+                    self.safety.end_motion()
+                    self._complete(
+                        command,
+                        report,
+                        self.clock.now(),
+                        outcome="UNKNOWN",
+                        code=ErrorCode.MOTION_OUTCOME_UNKNOWN.value,
+                        message=f"unhandled execution error: {exc}",
+                        bus_verified=False,
+                        measured_positions=list(self.bridge.state().positions),
+                    )
+                except Exception:
+                    # Last-resort terminal write; never leave a possibly
+                    # executed request In Progress.
+                    self._idempotency.complete(
+                        command.idempotency_key,
+                        payload_hash,
+                        MotionResult(
+                            intent_id=command.intent_id,
+                            outcome="UNKNOWN",
+                            reason_code=ErrorCode.MOTION_OUTCOME_UNKNOWN.value,
+                            message=f"unhandled execution error: {exc}",
+                            safety=self.safety.current_state(),
+                            measured_positions=[],
+                            bus_verified=False,
+                            calibration_invalidated=False,
+                            completed_at=self.clock.now(),
+                        ),
+                    )
             raise
         finally:
             with self._active_lock:
                 self._active = None
+                self._active_payload_hash = None
 
     def _target_joint_name(self, command: MotionCommand) -> str:
         if command.kind == "JOINT_STEP":

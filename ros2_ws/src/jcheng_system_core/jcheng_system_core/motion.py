@@ -34,6 +34,7 @@ class ActiveMotion:
     report: ValidationReport
     started_at: float
     terminal: MotionResult | None = None
+    payload_hash: str = ""
     streaming: StreamingSession | None = None
     # Why the active session was asked to hold. Kept so a streaming ABORTED
     # terminal reports the real reason (generation stale vs revoked) instead of
@@ -66,6 +67,7 @@ class MotionArbiter:
         self._lock = threading.RLock()
         self._active: ActiveMotion | None = None
         self._idempotency = IdempotencyCache()
+        self.evidence_failures: list[dict[str, str]] = []
         self._rates: dict[str, deque[float]] = defaultdict(deque)
 
     # ---- helpers ----
@@ -131,16 +133,39 @@ class MotionArbiter:
                 calibration_invalidated=calibration_invalidated,
                 completed_at=now,
             )
+            active.terminal = result
+            self._idempotency.complete(
+                active.command.idempotency_key,
+                active.payload_hash or active.command.payload_hash(),
+                result,
+            )
+        self._record_motion_evidence(active, result)
+        return result
+
+    def _record_motion_evidence(
+        self, active: ActiveMotion, result: MotionResult
+    ) -> None:
+        try:
             result.evidence_id = self.evidence.record_motion(
                 active.command, active.report, result
             )
-            self._idempotency.complete(
-                active.command.idempotency_key,
-                active.command.payload_hash(),
-                result,
+        except Exception as exc:  # noqa: BLE001 - evidence must not mask result
+            self.evidence_failures.append(
+                {
+                    "intent_id": active.command.intent_id,
+                    "outcome": result.outcome,
+                    "error": str(exc),
+                }
             )
-            active.terminal = result
-            return result
+            try:
+                self.evidence.record_event(
+                    "evidence_write_failed",
+                    intent_id=active.command.intent_id,
+                    outcome=result.outcome,
+                    error=str(exc),
+                )
+            except Exception:  # noqa: BLE001 - best-effort observability
+                pass
 
     def _clear_active(self, active: ActiveMotion) -> None:
         with self._lock:
@@ -248,9 +273,10 @@ class MotionArbiter:
         command is not published) or runs its hold after the command write.
         """
         now = self._now(now)
+        payload_hash = command.payload_hash()
         with self._lock:
             admission = self._idempotency.admit(
-                command.idempotency_key, command.payload_hash()
+                command.idempotency_key, payload_hash
             )
             if admission.status == "conflict":
                 return self._rejected(command, ErrorCode.IDEMPOTENCY_CONFLICT.value, "idempotency key reused with a different payload", now)
@@ -259,25 +285,29 @@ class MotionArbiter:
             if admission.status == "in_progress":
                 return self._rejected(command, ErrorCode.MOTION_BUSY.value, "idempotent request is already in progress", now)
             if admission.status == "full":
-                return self._rejected(command, ErrorCode.MOTION_BUSY.value, "idempotency cache is full; retry with a new key after completion", now)
+                return self._rejected(command, ErrorCode.MOTION_BUSY.value, "idempotency capacity exhausted; existing keys remain queryable, new keys unavailable until executor restart", now)
             if self._active is not None:
-                self._idempotency.cancel(command.idempotency_key, command.payload_hash())
+                self._idempotency.cancel(command.idempotency_key, payload_hash)
                 return self._rejected(command, ErrorCode.MOTION_BUSY.value, "another motion is active", now)
             try:
                 self._rate_limit(command.source, now)
             except MotionRejected as exc:
-                self._idempotency.cancel(command.idempotency_key, command.payload_hash())
+                self._idempotency.cancel(command.idempotency_key, payload_hash)
                 return self._rejected(command, exc.code, exc.message, now)
-            report = self.validate(command, now)
+            try:
+                report = self.validate(command, now)
+            except Exception:
+                self._idempotency.cancel(command.idempotency_key, payload_hash)
+                raise
             if not report.approved:
-                self._idempotency.cancel(command.idempotency_key, command.payload_hash())
+                self._idempotency.cancel(command.idempotency_key, payload_hash)
                 return self._rejected(command, report.reason_code, report.violations[0] if report.violations else "validation failed", now)
             try:
                 self.safety.begin_motion()
             except MotionRejected as exc:
-                self._idempotency.cancel(command.idempotency_key, command.payload_hash())
+                self._idempotency.cancel(command.idempotency_key, payload_hash)
                 return self._rejected(command, exc.code, exc.message, now)
-            active = ActiveMotion(command=command, report=report, started_at=now)
+            active = ActiveMotion(command=command, report=report, started_at=now, payload_hash=payload_hash)
             self._active = active
             if self.safety.stop_latched:
                 result = self._complete_once(
@@ -308,6 +338,42 @@ class MotionArbiter:
                 )
                 self._clear_active(active)
                 return result
+            except Exception as exc:
+                # The publish may have reached the device; keep a terminal
+                # UNKNOWN, never cancel back to Absent.
+                self.safety.latch(ErrorCode.MOTION_OUTCOME_UNKNOWN, str(exc))
+                try:
+                    positions = list(self.hardware.state(now).positions)
+                except Exception:
+                    positions = []
+                try:
+                    result = self._complete_once(
+                        active,
+                        now,
+                        outcome="UNKNOWN",
+                        code=ErrorCode.MOTION_OUTCOME_UNKNOWN.value,
+                        message=f"unhandled publish error: {exc}",
+                        bus_verified=False,
+                        calibration_invalidated=False,
+                        measured_positions=positions,
+                    )
+                except Exception:
+                    result = MotionResult(
+                        intent_id=command.intent_id,
+                        outcome="UNKNOWN",
+                        reason_code=ErrorCode.MOTION_OUTCOME_UNKNOWN.value,
+                        message=f"unhandled publish error: {exc}",
+                        safety=self.safety.current_state(),
+                        measured_positions=positions,
+                        bus_verified=False,
+                        calibration_invalidated=False,
+                        completed_at=now,
+                    )
+                    self._idempotency.complete(
+                        command.idempotency_key, payload_hash, result
+                    )
+                self._clear_active(active)
+                return result
         return None
 
     def start_streaming(
@@ -325,9 +391,10 @@ class MotionArbiter:
         hardware publish happens on this path.
         """
         now = self._now(now)
+        payload_hash = command.payload_hash()
         with self._lock:
             admission = self._idempotency.admit(
-                command.idempotency_key, command.payload_hash()
+                command.idempotency_key, payload_hash
             )
             if admission.status == "conflict":
                 return self._rejected(
@@ -349,12 +416,12 @@ class MotionArbiter:
                 return self._rejected(
                     command,
                     ErrorCode.MOTION_BUSY.value,
-                    "idempotency cache is full; retry with a new key after completion",
+                    "idempotency capacity exhausted; existing keys remain queryable, new keys unavailable until executor restart",
                     now,
                 )
             if self._active is not None:
                 self._idempotency.cancel(
-                    command.idempotency_key, command.payload_hash()
+                    command.idempotency_key, payload_hash
                 )
                 return self._rejected(
                     command,
@@ -366,13 +433,19 @@ class MotionArbiter:
                 self._rate_limit(command.source, now)
             except MotionRejected as exc:
                 self._idempotency.cancel(
-                    command.idempotency_key, command.payload_hash()
+                    command.idempotency_key, payload_hash
                 )
                 return self._rejected(command, exc.code, exc.message, now)
-            report = self.validate(command, now)
+            try:
+                report = self.validate(command, now)
+            except Exception:
+                self._idempotency.cancel(
+                    command.idempotency_key, payload_hash
+                )
+                raise
             if not report.approved:
                 self._idempotency.cancel(
-                    command.idempotency_key, command.payload_hash()
+                    command.idempotency_key, payload_hash
                 )
                 return self._rejected(
                     command,
@@ -384,7 +457,7 @@ class MotionArbiter:
                 self.safety.begin_motion()
             except MotionRejected as exc:
                 self._idempotency.cancel(
-                    command.idempotency_key, command.payload_hash()
+                    command.idempotency_key, payload_hash
                 )
                 return self._rejected(command, exc.code, exc.message, now)
 
@@ -392,6 +465,7 @@ class MotionArbiter:
                 command=command,
                 report=report,
                 started_at=now,
+                payload_hash=payload_hash,
                 streaming=session,
             )
             self._active = active
