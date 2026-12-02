@@ -158,13 +158,16 @@ def _setup(
     arm_status: int = ARM_STATUS_NORMAL,
     clamp_targets: bool = False,
     evidence_path: Path | None = None,
+    bridge: FakePiperBridge | None = None,
+    tolerance_deg: float = 1.0,
+    settle_s: float = 0.2,
 ):
     profile = RobotProfile.from_file(ROOT / "configs" / "robots" / "piper_x" / "profile.yaml")
     contract = load_contract(ROOT / "configs" / "contract.yaml")
     clock = Clock()
     safety = SafetySupervisor(profile, contract.version, clock, SafetyLimits())
     leases = LeaseManager(contract.version, clock)
-    bridge = FakePiperBridge(
+    bridge = bridge or FakePiperBridge(
         profile,
         ignore_targets=ignore_targets,
         arm_status=arm_status,
@@ -205,8 +208,8 @@ def _setup(
         bridge=bridge,
         evidence=EvidenceStore(clock, evidence_path),
         rate_hz=50,
-        tolerance_deg=1.0,
-        settle_s=0.2,
+        tolerance_deg=tolerance_deg,
+        settle_s=settle_s,
     )
     return profile, contract, executor, bridge, lease
 
