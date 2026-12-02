@@ -8,6 +8,12 @@ All notable changes to this project are documented here. Format based on
 
 ### Added
 
+- Dual-arm streaming evidence alignment (2026-12-02): when a streaming plan
+  targets one chain, the executor report carries only that chain's 7 measured
+  joints. `MotionArbiter._complete_streaming` now merges those values back into
+  the full robot state by joint name, so AR5 evidence keeps all 14 joints
+  instead of replacing the state with a 7-value list. A width that cannot be
+  aligned is not guessed; the full measured state is kept.
 - R3f feedback stamp gate (2026-12-02): the executor no longer substitutes
   `steady_now_ns()` for `JointFeedback.stamp_ns == 0`. A zero or repeated stamp
   cannot refresh the feedback watchdog; with `require_feedback=true` the node
