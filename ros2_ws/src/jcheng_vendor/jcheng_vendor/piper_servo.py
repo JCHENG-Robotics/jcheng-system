@@ -573,7 +573,18 @@ class PiperServoExecutor:
         try:
             self.safety.begin_motion()
         except MotionRejected as exc:
-            return self._rejected(command, exc.code, exc.message, self._now())
+            # The arm is already enabled in CAN mode at this point; hold the
+            # measured pose rather than leaving an enabled arm without a
+            # fresh target.
+            return self._terminate(
+                command,
+                self._now(),
+                outcome="ABORTED",
+                code=exc.code,
+                message=str(exc),
+                state=state,
+                report=report,
+            )
         # Admission succeeded after a reset; a stop event left over from the
         # previous session must not abort this one.
         self._stop_event.clear()
