@@ -82,6 +82,7 @@ class RuntimeNode(Node):
         self.declare_parameter("robot", "armpi_ultra")
         self.declare_parameter("streaming", False)
         self.declare_parameter("streaming_executor", False)
+        self.declare_parameter("streaming_require_measured_completion", False)
         self.declare_parameter("skill_allowed_models", "")
         root_value = str(self.get_parameter("root").value or os.environ.get("JCHENG_ROOT", ""))
         root = Path(root_value).expanduser() if root_value else find_repo_root()
@@ -171,11 +172,15 @@ class RuntimeNode(Node):
             from .streaming_port import RosExecutorPort
 
             self._streaming_port = RosExecutorPort(self)
+            require_measured_completion = bool(
+                self.get_parameter("streaming_require_measured_completion").value
+            )
             self.streaming_service = StreamingPlanService(
                 self.stack,
                 self._streaming_port,
                 bind_session=self._streaming_port.bind_session,
                 clock=self.stack.clock.now,
+                require_measured_completion=require_measured_completion,
             )
             self.create_service(
                 SubmitStreamingPlan,

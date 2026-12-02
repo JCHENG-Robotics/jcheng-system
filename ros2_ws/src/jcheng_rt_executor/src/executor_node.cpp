@@ -37,6 +37,7 @@ using jcheng_rt_executor::Command;
 using jcheng_rt_executor::ExecutorCore;
 using jcheng_rt_executor::FeedbackWatchdog;
 using jcheng_rt_executor::Joints;
+using jcheng_rt_executor::kZeroJoints;
 using jcheng_rt_executor::Limits;
 using jcheng_rt_executor::Segment;
 using jcheng_rt_executor::validate_plan;
@@ -338,15 +339,20 @@ class ExecutorNode : public rclcpp_lifecycle::LifecycleNode {
     r.completed = core_.completed();
     r.hold_applied_epoch = core_.hold_epoch();
     r.fault_code = fault_ ? 1 : 0;
+    r.now_ns = static_cast<std::uint64_t>(steady_now_ns());
     if (backend_state_.connected) {
       r.measured_q = backend_state_.q;
+      r.measured_v = backend_state_.v;
       r.measured_stamp_ns = static_cast<std::uint64_t>(backend_state_.stamp_ns);
       r.measured_quality = backend_state_.quality;
+      r.measured_valid_mask = backend_state_.valid_mask;
     } else {
       r.measured_q = core_.last_command().q;
+      r.measured_v = kZeroJoints;
       r.measured_stamp_ns = static_cast<std::uint64_t>(last_tick_ns_.value_or(0));
       // No backend measurement: quality 0 means "unknown", never "measured".
       r.measured_quality = 0;
+      r.measured_valid_mask = 0;
     }
     report_pub_->publish(r);
   }

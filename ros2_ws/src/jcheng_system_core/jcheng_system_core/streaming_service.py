@@ -18,6 +18,7 @@ import threading
 import uuid
 from typing import Callable, Protocol, Sequence
 
+from .measured_completion import MeasuredCompletionConfig
 from .models import MotionCommand
 from .streaming_session import (
     ExecutionReport,
@@ -60,6 +61,9 @@ class StreamingPlanService:
         plan_prefix: str = "stream",
         hold_timeout_s: float = 0.05,
         clock: Callable[[], float] | None = None,
+        require_measured_completion: bool = False,
+        completion_config: MeasuredCompletionConfig | None = None,
+        completion_timeout_s: float = 1.0,
     ) -> None:
         self._stack = stack
         self._port = port
@@ -67,6 +71,16 @@ class StreamingPlanService:
         self._plan_prefix = plan_prefix
         self._hold_timeout_s = float(hold_timeout_s)
         self._clock = clock or stack.clock.now
+        self._require_measured_completion = bool(require_measured_completion)
+        if self._require_measured_completion:
+            self._completion_config = (
+                completion_config or MeasuredCompletionConfig()
+            )
+            if completion_timeout_s <= 0:
+                raise ValueError("completion_timeout_s must be positive")
+        else:
+            self._completion_config = None
+        self._completion_timeout_s = float(completion_timeout_s)
         self._lock = threading.RLock()
         self._last_epoch = 0
         self._active_session: StreamingSession | None = None
@@ -98,12 +112,19 @@ class StreamingPlanService:
             if active is not None and active.terminal is None:
                 return False, "another streaming session is active"
 
+            state = self._stack.hardware.state()
             try:
                 chain_id, joint_names = self._resolve_chain(submission.chain_id)
                 segments = submission.segments
-                self._check_segments(segments, joint_names)
+                self._check_segments(segments, joint_names, state)
             except ValueError as exc:
                 return False, str(exc)
+
+            completion_start = (
+                self._measured_start(state, joint_names)
+                if self._require_measured_completion
+                else None
+            )
 
             targets = list(segments[-1].q1)
             duration_s = (
@@ -140,6 +161,9 @@ class StreamingPlanService:
                 hold_timeout_s=self._hold_timeout_s,
                 plan_prefix=self._plan_prefix,
                 initial_epoch=max(self._last_epoch, active.epoch if active else 0),
+                completion_config=self._completion_config,
+                completion_start=completion_start,
+                completion_timeout_s=self._completion_timeout_s,
             )
             if self._bind_session is not None:
                 self._bind_session(session)
@@ -205,7 +229,10 @@ class StreamingPlanService:
         return chain_id, tuple(joint.name for joint in joints)
 
     def _check_segments(
-        self, segments: Sequence[PlanSegment], joint_names: Sequence[str]
+        self,
+        segments: Sequence[PlanSegment],
+        joint_names: Sequence[str],
+        state,
     ) -> None:
         width = len(joint_names)
         previous: PlanSegment | None = None
@@ -236,7 +263,6 @@ class StreamingPlanService:
             self._check_joint_limits(index, segment, joint_names)
             previous = segment
 
-        state = self._stack.hardware.state()
         current = dict(zip(state.joint_names, state.positions))
         first = segments[0]
         distance = max(
@@ -252,6 +278,28 @@ class StreamingPlanService:
             raise ValueError(
                 f"plan start is {distance:.3f} rad from measured state"
             )
+
+    def _measured_start(
+        self, state, joint_names: Sequence[str]
+    ) -> tuple[float, ...] | None:
+        """Return the pre-dispatch measured pose in chain order, or None.
+
+        A missing/stale/unmeasured start is not replaced by a command value:
+        the completion tracker treats it as "evidence unavailable" and keeps
+        completion blocked (the field fail-closed rule).
+        """
+        if not state.fresh or state.truth not in ("measured", "simulated"):
+            return None
+        current = dict(zip(state.joint_names, state.positions))
+        values: list[float] = []
+        for name in joint_names:
+            if name not in current:
+                return None
+            value = float(current[name])
+            if not math.isfinite(value):
+                return None
+            values.append(value)
+        return tuple(values)
 
     def _check_joint_limits(
         self,

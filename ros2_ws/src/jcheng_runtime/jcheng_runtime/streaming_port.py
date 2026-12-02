@@ -118,5 +118,9 @@ class RosExecutorPort:
                 fault_code=msg.fault_code,
                 measured_q=tuple(float(x) for x in msg.measured_q),
                 measured_quality=msg.measured_quality,
+                measured_stamp_ns=int(msg.measured_stamp_ns),
+                measured_v=tuple(float(x) for x in msg.measured_v),
+                measured_valid_mask=int(msg.measured_valid_mask),
+                now_ns=int(msg.now_ns),
             )
         )
