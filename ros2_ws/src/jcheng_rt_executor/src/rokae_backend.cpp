@@ -69,6 +69,7 @@ struct RokaeBackend::Impl {
     }
     state.stamp_ns = steady_now_ns();
     state.quality = 1;  // measured NRT state
+    state.valid_mask = 0x7F;
     state.connected = true;
     return true;
   }

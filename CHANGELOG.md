@@ -6,8 +6,27 @@ All notable changes to this project are documented here. Format based on
 
 ## [Unreleased]
 
+### Fixed
+
+- AR5 profile right J7 soft limit (2026-12-02): corrected from ±0.84 to
+  ±0.85 rad to match the ti5robot `hardware.conf` field patch of 2026-11-10
+  (the right arm measured 0.84003 rad and execution bring-up rejected the
+  start; hard limits remain ±0.87). The profile's `ar5_min.urdf` and both
+  URDF-hash references were updated together. This is site truth, not a new
+  motion authorization.
+
 ### Added
 
+- R3e3d measured completion evidence (2026-12-02): `MeasuredCompletionTracker`
+  ports the 3PI field rule that a plan-complete report is not a physical
+  completion. With `require_measured_completion`, `StreamingSession` only
+  writes `COMPLETED` on a new, healthy, in-tolerance measured sample with
+  bounded velocity, dwell and (for already-in-tolerance targets) motion
+  evidence; a frozen/stale/unknown sample never accumulates dwell and a
+  timeout ends as `MOTION_OUTCOME_UNKNOWN`. `ExecutionReport` adds
+  `measured_v`, `measured_valid_mask` and the executor-clock `now_ns`;
+  provenance is the owner-authorized ti5robot R3.6.6 2026-11-10 field patch.
+  Opt-in: the default path and the fake backend keep the previous behaviour.
 - R3e3c streaming intake (2026-12-01): internal `SubmitStreamingPlan` service
   in `jcheng_rt_executor_msgs` and an opt-in `streaming_executor` runtime
   parameter. The ROS-free `StreamingPlanService` selects one 7-joint chain

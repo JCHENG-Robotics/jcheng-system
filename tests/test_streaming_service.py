@@ -308,3 +308,51 @@ def test_stop_holds_then_aborts_on_ack(root) -> None:
 
     assert len(results) == 1
     assert results[0].outcome == "ABORTED"
+
+
+def test_measured_completion_opt_in_requires_fresh_evidence(root) -> None:
+    from jcheng_system_core.measured_completion import FULL_VALID_MASK
+
+    stack, clock = _stack(root)
+    lease = _lease(stack)
+    port = RecordingPort()
+    service = StreamingPlanService(
+        stack,
+        port,
+        clock=clock.now,
+        plan_prefix="test",
+        require_measured_completion=True,
+    )
+
+    accepted, message = service.submit(_submission(lease.lease_id))
+    assert accepted, message
+    session = service.active_session
+    assert session is not None and session.active_plan is not None
+    plan = session.active_plan
+
+    def measured(position: float, stamp_ms: int):
+        return ExecutionReport(
+            plan_id=plan.plan_id,
+            epoch=plan.epoch,
+            state="IDLE",
+            applied_segment=1,
+            completed=True,
+            measured_q=(position,) * 7,
+            measured_v=(0.0,) * 7,
+            measured_stamp_ns=stamp_ms * 1_000_000,
+            measured_quality=1,
+            measured_valid_mask=FULL_VALID_MASK,
+            now_ns=stamp_ms * 1_000_000,
+        )
+
+    # Inside tolerance but still at the start pose: not evidence yet.
+    session.on_report(measured(0.0, 1))
+    assert stack.arbiter.tick(clock.now()) == []
+
+    # A real measured move unlocks the dwell.
+    session.on_report(measured(0.011, 61))
+    assert stack.arbiter.tick(clock.now()) == []
+
+    session.on_report(measured(0.011, 161))
+    results = stack.arbiter.tick(clock.now())
+    assert [result.outcome for result in results] == ["COMPLETED"]

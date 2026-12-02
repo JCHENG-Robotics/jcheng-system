@@ -13,5 +13,11 @@ bool completed
 uint64 hold_applied_epoch
 uint8 fault_code
 float64[7] measured_q
+float64[7] measured_v
 uint64 measured_stamp_ns
 uint8 measured_quality
+uint8 measured_valid_mask
+# Executor steady-clock reading at report time. measured_stamp_ns and now_ns
+# are in the same domain, so the consumer can prove sample freshness without
+# assuming a cross-process clock mapping.
+uint64 now_ns
