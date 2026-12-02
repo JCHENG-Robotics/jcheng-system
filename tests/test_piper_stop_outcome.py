@@ -8,6 +8,7 @@ call so the stop result can be checked against what actually happened.
 from __future__ import annotations
 
 from collections import deque
+import threading
 
 from jcheng_system_core.errors import ErrorCode
 
@@ -26,6 +27,27 @@ class StopOutcomeBridge(FakePiperBridge):
         self.hold_attempts = 0
         self.hold_results: deque[bool] | None = None
         self.quick_stop_attempts = 0
+        self.read_count = 0
+        self.fail_reads_after: int | None = None
+        self.hold_ok = True
+        self.zero_ok = True
+        self.zero_calls = 0
+
+    def read_state(self, timeout_s: float = 0.2):  # type: ignore[no-untyped-def]
+        self.read_count += 1
+        if self.fail_reads_after is not None and self.read_count > self.fail_reads_after:
+            raise RuntimeError("injected feedback loss")
+        return super().read_state(timeout_s)
+
+    def hold(self) -> int:
+        if not self.hold_ok:
+            raise RuntimeError("injected arm hold failure")
+        return super().hold()
+
+    def zero_base(self) -> None:
+        self.zero_calls += 1
+        if not self.zero_ok:
+            raise RuntimeError("injected base zero failure")
 
     def hold_pose(self, joints_mdeg: tuple[int, ...]) -> int:
         self.hold_attempts += 1
@@ -67,19 +89,17 @@ def test_normal_hold_reports_only_what_was_sent() -> None:
     assert bridge.quick_stop_attempts == 0
 
 
-def test_all_hold_writes_failing_calls_fallback_and_reports_failure() -> None:
+def test_all_hold_writes_failing_reports_failure_without_new_fallback() -> None:
     profile, contract, executor, bridge, lease = _stack()
     bridge.fail_hold_pose = True
 
     result = executor.stop("operator", "hold failure")
 
     assert result.accepted is True
-    assert result.message == (
-        "measured pose hold failed; vendor quick stop fallback sent"
-    )
+    assert result.message == "measured pose hold failed; no fallback attempted"
     assert result.physical_stop == "unverified"
     assert bridge.hold_attempts > 0
-    assert bridge.quick_stop_attempts == 1
+    assert bridge.quick_stop_attempts == 0
     codes = set(result.safety.violation_codes)
     assert ErrorCode.SAFETY_FAULT.value in codes
     assert ErrorCode.SAFETY_STOP_LATCHED.value in codes
@@ -126,20 +146,24 @@ def test_feedback_and_quick_stop_failure_latches_fault() -> None:
     assert ErrorCode.SAFETY_FAULT.value in result.safety.violation_codes
 
 
-def test_hold_and_quick_stop_failure_latches_fault() -> None:
+def test_hold_failure_does_not_call_vendor_quick_stop() -> None:
     profile, contract, executor, bridge, lease = _stack()
     bridge.fail_hold_pose = True
-    bridge.fail_quick_stop = True
 
-    result = executor.stop("operator", "hold and fallback failure")
+    result = executor.stop("operator", "hold failure, no fallback")
 
-    assert result.message == (
-        "measured pose hold failed; vendor quick stop fallback failed"
-    )
+    assert result.message == "measured pose hold failed; no fallback attempted"
+    assert bridge.quick_stop_attempts == 0
     assert ErrorCode.SAFETY_FAULT.value in result.safety.violation_codes
 
 
-def test_out_of_envelope_measured_pose_is_still_held() -> None:
+def test_out_of_envelope_hold_characterizes_unvalidated_policy() -> None:
+    """Characterize the current no-gate behavior, not a safety approval.
+
+    SYS-004 remains under Stop Safety Policy Validation. This test only
+    records what the current executor does; it must not be read as evidence
+    that sending an out-of-envelope measured target is safe.
+    """
     profile, contract, executor, bridge, lease = _stack()
     out_of_envelope = dict(START_DEG)
     out_of_envelope["joint2"] = -15.0
@@ -175,6 +199,74 @@ def test_non_finite_feedback_never_reaches_a_write() -> None:
     assert result.physical_stop == "unverified"
 
 
+def test_feedback_loss_mid_window_is_not_a_complete_hold() -> None:
+    profile, contract, executor, bridge, lease = _stack()
+    bridge.fail_reads_after = 1
+
+    outcome = executor._hold_at_measured(0.2)
+
+    assert outcome.feedback_available is True
+    assert outcome.feedback_lost is True
+    assert outcome.window_complete is False
+    assert outcome.hold_successes > 0
+    message = executor._stop_message(outcome)
+    assert "feedback lost" in message
+    assert message != "measured pose hold sent"
+
+    executor._latch_stop_failure(outcome)
+    assert ErrorCode.SAFETY_FAULT.value in executor.safety.current_state().violation_codes
+
+
+class BlockingOutputs(dict):
+    """Block the first shared-output read so a second stop can overwrite it."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.get_calls = 0
+        self.first_get = threading.Event()
+        self.release = threading.Event()
+
+    def get(self, key, default=None):  # type: ignore[no-untyped-def]
+        self.get_calls += 1
+        if self.get_calls == 1:
+            self.first_get.set()
+            if not self.release.wait(3.0):
+                raise RuntimeError("test barrier timed out")
+        return super().get(key, default)
+
+
+def test_concurrent_authority_stop_results_are_isolated() -> None:
+    profile, contract, executor, bridge, lease = _stack()
+    authority = executor.authority
+    shared = BlockingOutputs()
+    authority.last_stop_outputs = shared  # type: ignore[assignment]
+
+    first_results: list[object] = []
+    first_thread = threading.Thread(
+        target=lambda: first_results.append(
+            authority.stop("first", "first stop")
+        )
+    )
+    first_thread.start()
+    # On the old implementation the first stop blocks on the shared read.
+    # On the fixed implementation it does not touch the shared map at all.
+    shared.first_get.wait(0.8)
+
+    bridge.hold_ok = False
+    bridge.zero_ok = False
+    second = authority.stop("second", "second stop")
+    shared.release.set()
+    first_thread.join(3.0)
+    assert not first_thread.is_alive()
+    assert first_results
+    first = first_results[0]
+
+    assert "arm hold sent" in first.message
+    assert "base zero sent" in first.message
+    assert "arm hold failed" in second.message
+    assert "base zero failed" in second.message
+
+
 def test_request_stop_returns_false_when_only_quick_stop_is_available() -> None:
     profile, contract, executor, bridge, lease = _stack()
     bridge.fail_reads = True
@@ -207,8 +299,7 @@ def test_second_stop_after_a_failure_does_not_reuse_the_first_message() -> None:
     bridge.fail_hold_pose = True
     second = executor.stop("operator", "second")
 
-    assert second.message == (
-        "measured pose hold failed; vendor quick stop fallback sent"
-    )
+    assert second.message == "measured pose hold failed; no fallback attempted"
     assert second.physical_stop == "unverified"
+    assert bridge.quick_stop_attempts == 0
     assert ErrorCode.SAFETY_FAULT.value in second.safety.violation_codes
