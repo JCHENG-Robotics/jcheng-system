@@ -9,18 +9,29 @@ The privileged runtime and system integration point for JCHENG Robotics.
 > replay/real MoveIt plan-only, the teleop intake and the test-only domain-43
 > simulation bridge are verified on the mock/simulation. The fixed-cell PiPER X
 > path has an offline domain-41 runtime and HTTP gateway; the gateway was
-> started on the Orin read-only and moved the follower once through the system
-> layer (0.02 rad on joint2, partially verified). R38 is partially resolved
-> (small range only), and the PiPER stop path is fixed offline with hardware
-> validation pending. The skill-intent intake (v0.6.0 `SkillIntent` runtime),
-> the domain-42 state relay and the Cartesian planner/transport MVE client are
-> implemented and mock/local-Jazzy tested; none is deployed on a real cell.
-> The PiPER `JOINT_STEP` executor is mock-verified; one supervised 3.0 s step
-> started on the Orin, was aborted mid-motion by the Studio's then-fixed 2 s
-> execute timeout, and left the arm outside the envelope, so the physical
-> recovery and a clean step run are pending. S7 (stale-state injection) and S9
-> (runtime publisher detection) are not verified on hardware, and no teleop
-> hardware or PiPER X L3 claim is made. The runtime is not safety-certified.
+> started on the Orin read-only and moved the follower through the system layer
+> in supervised sessions. On 2026-12-01 one supervised single-trial pick/place
+> sequence completed end to end (grasp, transport, seat into the printed frame,
+> release) with bus-verified motions; a later tray retry did **not** seat and is
+> recorded as failed. A measured place-slot target was then recorded at
+> `(0.19908, 0.00044)` m, yaw `0.973°`, rim 4.8 mm; it is +6.9 mm x /
+> +14.1 mm y from the old touch-fit default and must replace that default for
+> this fixture. That is one trial each, not a repeatability or accuracy
+> claim. A separate 10-trial transport-hover run completed 10/10 with a
+> bus-FK ε p95 of 0.690 mm (ε + camera η-repeat p95 0.72 mm), and a mid-motion
+> lease release held at the measured pose instead of quick-stopping. R38 is
+> partially resolved (small range only), and the PiPER stop path is fixed
+> offline with hardware validation pending. The skill-intent intake (v0.5.0
+> `SkillIntent` runtime), the domain-42 state relay and the Cartesian
+> planner/transport MVE client are implemented and mock/local-Jazzy tested;
+> none is deployed on a real cell. The PiPER `JOINT_STEP` executor is
+> mock-verified and one supervised 3.0 s step completed with bus verification
+> on 2026-12-01. The R3 streaming
+> executor core, the depth-target MVE path and the read-only ROKAE xCore AR5
+> backend are offline/read-only additions; none is a production runtime or
+> motion authorization. S7 (stale-state injection) and S9 (runtime publisher
+> detection) are not verified on hardware, and no teleop hardware or PiPER X L3
+> claim is made. The runtime is not safety-certified.
 > English canonical; the Chinese README is a translation.
 
 ## 1. Deliverables

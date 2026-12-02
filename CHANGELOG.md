@@ -8,6 +8,12 @@ All notable changes to this project are documented here. Format based on
 
 ### Added
 
+- Dual-arm streaming evidence alignment (2026-12-02): when a streaming plan
+  targets one chain, the executor report carries only that chain's 7 measured
+  joints. `MotionArbiter._complete_streaming` now merges those values back into
+  the full robot state by joint name, so AR5 evidence keeps all 14 joints
+  instead of replacing the state with a 7-value list. A width that cannot be
+  aligned is not guessed; the full measured state is kept.
 - Non-blocking PiPER `SERVO` executor (2026-12-02): `jcheng_vendor/piper_servo.py`
   adds `PiperServoExecutor`, which enables the joints and enters CAN mode once,
   sends later setpoints as one `JointCtrl` write with no settle, and owns
@@ -177,7 +183,16 @@ All notable changes to this project are documented here. Format based on
   plan/validate/execute timings with `--report`. The cell -> base rotation is
   applied explicitly instead of assuming the measured identity rotation. Tests
   cover the rotation composition, target top-face validation, stage order and
-  the report shape; no new hardware run is claimed.
+  the report shape. The first supervised trial (2026-12-01) completed one
+  grasp, transport, seat and release with bus-verified motions
+  (`deploy/piper-cell/evidence/20261201_pick_place/`); a later tray retry
+  picked and lifted but did **not** seat or align
+  (`deploy/piper-cell/evidence/20261201_tray_retry_pick_place/`). Neither is a
+  repeatability or accuracy result.
+- Transport hover repeatability (2026-12-01): ten supervised hovers completed
+  10/10; bus-FK ε p95 was 0.690 mm and the ε + camera η-repeat p95 was 0.72 mm.
+  This is servo/camera repeatability, not a grasp or cell-accuracy result
+  (`deploy/piper-cell/evidence/20261201_transport_repeat10/`).
 
 - PiPER supplementary external stop (2026-12-01, non-certified): the host now
   labels `arm_status=0x01` from an external CAN `0x150=0x01` physical E-stop as

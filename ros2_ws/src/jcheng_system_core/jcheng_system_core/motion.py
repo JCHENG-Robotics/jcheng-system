@@ -148,12 +148,27 @@ class MotionArbiter:
     ) -> MotionResult:
         """Write the one terminal for a streaming plan from the session outcome."""
         session = active.streaming
-        measured = list(self.hardware.state(now).positions)
+        state = self.hardware.state(now)
+        measured = list(state.positions)
         bus_verified = False
         if session is not None and session.last_report is not None:
             report = session.last_report
             if report.measured_q:
-                measured = list(report.measured_q)
+                values = [float(value) for value in report.measured_q]
+                if len(values) == len(active.command.joint_names):
+                    # A streaming executor reports only the active chain. Merge
+                    # it back by joint name so the evidence keeps the full
+                    # robot state (AR5 is two 7-joint chains).
+                    positions = {
+                        name: index for index, name in enumerate(state.joint_names)
+                    }
+                    for name, value in zip(active.command.joint_names, values):
+                        if name in positions:
+                            measured[positions[name]] = value
+                elif len(values) == len(measured):
+                    measured = values
+                # Any other width is not safely alignable: keep the full
+                # measured state rather than fabricate a mapping.
             bus_verified = int(report.measured_quality) > 0
 
         if outcome is StreamingOutcome.COMPLETED:

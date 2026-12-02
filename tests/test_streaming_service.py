@@ -126,6 +126,34 @@ def test_ar5_left_chain_is_accepted(root) -> None:
     assert service.active_session.active_plan is not None
 
 
+def test_completion_merges_chain_measurements_into_full_state(root) -> None:
+    stack, clock = _stack(root)
+    lease = _lease(stack)
+    service, _port = _service(stack, clock)
+    assert service.submit(_submission(lease.lease_id))[0]
+    session = service.active_session
+    assert session is not None and session.active_plan is not None
+
+    session.on_report(
+        ExecutionReport(
+            plan_id=session.active_plan.plan_id,
+            epoch=session.active_plan.epoch,
+            state="IDLE",
+            applied_segment=1,
+            completed=True,
+            measured_q=(0.1,) * 7,
+            measured_quality=1,
+        )
+    )
+    results = stack.arbiter.tick(clock.now())
+
+    assert len(results) == 1
+    assert results[0].outcome == "COMPLETED"
+    assert len(results[0].measured_positions) == 14
+    assert results[0].measured_positions[:7] == [0.1] * 7
+    assert results[0].measured_positions[7:] == [0.0] * 7
+
+
 def test_right_chain_is_accepted(root) -> None:
     stack, clock = _stack(root)
     lease = _lease(stack)

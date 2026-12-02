@@ -182,6 +182,8 @@ class PiperServoExecutor:
         return clamped
 
     def _robot_state(self, state: PiperChannelState, now: float) -> RobotState:
+        mono_now = time.monotonic()
+        measured = state.measured_at(now, monotonic_now=mono_now)
         return RobotState(
             joint_names=list(self.profile.joint_names),
             positions=[
@@ -195,8 +197,11 @@ class PiperServoExecutor:
             profile_hash=self.profile.profile_hash,
             truth="measured",
             verification="bus",
-            fresh=state.is_fresh(max_age_s=self.safety.limits.state_timeout_s),
-            stamp=now,
+            fresh=state.is_fresh(
+                now=mono_now,
+                max_age_s=self.safety.limits.state_timeout_s,
+            ),
+            stamp=measured if measured is not None else now,
         )
 
     def _update_safety(self, state: PiperChannelState, now: float) -> None:

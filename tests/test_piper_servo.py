@@ -29,6 +29,12 @@ def _stack(clock=None, bridge=None) -> tuple[PiperStack, FakePiperBridge, object
     )
     bridge = bridge or FakePiperBridge(profile)
     stack = PiperStack.build(ROOT, bridge, clock=clock)
+    if hasattr(clock, "advance"):
+        # The measured stamp is projected into the consumer clock from an
+        # absolute monotonic receipt time. A relative ManualClock starting at
+        # 0 would project a negative stamp and the safety supervisor would
+        # reject it as non-fresh before arm().
+        clock.advance(1.0)
     stack.arm()
     lease = stack.lease()
     return stack, bridge, lease

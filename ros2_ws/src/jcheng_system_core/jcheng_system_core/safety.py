@@ -179,17 +179,33 @@ class SafetySupervisor:
     def update_state(self, robot_state: RobotState, now: float | None = None) -> SafetyState:
         now = self.clock.now() if now is None else now
         positions_ok = len(robot_state.positions) == len(self.profile.joint_names)
-        fresh = bool(robot_state.fresh and positions_ok)
-        self.last_state = robot_state
+        try:
+            stamp = float(robot_state.stamp)
+        except (TypeError, ValueError):
+            stamp = float("nan")
+        stamp_ok = math.isfinite(stamp) and 0.0 <= stamp <= now
+        within = stamp_ok and now - stamp <= self.limits.state_timeout_s
+        fresh = bool(robot_state.fresh and positions_ok and stamp_ok and within)
         self.last_state_at = now
+
+        # A delayed copy of older, otherwise valid feedback must not move the
+        # valid window backwards or invalidate a newer accepted measurement.
+        # An explicitly stale state still latches below.
+        if robot_state.fresh and positions_ok and stamp_ok and stamp < self.last_valid_state_at:
+            self._bump()
+            return self.current_state()
+
+        self.last_state = robot_state
         self.last_state_fresh = fresh
         if fresh:
-            self.last_valid_state_at = now
+            self.last_valid_state_at = max(self.last_valid_state_at, stamp)
         self._bump()
         if not robot_state.fresh:
             self.latch(ErrorCode.STATE_STALE, "robot state is marked stale")
         if not positions_ok:
             self.latch(ErrorCode.STATE_STALE, "robot state joint count mismatch")
+        # Invalid/expired stamps make the state non-fresh, but are reported by
+        # validate/reset/arm as STATE_STALE rather than pre-latching here.
         return self.current_state()
 
     @_locked

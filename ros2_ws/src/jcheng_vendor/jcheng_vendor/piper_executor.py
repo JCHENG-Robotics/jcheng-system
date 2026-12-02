@@ -390,6 +390,8 @@ class PiperTrajectoryExecutor:
         ]
 
     def _robot_state(self, state: PiperChannelState, now: float) -> RobotState:
+        mono_now = time.monotonic()
+        measured = state.measured_at(now, monotonic_now=mono_now)
         return RobotState(
             joint_names=list(self.profile.joint_names),
             positions=[
@@ -404,9 +406,10 @@ class PiperTrajectoryExecutor:
             truth="measured",
             verification="bus",
             fresh=state.is_fresh(
-                max_age_s=self.safety.limits.state_timeout_s
+                now=mono_now,
+                max_age_s=self.safety.limits.state_timeout_s,
             ),
-            stamp=now,
+            stamp=measured if measured is not None else now,
         )
 
     def _update_safety(self, state: PiperChannelState, now: float) -> None:
