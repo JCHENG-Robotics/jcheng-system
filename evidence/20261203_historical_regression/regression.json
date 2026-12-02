@@ -1,0 +1,410 @@
+{
+  "schema": "jcheng.system.historical-regression.v1",
+  "level": "regression",
+  "corpus_schema": "jcheng.system.historical-corpus.v1",
+  "episodes": 8,
+  "results": [
+    {
+      "episode": "k27-20260812-dualarm-123/ep_0000",
+      "session": "k27-20260812-dualarm-123",
+      "nominal": {
+        "accepted": 1432,
+        "rejected": null,
+        "terminal": "COMPLETED",
+        "bus_frames": 1432
+      },
+      "cases": {
+        "rate_limit": {
+          "first": {
+            "frame": 20,
+            "outcome": "ABORTED",
+            "reason": "RATE_LIMITED",
+            "active_survived": false
+          },
+          "finish": null
+        },
+        "duplicate": {
+          "first": "accepted",
+          "replay": "accepted"
+        },
+        "out_of_order": {
+          "skip": "accepted",
+          "rewind": "accepted"
+        },
+        "stale_state": {
+          "outcome": "ABORTED",
+          "reason": "STATE_STALE",
+          "stop_latched": true
+        },
+        "lease_expiry": {
+          "outcome": "REJECTED",
+          "reason": "MOTION_BUSY",
+          "stop_latched": false
+        },
+        "lease_revoke": {
+          "outcome": "ABORTED",
+          "reason": "LEASE_REVOKED",
+          "stop_latched": true
+        },
+        "operator_stop": {
+          "confirmation": "backend_confirmed",
+          "outcome": "ABORTED",
+          "reason": "SAFETY_STOP_LATCHED",
+          "stop_latched": true
+        }
+      }
+    },
+    {
+      "episode": "k27-20260814-coke-17/ep_0000",
+      "session": "k27-20260814-coke-17",
+      "nominal": {
+        "accepted": 1256,
+        "rejected": null,
+        "terminal": "COMPLETED",
+        "bus_frames": 1256
+      },
+      "cases": {
+        "rate_limit": {
+          "first": {
+            "frame": 20,
+            "outcome": "ABORTED",
+            "reason": "RATE_LIMITED",
+            "active_survived": false
+          },
+          "finish": null
+        },
+        "duplicate": {
+          "first": "accepted",
+          "replay": "accepted"
+        },
+        "out_of_order": {
+          "skip": "accepted",
+          "rewind": "accepted"
+        },
+        "stale_state": {
+          "outcome": "ABORTED",
+          "reason": "STATE_STALE",
+          "stop_latched": true
+        },
+        "lease_expiry": {
+          "outcome": "REJECTED",
+          "reason": "MOTION_BUSY",
+          "stop_latched": false
+        },
+        "lease_revoke": {
+          "outcome": "ABORTED",
+          "reason": "LEASE_REVOKED",
+          "stop_latched": true
+        },
+        "operator_stop": {
+          "confirmation": "backend_confirmed",
+          "outcome": "ABORTED",
+          "reason": "SAFETY_STOP_LATCHED",
+          "stop_latched": true
+        }
+      }
+    },
+    {
+      "episode": "k27-20260815-dualarm-117/ep_0017",
+      "session": "k27-20260815-dualarm-117",
+      "nominal": {
+        "accepted": 1137,
+        "rejected": null,
+        "terminal": "COMPLETED",
+        "bus_frames": 1137
+      },
+      "cases": {
+        "rate_limit": {
+          "first": {
+            "frame": 20,
+            "outcome": "ABORTED",
+            "reason": "RATE_LIMITED",
+            "active_survived": false
+          },
+          "finish": null
+        },
+        "duplicate": {
+          "first": "accepted",
+          "replay": "accepted"
+        },
+        "out_of_order": {
+          "skip": "accepted",
+          "rewind": "accepted"
+        },
+        "stale_state": {
+          "outcome": "ABORTED",
+          "reason": "STATE_STALE",
+          "stop_latched": true
+        },
+        "lease_expiry": {
+          "outcome": "REJECTED",
+          "reason": "MOTION_BUSY",
+          "stop_latched": false
+        },
+        "lease_revoke": {
+          "outcome": "ABORTED",
+          "reason": "LEASE_REVOKED",
+          "stop_latched": true
+        },
+        "operator_stop": {
+          "confirmation": "backend_confirmed",
+          "outcome": "ABORTED",
+          "reason": "SAFETY_STOP_LATCHED",
+          "stop_latched": true
+        }
+      }
+    },
+    {
+      "episode": "k27-20260817-coke-29/ep_0000",
+      "session": "k27-20260817-coke-29",
+      "nominal": {
+        "accepted": 748,
+        "rejected": null,
+        "terminal": "COMPLETED",
+        "bus_frames": 748
+      },
+      "cases": {
+        "rate_limit": {
+          "first": {
+            "frame": 20,
+            "outcome": "ABORTED",
+            "reason": "RATE_LIMITED",
+            "active_survived": false
+          },
+          "finish": null
+        },
+        "duplicate": {
+          "first": "accepted",
+          "replay": "accepted"
+        },
+        "out_of_order": {
+          "skip": "accepted",
+          "rewind": "accepted"
+        },
+        "stale_state": {
+          "outcome": "ABORTED",
+          "reason": "STATE_STALE",
+          "stop_latched": true
+        },
+        "lease_expiry": {
+          "outcome": "REJECTED",
+          "reason": "MOTION_BUSY",
+          "stop_latched": false
+        },
+        "lease_revoke": {
+          "outcome": "ABORTED",
+          "reason": "LEASE_REVOKED",
+          "stop_latched": true
+        },
+        "operator_stop": {
+          "confirmation": "backend_confirmed",
+          "outcome": "ABORTED",
+          "reason": "SAFETY_STOP_LATCHED",
+          "stop_latched": true
+        }
+      }
+    },
+    {
+      "episode": "k27-20260818-coke-sprite-102/ep_0000",
+      "session": "k27-20260818-coke-sprite-102",
+      "nominal": {
+        "accepted": 584,
+        "rejected": null,
+        "terminal": "COMPLETED",
+        "bus_frames": 584
+      },
+      "cases": {
+        "rate_limit": {
+          "first": {
+            "frame": 20,
+            "outcome": "ABORTED",
+            "reason": "RATE_LIMITED",
+            "active_survived": false
+          },
+          "finish": null
+        },
+        "duplicate": {
+          "first": "accepted",
+          "replay": "accepted"
+        },
+        "out_of_order": {
+          "skip": "accepted",
+          "rewind": "accepted"
+        },
+        "stale_state": {
+          "outcome": "ABORTED",
+          "reason": "STATE_STALE",
+          "stop_latched": true
+        },
+        "lease_expiry": {
+          "outcome": "REJECTED",
+          "reason": "MOTION_BUSY",
+          "stop_latched": false
+        },
+        "lease_revoke": {
+          "outcome": "ABORTED",
+          "reason": "LEASE_REVOKED",
+          "stop_latched": true
+        },
+        "operator_stop": {
+          "confirmation": "backend_confirmed",
+          "outcome": "ABORTED",
+          "reason": "SAFETY_STOP_LATCHED",
+          "stop_latched": true
+        }
+      }
+    },
+    {
+      "episode": "k27-20260819-0826-cumulative-181/ep_0000",
+      "session": "k27-20260819-0826-cumulative-181",
+      "nominal": {
+        "accepted": 702,
+        "rejected": null,
+        "terminal": "COMPLETED",
+        "bus_frames": 702
+      },
+      "cases": {
+        "rate_limit": {
+          "first": {
+            "frame": 20,
+            "outcome": "ABORTED",
+            "reason": "RATE_LIMITED",
+            "active_survived": false
+          },
+          "finish": null
+        },
+        "duplicate": {
+          "first": "accepted",
+          "replay": "accepted"
+        },
+        "out_of_order": {
+          "skip": "accepted",
+          "rewind": "accepted"
+        },
+        "stale_state": {
+          "outcome": "ABORTED",
+          "reason": "STATE_STALE",
+          "stop_latched": true
+        },
+        "lease_expiry": {
+          "outcome": "REJECTED",
+          "reason": "MOTION_BUSY",
+          "stop_latched": false
+        },
+        "lease_revoke": {
+          "outcome": "ABORTED",
+          "reason": "LEASE_REVOKED",
+          "stop_latched": true
+        },
+        "operator_stop": {
+          "confirmation": "backend_confirmed",
+          "outcome": "ABORTED",
+          "reason": "SAFETY_STOP_LATCHED",
+          "stop_latched": true
+        }
+      }
+    },
+    {
+      "episode": "k27-20260827-0828-bewtr-200/ep_0000",
+      "session": "k27-20260827-0828-bewtr-200",
+      "nominal": {
+        "accepted": 1002,
+        "rejected": null,
+        "terminal": "COMPLETED",
+        "bus_frames": 1002
+      },
+      "cases": {
+        "rate_limit": {
+          "first": {
+            "frame": 20,
+            "outcome": "ABORTED",
+            "reason": "RATE_LIMITED",
+            "active_survived": false
+          },
+          "finish": null
+        },
+        "duplicate": {
+          "first": "accepted",
+          "replay": "accepted"
+        },
+        "out_of_order": {
+          "skip": "accepted",
+          "rewind": "accepted"
+        },
+        "stale_state": {
+          "outcome": "ABORTED",
+          "reason": "STATE_STALE",
+          "stop_latched": true
+        },
+        "lease_expiry": {
+          "outcome": "REJECTED",
+          "reason": "MOTION_BUSY",
+          "stop_latched": false
+        },
+        "lease_revoke": {
+          "outcome": "ABORTED",
+          "reason": "LEASE_REVOKED",
+          "stop_latched": true
+        },
+        "operator_stop": {
+          "confirmation": "backend_confirmed",
+          "outcome": "ABORTED",
+          "reason": "SAFETY_STOP_LATCHED",
+          "stop_latched": true
+        }
+      }
+    },
+    {
+      "episode": "k27-20260827-0831-cumulative-226/ep_0000",
+      "session": "k27-20260827-0831-cumulative-226",
+      "nominal": {
+        "accepted": 834,
+        "rejected": null,
+        "terminal": "COMPLETED",
+        "bus_frames": 834
+      },
+      "cases": {
+        "rate_limit": {
+          "first": {
+            "frame": 20,
+            "outcome": "ABORTED",
+            "reason": "RATE_LIMITED",
+            "active_survived": false
+          },
+          "finish": null
+        },
+        "duplicate": {
+          "first": "accepted",
+          "replay": "accepted"
+        },
+        "out_of_order": {
+          "skip": "accepted",
+          "rewind": "accepted"
+        },
+        "stale_state": {
+          "outcome": "ABORTED",
+          "reason": "STATE_STALE",
+          "stop_latched": true
+        },
+        "lease_expiry": {
+          "outcome": "REJECTED",
+          "reason": "MOTION_BUSY",
+          "stop_latched": false
+        },
+        "lease_revoke": {
+          "outcome": "ABORTED",
+          "reason": "LEASE_REVOKED",
+          "stop_latched": true
+        },
+        "operator_stop": {
+          "confirmation": "backend_confirmed",
+          "outcome": "ABORTED",
+          "reason": "SAFETY_STOP_LATCHED",
+          "stop_latched": true
+        }
+      }
+    }
+  ],
+  "wall_s": 1.411,
+  "corpus_manifest_sha256": "ed92e0abaf646160deaa92d75bdd2108fde45e0ce1f1c9e2539e6e4fc35fa8dd"
+}
