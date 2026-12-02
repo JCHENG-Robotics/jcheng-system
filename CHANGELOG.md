@@ -8,6 +8,64 @@ All notable changes to this project are documented here. Format based on
 
 ### Added
 
+- End-effector servo foundation (2026-12-02): the PiPER gateway/executor
+  accepts the additive interfaces 0.7.0 `SERVO` kind (a bounded one-tick
+  joint setpoint under the `pose` profile), `jcheng_system_core/servo.py`
+  provides a ROS-free bounded Cartesian step with IK backtracking,
+  workspace/table clearance and per-tick joint caps, and
+  `deploy/piper-cell/servo_mve.py` runs a 10 Hz **dry-run** loop from a fused
+  cell target and a measured/recorded state. Safety gates: duration
+  0.05–0.5 s, per-tick step `min(0.5 rad/s * duration, 0.05 rad)`, the 0.08 rad
+  start-state window, lease/deadman/stop latch. Tests cover the core, the
+  dry-run CLI, the executor and the HTTP stack. No CAN write, no arm motion.
+  The PiPER HTTP executor is blocking and rate-limited (5 commands/s), so the
+  real 10–20 Hz hardware servo is the Phase 2 streaming executor; the runtime
+  contract pin remains 0.6.0 until the Board tags interfaces 0.7.0.
+  Evidence/docs: `docs/SERVO.md`.
+
+### Fixed
+
+- AR5 profile right J7 soft limit (2026-12-02): corrected from ±0.84 to
+  ±0.85 rad to match the ti5robot `hardware.conf` field patch of 2026-11-10
+  (the right arm measured 0.84003 rad and execution bring-up rejected the
+  start; hard limits remain ±0.87). The profile's `ar5_min.urdf` and both
+  URDF-hash references were updated together. This is site truth, not a new
+  motion authorization.
+
+### Added
+
+- R3f timing and measured-state qualification (2026-12-02): `RtTimingMonitor`
+  produces one non-RT 1 s summary with measured callback rate, window/lifetime
+  max gap, >1.5 ms/>2 ms/>5 ms gap counts, max callback execution time and the
+  field warning policy. `MeasuredStateQualification` encodes the 750 ms
+  post-RT-start measured-state gate (a pre-boundary sample never qualifies).
+  Both are synthetic-time tested and do not start or move hardware.
+- R3f qualification primitives (2026-12-02): `StateReceiveTracker` encodes the
+  field rule that a vendor state read returning 0 is not a new sample (no
+  restamp, retain until stale); the read-only ROKAE backend now uses it and
+  reports `state_fresh`/`receive_misses`. `RtQualificationGate` encodes the
+  bounded 100 ms warm-up / 250 ms window / >=90% callback rate / <=5 ms max
+  gap gate that must pass before the arm is published READY. Both are
+  synthetic-time tested and do not start or move hardware.
+- R3e3d measured completion evidence (2026-12-02): `MeasuredCompletionTracker`
+  ports the 3PI field rule that a plan-complete report is not a physical
+  completion. With `require_measured_completion`, `StreamingSession` only
+  writes `COMPLETED` on a new, healthy, in-tolerance measured sample with
+  bounded velocity, dwell and (for already-in-tolerance targets) motion
+  evidence; a frozen/stale/unknown sample never accumulates dwell and a
+  timeout ends as `MOTION_OUTCOME_UNKNOWN`. `ExecutionReport` adds
+  `measured_v`, `measured_valid_mask` and the executor-clock `now_ns`;
+  provenance is the owner-authorized ti5robot R3.6.6 2026-11-10 field patch.
+  Opt-in: the default path and the fake backend keep the previous behaviour.
+- R3e3c streaming intake (2026-12-01): internal `SubmitStreamingPlan` service
+  in `jcheng_rt_executor_msgs` and an opt-in `streaming_executor` runtime
+  parameter. The ROS-free `StreamingPlanService` selects one 7-joint chain
+  (required for the dual-AR5 14-joint profile), validates segment shape,
+  continuity, joint limits and start-state distance, then hands the plan to the
+  existing arbiter/session path. Lease, latch, admission and the single terminal
+  remain with the arbiter; no hardware command is published on this path.
+  Covered by 13 ROS-free service cases plus 2 node tests; the existing C++
+  loopback still passes.
 - Adopted `jcheng-interfaces` v0.6.0 (2026-12-01): `configs/contract.yaml`,
   `locks/ecosystem.lock.yaml`, CI tag clones and docs move to
   `v0.6.0` / `29fc545` / `sha256:60e9afd2…`. The lock pins the merged consumer

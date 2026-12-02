@@ -1,0 +1,11 @@
+# Internal R3e3c admission request. Not a public jcheng-interfaces contract.
+string lease_id
+string holder
+string intent_id
+string source
+string chain_id
+uint64 start_time_ns
+jcheng_rt_executor_msgs/Segment[] segments
+---
+bool accepted
+string message

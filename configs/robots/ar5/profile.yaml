@@ -6,11 +6,17 @@
 #   ti5robot RESS_0.8.6 config/hardware/hardware.conf
 #     sha256:94bb938b3fca776dc289088a08100fe13d4468f9b4f4b222e8224038fdeec100
 #   generated kinematic URDF: ar5_min.urdf
-#     sha256:0602244a62c01c4d35dd5a0987dcb7f260ed0056879d788c2c17f8973fd2137e
+#     sha256:29a62104b9fbf552d073b14319422855f7ecb5860aaf698dc58f37c89996b972
 #
 # The soft limits below are the commissioned site envelope, not the model
 # limits. Velocity/acceleration are the site control caps from arm_runtime.conf
 # (1.5 rad/s, 8.0 rad/s^2), used conservatively as profile caps.
+#
+# 2026-12-02 site-truth correction: right J7 is -0.85..0.85 rad, not
+# -0.84..0.84. The site hardware.conf patch of 2026-11-10 widened it after the
+# right arm measured 0.84003 rad and execution bring-up rejected the start;
+# hard limits remain -0.87..0.87. The old profile value was a transcription
+# error relative to the same source hash, not a commissioning choice.
 #
 # The URDF is a minimal kinematic description generated from the site
 # model.conf, not a vendor mesh/collision model. Both arms are 7-DoF and reach
@@ -43,13 +49,13 @@ joints:
   - {name: right_joint_4, chain: right, index: 4, lower_rad: -1.01, upper_rad: 2.49, max_velocity_rad_s: 1.5, max_acceleration_rad_s2: 8.0}
   - {name: right_joint_5, chain: right, index: 5, lower_rad: -3.07, upper_rad: 3.07, max_velocity_rad_s: 1.5, max_acceleration_rad_s2: 8.0}
   - {name: right_joint_6, chain: right, index: 6, lower_rad: -0.84, upper_rad: 0.84, max_velocity_rad_s: 1.5, max_acceleration_rad_s2: 8.0}
-  - {name: right_joint_7, chain: right, index: 7, lower_rad: -0.84, upper_rad: 0.84, max_velocity_rad_s: 1.5, max_acceleration_rad_s2: 8.0}
+  - {name: right_joint_7, chain: right, index: 7, lower_rad: -0.85, upper_rad: 0.85, max_velocity_rad_s: 1.5, max_acceleration_rad_s2: 8.0}
 profiles:
   moveit: {max_velocity_rad_s: 1.5, max_acceleration_rad_s2: 8.0}
   pose: {max_velocity_rad_s: 0.5}
   step: {max_step_rad: 0.35, min_duration_s: 0.5, max_duration_s: 10.0}
   fast: {max_velocity_rad_s: 2.0, max_acceleration_rad_s2: 10.0, requires_measured_verification: true}
 source_hashes:
-  urdf: "sha256:0602244a62c01c4d35dd5a0987dcb7f260ed0056879d788c2c17f8973fd2137e"
+  urdf: "sha256:29a62104b9fbf552d073b14319422855f7ecb5860aaf698dc58f37c89996b972"
   site_model_conf: "sha256:e973c4529fc8701d549856a783b7ac0c105432926eca5f487f8c46f8c122c93d"
   site_hardware_conf: "sha256:94bb938b3fca776dc289088a08100fe13d4468f9b4f4b222e8224038fdeec100"

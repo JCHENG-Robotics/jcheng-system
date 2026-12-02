@@ -1,14 +1,13 @@
 # Production integration — StreamingSession into the system runtime
 
-Status: **design only (R3e3)**. No `jcheng_runtime` or `MotionArbiter` code is
-changed here. The goal is to agree on ownership before touching the production
-motion path.
+Status: **R3e3c implemented (mock/fake backend only)**. `MotionArbiter` owns the
+streaming slot and `StreamingPlanService` (system core) owns chain-scoped
+admission. No hardware command publisher is added.
 
-> 2026-12-01 update: R3e3b is implemented in `MotionArbiter`
-> (`start_streaming` / streaming `tick` / streaming `stop`). R3e3c (the runtime
-> service) is deferred: the C++ core is fixed at 7 joints (AR5), while the
-> current robot profiles are ArmPi 5, gate2 2 and PiPER 6. A 7-joint AR5
-> profile must exist before the service can be tested end-to-end.
+> 2026-12-01 update: R3e3b (`start_streaming` / streaming `tick` / streaming
+> `stop`) and R3e3c are implemented. The AR5 dual-arm profile has two 7-joint
+> chains, so `SubmitStreamingPlan` selects a chain and rejects a profile whose
+> chain is not exactly 7 joints indexed 1..7. See `docs/STREAMING-SERVICE.md`.
 
 ## 1. Current pieces
 
@@ -100,7 +99,7 @@ Rules:
 |---|---|---|
 | R3e3a | extract `RosExecutorPort` from the loopback test into `jcheng_runtime` | existing loopback still passes |
 | R3e3b | add `StreamingController` with a fake port | offline Python tests |
-| R3e3c | add the internal runtime service and arbiter streaming slot | mock + loopback |
+| R3e3c | add the internal runtime service and arbiter streaming slot | implemented: 13 service cases, 2 node cases, loopback pass; no hardware |
 | R3e3d | wire limit envelope parameters and evidence | sim, then supervised hardware |
 
 ## 8. Acceptance

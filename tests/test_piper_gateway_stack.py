@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 from pathlib import Path
 
 import pytest
@@ -71,6 +72,61 @@ def test_execute_over_http_reaches_the_piper_executor() -> None:
     assert payload["bus_verified"] is True
     assert bridge.sent
     assert bridge.joints["joint1"] > 0.0
+
+
+def _servo_command(stack, lease):
+    state = stack.hardware.state()
+    target = list(state.positions)
+    target[0] += 0.02
+    return MotionCommand.from_dict(
+        {
+            "intent_id": "servo-http",
+            "idempotency_key": "servo-http",
+            "lease_id": lease.lease_id,
+            "holder": "operator",
+            "source": "servo-http-test",
+            "kind": "SERVO",
+            "profile": "pose",
+            "contract": stack.version.to_dict(),
+            "joint_names": list(stack.profile.joint_names),
+            "target_positions": target,
+            "duration_s": 0.1,
+            "max_velocity_rad_s": 0.5,
+            "verify_bus": True,
+            "require_measured_state": True,
+        }
+    )
+
+
+def test_validate_accepts_servo() -> None:
+    stack, _, app = _stack()
+    stack.arm()
+    lease = stack.lease()
+    status, payload = app.handle(
+        "POST",
+        "/v1/motion/validate",
+        _headers(),
+        json.dumps(_servo_command(stack, lease).to_dict()).encode(),
+    )
+    assert status == 200, payload
+    assert payload["approved"] is True
+
+
+def test_execute_servo_over_http() -> None:
+    stack, bridge, app = _stack()
+    stack.arm()
+    lease = stack.lease()
+    before = bridge.joints["joint1"]
+    status, payload = app.handle(
+        "POST",
+        "/v1/motion/execute",
+        _headers(),
+        json.dumps(_servo_command(stack, lease).to_dict()).encode(),
+    )
+    assert status == 200, payload
+    assert payload["outcome"] == "COMPLETED", payload
+    assert payload["bus_verified"] is True
+    assert bridge.joints["joint1"] > before
 
 
 def test_stop_reports_request_accepted_unverified() -> None:

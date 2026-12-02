@@ -21,6 +21,13 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Callable, Protocol, Sequence
 
+from .measured_completion import (
+    CompletionEvidence,
+    MeasuredCompletionConfig,
+    MeasuredCompletionTracker,
+    MeasuredSample,
+)
+
 
 class StreamingOutcome(str, Enum):
     COMPLETED = "COMPLETED"
@@ -77,6 +84,10 @@ class ExecutionReport:
     fault_code: int = 0
     measured_q: tuple[float, ...] = ()
     measured_quality: int = 0
+    measured_stamp_ns: int = 0
+    measured_v: tuple[float, ...] = ()
+    measured_valid_mask: int = 0
+    now_ns: int = 0
 
 
 class ExecutorPort(Protocol):
@@ -121,16 +132,31 @@ class StreamingSession:
         hold_timeout_s: float = 0.05,
         plan_prefix: str = "plan",
         initial_epoch: int = 0,
+        completion_config: MeasuredCompletionConfig | None = None,
+        completion_start: Sequence[float] | None = None,
+        completion_timeout_s: float = 1.0,
     ) -> None:
         if hold_timeout_s <= 0:
             raise ValueError("hold_timeout_s must be positive")
         if initial_epoch < 0:
             raise ValueError("initial_epoch must be non-negative")
+        if completion_config is not None and completion_timeout_s <= 0:
+            raise ValueError("completion_timeout_s must be positive")
         self._port = port
         self._clock = clock
         self._chain_id = chain_id
         self._hold_timeout_s = float(hold_timeout_s)
         self._plan_prefix = plan_prefix
+        self._completion_config = completion_config
+        self._completion_start = (
+            None
+            if completion_start is None
+            else tuple(float(value) for value in completion_start)
+        )
+        self._completion_timeout_ns = int(completion_timeout_s * 1_000_000_000)
+        self._completion_tracker: MeasuredCompletionTracker | None = None
+        self._completion_evidence: CompletionEvidence | None = None
+        self._plan_completed_now_ns: int | None = None
 
         self._epoch = int(initial_epoch)
         self._plan_seq = 0
@@ -167,6 +193,12 @@ class StreamingSession:
         if not self._port.send_plan(plan):
             raise RuntimeError("executor rejected the plan")
         self._active_plan = plan
+        self._plan_completed_now_ns = None
+        self._completion_evidence = None
+        if self._completion_config is not None:
+            tracker = MeasuredCompletionTracker(self._completion_config)
+            tracker.start(plan.segments[-1].q1, self._completion_start)
+            self._completion_tracker = tracker
         return plan
 
     def hold(self, reason: str = "OPERATOR") -> int:
@@ -206,11 +238,47 @@ class StreamingSession:
             return
 
         if (
-            report.completed
-            and self._active_plan is not None
-            and report.plan_id == self._active_plan.plan_id
+            self._active_plan is None
+            or report.plan_id != self._active_plan.plan_id
+        ):
+            return
+
+        # With measured completion enabled, plan completion is only a
+        # precondition. A terminal COMPLETED requires fresh measured evidence;
+        # otherwise the session keeps observing until the bounded timeout.
+        if self._completion_tracker is not None:
+            sample = MeasuredSample(
+                position=tuple(report.measured_q),
+                velocity=tuple(report.measured_v),
+                stamp_ns=int(report.measured_stamp_ns),
+                now_ns=int(report.now_ns),
+                quality=int(report.measured_quality),
+                valid_mask=int(report.measured_valid_mask),
+            )
+            self._completion_evidence = self._completion_tracker.observe(sample)
+
+        if not report.completed:
+            return
+
+        if self._completion_tracker is None:
+            self._finish(StreamingOutcome.COMPLETED, report)
+            return
+
+        if self._completion_evidence in (
+            CompletionEvidence.REACHED,
+            CompletionEvidence.NO_MOTION_REQUIRED,
         ):
             self._finish(StreamingOutcome.COMPLETED, report)
+            return
+
+        now_ns = int(report.now_ns)
+        if now_ns <= 0:
+            return
+        if self._plan_completed_now_ns is None:
+            self._plan_completed_now_ns = now_ns
+            return
+        if now_ns - self._plan_completed_now_ns > self._completion_timeout_ns:
+            self._finish(StreamingOutcome.UNKNOWN, report)
 
     def poll(self) -> StreamingOutcome | None:
         """Return the terminal, completing a hold as UNKNOWN if no ack arrived."""
@@ -252,6 +320,16 @@ class StreamingSession:
     @property
     def last_report(self) -> ExecutionReport | None:
         return self._last_report
+
+    @property
+    def completion_evidence(self) -> CompletionEvidence | None:
+        return self._completion_evidence
+
+    @property
+    def completion_reason(self) -> str | None:
+        if self._completion_tracker is None:
+            return None
+        return self._completion_tracker.reason
 
     def _finish(self, outcome: StreamingOutcome, report: ExecutionReport | None) -> None:
         if self._terminal is not None:

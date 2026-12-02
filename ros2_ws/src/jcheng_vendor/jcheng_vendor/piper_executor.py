@@ -57,8 +57,18 @@ TRAJECTORY_KIND = "JOINT_TRAJECTORY"
 TRAJECTORY_PROFILES = {"moveit", "fast"}
 STEP_KIND = "JOINT_STEP"
 STEP_PROFILES = {"step", "pose"}
+SERVO_KIND = "SERVO"
+SERVO_PROFILES = {"pose"}
 GRIPPER_KIND = "GRIPPER"
 GRIPPER_PROFILES = {"gripper"}
+
+
+class _StopAbort(Exception):
+    """Internal terminal result raised by a stop-checked write helper."""
+
+    def __init__(self, result: MotionResult) -> None:
+        super().__init__(result.message)
+        self.result = result
 
 
 class PiperBridge:
@@ -129,8 +139,11 @@ class PiperTrajectoryExecutor:
         self.settle_s = float(settle_s)
         self.max_commands_per_second = max(1, int(max_commands_per_second))
         self._active_lock = threading.Lock()
+        self._stop_gate_lock = threading.Lock()
+        self._stop_count_lock = threading.Lock()
         self._active: MotionCommand | None = None
         self._stop_event = threading.Event()
+        self._stop_holds_active = 0
         self._idempotency: dict[str, tuple[str, MotionResult]] = {}
         self._rates: dict[str, deque[float]] = defaultdict(deque)
         self.last_stop_latency_ms: float | None = None
@@ -139,6 +152,146 @@ class PiperTrajectoryExecutor:
 
     def _now(self, now: float | None = None) -> float:
         return self.clock.now() if now is None else float(now)
+
+    def _stop_pending(self) -> bool:
+        return self._stop_event.is_set() or self.safety.current_state().stop_latched
+
+    def _enter_stop_hold(self) -> None:
+        with self._stop_gate_lock:
+            self._stop_event.set()
+            with self._stop_count_lock:
+                self._stop_holds_active += 1
+
+    def _exit_stop_hold(self) -> None:
+        # Do not take _stop_gate_lock here: a hold may still own the
+        # authority lock while a normal write owns the gate. The counter has
+        # its own short lock so stop completion cannot deadlock with a write.
+        with self._stop_count_lock:
+            self._stop_holds_active = max(0, self._stop_holds_active - 1)
+
+    def _stop_hold_count(self) -> int:
+        with self._stop_count_lock:
+            return self._stop_holds_active
+
+    def _admit_stop_state(
+        self, command: MotionCommand, now: float
+    ) -> MotionResult | None:
+        """Reject admission while a stop hold or latch is active (gate held)."""
+        if self._stop_hold_count():
+            return self._rejected(
+                command,
+                ErrorCode.SAFETY_STOP_LATCHED.value,
+                "stop hold is in progress",
+                now,
+            )
+        if self.safety.current_state().stop_latched:
+            return self._rejected(
+                command,
+                ErrorCode.SAFETY_STOP_LATCHED.value,
+                "safety stop is latched",
+                now,
+            )
+        if self._stop_event.is_set():
+            self._stop_event.clear()
+        return None
+
+    def _write_setup(
+        self,
+        command: MotionCommand,
+        method_name: str,
+        now: float,
+        *args: object,
+    ) -> None:
+        with self._stop_gate_lock:
+            if self._stop_pending():
+                raise _StopAbort(
+                    self._aborted(command, self._now(), "software stop", None)
+                )
+            getattr(self.authority, method_name)(command, *args, now)
+
+    def _write_target(
+        self,
+        command: MotionCommand,
+        joints_mdeg: tuple[int, ...],
+        report: ValidationReport,
+        state: PiperChannelState | None = None,
+    ) -> None:
+        with self._stop_gate_lock:
+            if self._stop_pending():
+                raise _StopAbort(
+                    self._aborted(command, self._now(), "software stop", report)
+                )
+            try:
+                self.authority.piper_send_joint_targets(
+                    command, joints_mdeg, self._now()
+                )
+            except MotionRejected as exc:
+                raise _StopAbort(
+                    self._unknown(command, self._now(), str(exc), state, report)
+                ) from exc
+
+    def _write_gripper(
+        self,
+        command: MotionCommand,
+        angle: int,
+        effort: int,
+        report: ValidationReport,
+        state: PiperChannelState,
+    ) -> None:
+        with self._stop_gate_lock:
+            if self._stop_pending():
+                raise _StopAbort(
+                    self._aborted(command, self._now(), "software stop", report)
+                )
+            try:
+                self.bridge.send_gripper(angle, effort, 0x01, 0x00)
+            except Exception as exc:  # noqa: BLE001 - bridge boundary
+                raise _StopAbort(
+                    self._unknown(
+                        command,
+                        self._now(),
+                        f"gripper write failed: {exc}",
+                        state,
+                        report,
+                    )
+                ) from exc
+
+    def _write_final_hold(
+        self, command: MotionCommand, report: ValidationReport
+    ) -> None:
+        with self._stop_gate_lock:
+            if self._stop_pending():
+                raise _StopAbort(
+                    self._aborted(command, self._now(), "software stop", report)
+                )
+            self.authority.piper_hold()
+
+    def _prepare_admission(
+        self, command: MotionCommand, now: float
+    ) -> tuple[ValidationReport | None, MotionResult | None]:
+        """Validate and mark active while the stop gate is held."""
+        try:
+            self._rate_limit(command.source, now)
+        except MotionRejected as exc:
+            return None, self._rejected(command, exc.code, exc.message, now)
+        report = self.authority.validate_arm(command, now)
+        if not report.approved:
+            message = (
+                report.violations[0]
+                if report.violations
+                else "trajectory rejected"
+            )
+            return None, self._rejected(command, report.reason_code, message, now)
+        try:
+            self._check_command(command)
+        except MotionRejected as exc:
+            return None, self._rejected(command, exc.code, exc.message, now)
+        try:
+            self.safety.begin_motion()
+        except MotionRejected as exc:
+            return None, self._rejected(command, exc.code, exc.message, now)
+        self._active = command
+        return report, None
 
     def _rate_limit(self, source: str, now: float) -> None:
         window = self._rates[source]
@@ -195,7 +348,7 @@ class PiperTrajectoryExecutor:
         not produce a target the firmware silently clamps. The safety
         supervisor has already checked the step magnitude and duration.
         """
-        if command.kind == STEP_KIND:
+        if command.kind in (STEP_KIND, SERVO_KIND):
             start = self._clamp_positions(self._positions_rad(state))
             target = list(start)
             for name, value in zip(command.joint_names, command.target_positions):
@@ -226,7 +379,9 @@ class PiperTrajectoryExecutor:
             profile_hash=self.profile.profile_hash,
             truth="measured",
             verification="bus",
-            fresh=True,
+            fresh=state.is_fresh(
+                max_age_s=self.safety.limits.state_timeout_s
+            ),
             stamp=now,
         )
 
@@ -244,6 +399,11 @@ class PiperTrajectoryExecutor:
             ) from exc
         if not state.complete or state.status is None:
             raise MotionRejected(ErrorCode.STATE_STALE, "incomplete PiPER feedback")
+        if not state.is_fresh(max_age_s=self.safety.limits.state_timeout_s):
+            raise MotionRejected(
+                ErrorCode.STATE_STALE,
+                "PiPER feedback is stale",
+            )
         if state.status.is_fault:
             if supplementary_stop_active(state.status):
                 raise MotionRejected(
@@ -426,12 +586,20 @@ class PiperTrajectoryExecutor:
         if command.kind == STEP_KIND:
             self._check_step(command)
             return
+        if command.kind == SERVO_KIND:
+            if command.profile not in SERVO_PROFILES:
+                raise MotionRejected(
+                    ErrorCode.UNKNOWN_PROFILE,
+                    f"profile {command.profile!r} is not a servo profile",
+                )
+            self._check_step(command)
+            return
         if command.kind == GRIPPER_KIND:
             self._check_gripper(command)
             return
         raise MotionRejected(
             ErrorCode.UNKNOWN_KIND,
-            f"PiPER executor supports {TRAJECTORY_KIND}, {STEP_KIND} and {GRIPPER_KIND} only",
+            f"PiPER executor supports {TRAJECTORY_KIND}, {STEP_KIND}, {SERVO_KIND} and {GRIPPER_KIND} only",
         )
 
     def _check_gripper(self, command: MotionCommand) -> None:
@@ -548,32 +716,19 @@ class PiperTrajectoryExecutor:
                     "another motion is active",
                     now,
                 )
-            try:
-                self._rate_limit(command.source, now)
-            except MotionRejected as exc:
-                return self._rejected(command, exc.code, exc.message, now)
-            report = self.authority.validate_arm(command, now)
-            if not report.approved:
-                message = (
-                    report.violations[0]
-                    if report.violations
-                    else "trajectory rejected"
-                )
-                return self._rejected(command, report.reason_code, message, now)
-            try:
-                self._check_command(command)
-            except MotionRejected as exc:
-                return self._rejected(command, exc.code, exc.message, now)
-            try:
-                self.safety.begin_motion()
-            except MotionRejected as exc:
-                return self._rejected(command, exc.code, exc.message, now)
-            self._active = command
-            self._stop_event.clear()
+            with self._stop_gate_lock:
+                rejected = self._admit_stop_state(command, now)
+                if rejected is not None:
+                    return rejected
+                report, rejected = self._prepare_admission(command, now)
+                if rejected is not None:
+                    return rejected
         try:
             if command.kind == GRIPPER_KIND:
                 return self._run_gripper(command, now, report)
             return self._run(command, now, report)
+        except _StopAbort as exc:
+            return exc.result
         except MotionRejected as exc:
             # A mid-run authority rejection (lease, guard, safety) aborts the
             # motion; the outcome is unknown only if frames were already sent.
@@ -585,8 +740,7 @@ class PiperTrajectoryExecutor:
     def _run(
         self, command: MotionCommand, now: float, report: ValidationReport
     ) -> MotionResult:
-        self.authority.piper_enable_joints(command, self._now(now))
-        self.authority.piper_enter_can_mode(command, self.speed_pct, self._now(now))
+        # Freshness must be proven before the first motion-enabling write.
         try:
             state = self._read()
         except MotionRejected as exc:
@@ -608,15 +762,19 @@ class PiperTrajectoryExecutor:
             points = self._motion_points(command, state)
         except MotionRejected as exc:
             return self._rejected(command, exc.code, exc.message, self._now())
-        if command.kind == STEP_KIND:
+        if command.kind in (STEP_KIND, SERVO_KIND):
             # Start from the clamped measured pose, not the raw out-of-envelope
             # value, so the first outgoing frame and the interpolation agree
             # with what the firmware will accept.
             previous = tuple(self._rad_to_mdeg(value) for value in points[0][0])
-        try:
-            self.authority.piper_send_joint_targets(command, previous, self._now())
-        except MotionRejected as exc:
-            return self._unknown(command, self._now(), str(exc), state, report)
+        self._write_setup(command, "piper_enable_joints", self._now(now))
+        self._write_setup(
+            command,
+            "piper_enter_can_mode",
+            self._now(now),
+            self.speed_pct,
+        )
+        self._write_target(command, previous, report, state)
 
         previous_time = 0.0
         period = 1.0 / self.rate_hz
@@ -626,17 +784,13 @@ class PiperTrajectoryExecutor:
             ticks = max(1, int(math.ceil(duration * self.rate_hz)))
             next_tick = time.monotonic()
             for tick in range(1, ticks + 1):
-                if self._stop_event.is_set() or self.safety.current_state().stop_latched:
-                    return self._aborted(command, self._now(), "software stop", report)
                 fraction = tick / ticks
                 target_now = tuple(
                     int(round(start + (goal - start) * fraction))
                     for start, goal in zip(previous, target)
                 )
+                self._write_target(command, target_now, report)
                 try:
-                    self.authority.piper_send_joint_targets(
-                        command, target_now, self._now()
-                    )
                     state = self._read()
                 except MotionRejected as exc:
                     return self._unknown(command, self._now(), str(exc), None, report)
@@ -665,13 +819,15 @@ class PiperTrajectoryExecutor:
         # Final bus-confirmed settle.
         deadline = time.monotonic() + self.settle_s + 0.5
         state = self._read()
+        if self._stop_pending():
+            return self._aborted(command, self._now(), "software stop", report)
         deviation = max(
             abs(measured - goal) / 1000.0
             for measured, goal in zip(self._joint_mdeg(state), previous)
         )
         while deviation > self.tolerance_deg and time.monotonic() < deadline:
+            self._write_target(command, previous, report, state)
             try:
-                self.authority.piper_send_joint_targets(command, previous, self._now())
                 state = self._read()
             except MotionRejected as exc:
                 return self._unknown(command, self._now(), str(exc), state, report)
@@ -687,7 +843,7 @@ class PiperTrajectoryExecutor:
                 state,
                 report,
             )
-        self.authority.piper_hold()
+        self._write_final_hold(command, report)
         self.safety.end_motion()
         return self._result(
             command,
@@ -729,22 +885,21 @@ class PiperTrajectoryExecutor:
         effort_nm = float(self.profile.gripper.get("effort_nm", 1.0))
         angle = int(round(position * 1e6))
         effort = int(round(effort_nm * 1000))
-        try:
-            self.bridge.send_gripper(angle, effort, 0x01, 0x00)
-        except Exception as exc:  # noqa: BLE001 - bridge boundary
-            return self._unknown(
-                command, self._now(), f"gripper write failed: {exc}", state, report
-            )
+        self._write_gripper(command, angle, effort, report, state)
         deadline = time.monotonic() + max(float(gripper.duration_s), 0.05)
         while time.monotonic() < deadline:
-            if self._stop_event.is_set() or self.safety.current_state().stop_latched:
+            if self._stop_pending():
                 return self._aborted(command, self._now(), "software stop", report)
             time.sleep(0.02)
+        if self._stop_pending():
+            return self._aborted(command, self._now(), "software stop", report)
         try:
             after = self._read()
         except MotionRejected as exc:
             return self._unknown(command, self._now(), str(exc), None, report)
         self._update_safety(after, self._now())
+        if self._stop_pending():
+            return self._aborted(command, self._now(), "software stop", report)
         verified = after.gripper is not None
         message = (
             f"gripper target {position:.4f} m, effort {effort_nm:.2f} N.m; "
@@ -795,11 +950,11 @@ class PiperTrajectoryExecutor:
         its own status/effort and 0x2A8 feedback.
         """
         now = self._now(now)
-        if command.kind not in (TRAJECTORY_KIND, STEP_KIND, GRIPPER_KIND):
+        if command.kind not in (TRAJECTORY_KIND, STEP_KIND, SERVO_KIND, GRIPPER_KIND):
             return self._rejected_report(
                 now,
                 ErrorCode.UNKNOWN_KIND.value,
-                f"PiPER executor supports {TRAJECTORY_KIND}, {STEP_KIND} and {GRIPPER_KIND} only",
+                f"PiPER executor supports {TRAJECTORY_KIND}, {STEP_KIND}, {SERVO_KIND} and {GRIPPER_KIND} only",
             )
         try:
             self._check_command(command)
@@ -829,12 +984,15 @@ class PiperTrajectoryExecutor:
                 ErrorCode.INVALID_COMMAND, "operator_id is required"
             )
         requested_at = self._now(now)
-        self._stop_event.set()
-        held = self._hold_at_measured(0.5)
-        self.safety.latch(
-            ErrorCode.SAFETY_STOP_LATCHED,
-            f"software stop by {operator_id}: {reason}",
-        )
+        self._enter_stop_hold()
+        try:
+            self.safety.latch(
+                ErrorCode.SAFETY_STOP_LATCHED,
+                f"software stop by {operator_id}: {reason}",
+            )
+            held = self._hold_at_measured(0.5)
+        finally:
+            self._exit_stop_hold()
         self.safety.end_motion()
         message = (
             "measured pose hold sent"
@@ -852,5 +1010,8 @@ class PiperTrajectoryExecutor:
 
     def request_stop(self) -> bool:
         """Abort the active trajectory and hold at the measured pose."""
-        self._stop_event.set()
-        return self._hold_at_measured(0.3)
+        self._enter_stop_hold()
+        try:
+            return self._hold_at_measured(0.3)
+        finally:
+            self._exit_stop_hold()

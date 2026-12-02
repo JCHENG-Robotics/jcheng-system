@@ -18,6 +18,9 @@ struct BackendState {
   Joints tau{};
   std::int64_t stamp_ns{0};
   std::uint8_t quality{0};
+  // Bit i is set when joint i's position/velocity came from the device
+  // sample in this state, not from a default or last command.
+  std::uint8_t valid_mask{0};
   bool connected{false};
 };
 

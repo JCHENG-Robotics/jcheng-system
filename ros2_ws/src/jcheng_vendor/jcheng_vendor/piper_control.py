@@ -30,6 +30,7 @@ from __future__ import annotations
 import select
 import socket
 import struct
+import time
 
 from .piper_readonly import PiperChannelState
 
@@ -292,15 +293,16 @@ class PiperControlBus:
             word, dlc, data = _CAN_FRAME.unpack(raw)
             if word & (0x80000000 | 0x40000000):  # EFF / RTR
                 continue
-            self._state.apply(word & 0x000007FF, data[:dlc])
+            # Timestamp is user-space receipt, not the kernel receive time.
+            # A backlogged CAN queue can therefore make an old frame look
+            # current; fixing that needs recvmsg/SO_TIMESTAMPNS and a
+            # realtime-to-monotonic conversion (see AQA-01 residual note).
+            self._state.apply(word & 0x000007FF, data[:dlc], now=time.monotonic())
             ready, _, _ = select.select([self._socket], [], [], 0)
-        return self._state
+        return self._state.snapshot()
 
     def read_state(self, timeout_s: float = 0.2) -> PiperChannelState:
-        import time
-
         deadline = time.monotonic() + timeout_s
-        state = self._state
         while True:
             state = self.read_frames(0.02)
             if state.complete:

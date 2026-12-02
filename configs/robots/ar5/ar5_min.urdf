@@ -143,7 +143,7 @@
     <child link="right_link_7"/>
     <origin xyz="0 0 0" rpy="0 0 0"/>
     <axis xyz="1 0 0"/>
-    <limit lower="-0.84" upper="0.84" effort="19" velocity="1.5"/>
+    <limit lower="-0.85" upper="0.85" effort="19" velocity="1.5"/>
   </joint>
   <joint name="right_tcp_joint" type="fixed">
     <parent link="right_link_7"/>

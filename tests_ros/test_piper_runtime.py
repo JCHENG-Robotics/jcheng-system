@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 from pathlib import Path
+import time
 from types import SimpleNamespace
 
 import pytest
@@ -65,6 +66,7 @@ class FakeBridge:
         self.quick_stops = 0
         self.holds = 0
         self.hold_poses = 0
+        self.stale = False
 
     def enable_joints(self) -> int:
         return 6
@@ -85,12 +87,17 @@ class FakeBridge:
         return self.send_joint_targets(joints_mdeg)
 
     def read_state(self, timeout_s: float = 0.2) -> PiperChannelState:
-        return PiperChannelState(
+        state = PiperChannelState(
             joints_deg=dict(self.joints),
             status=_status(),
             gripper=None,
             frames=1,
         )
+        now = time.monotonic() - (10.0 if self.stale else 0.0)
+        state.status_at = now
+        state.joint_seen_at = {name: now for name in self.joints}
+        state.last_frame_at = now
+        return state
 
     def hold(self) -> int:
         self.holds += 1
@@ -284,3 +291,27 @@ def test_capabilities_do_not_claim_the_servo_publisher(runtime) -> None:
     assert manifest.name == "jcheng_piper_runtime"
     assert list(manifest.publishes) == []
     assert manifest.hardware_access is True
+
+
+def test_initial_stale_feedback_cannot_arm(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("JCHENG_ROOT", str(root))
+    bridge = FakeBridge()
+    bridge.stale = True
+    if not rclpy.ok():
+        rclpy.init()
+    node = PiperRuntimeNode(bridge=bridge)
+    node._initial_poll_once()
+    try:
+        request = ArmSystem.Request()
+        request.operator_id = "pytest"
+        request.checklist_hash = "stale-feedback"
+        request.confirm_phrase = node.safety.limits.arm_confirm_phrase
+        request.contract = contract_to_msg(node.contract.version)
+        request.profile_hash = node.profile.profile_hash
+        response = node._arm(request, ArmSystem.Response())
+        assert response.armed is False
+        assert node.safety.current_state().stop_latched is True
+    finally:
+        node.destroy_node()
+        if rclpy.ok():
+            rclpy.shutdown()
