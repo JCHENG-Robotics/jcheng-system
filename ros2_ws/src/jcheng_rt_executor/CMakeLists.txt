@@ -30,6 +30,8 @@ install(TARGETS executor_node DESTINATION lib/${PROJECT_NAME})
 # Optional read-only ROKAE xCore backend. It never powers or starts the 1 kHz
 # loop; it exists to validate connect/read/disconnect on the target host.
 option(JCHENG_ENABLE_ROKAE "Build the ROKAE xCore read-only backend" OFF)
+option(JCHENG_ENABLE_ROKAE_RT
+  "Build the ROKAE RT backend (powers/commands the arm; opt-in)" OFF)
 if(JCHENG_ENABLE_ROKAE)
   set(ROKAE_SDK_ROOT "" CACHE PATH "Path to librokae-v0.7.1.ar_10")
   find_file(ROKAE_XCORE_LIB NAMES libxCoreSDK.so.0.7.1
@@ -41,7 +43,11 @@ if(JCHENG_ENABLE_ROKAE)
     message(FATAL_ERROR
       "JCHENG_ENABLE_ROKAE requires ROKAE_SDK_ROOT with xCoreSDK 0.7.1, xMateModel and orocos-kdl")
   endif()
-  add_library(jcheng_rt_executor_rokae STATIC src/rokae_backend.cpp)
+  set(ROKAE_BACKEND_SOURCES src/rokae_backend.cpp)
+  if(JCHENG_ENABLE_ROKAE_RT)
+    list(APPEND ROKAE_BACKEND_SOURCES src/rokae_rt_backend.cpp)
+  endif()
+  add_library(jcheng_rt_executor_rokae STATIC ${ROKAE_BACKEND_SOURCES})
   target_link_libraries(jcheng_rt_executor_rokae PUBLIC jcheng_rt_executor_core)
   target_include_directories(jcheng_rt_executor_rokae PRIVATE
     "${ROKAE_SDK_ROOT}/include" "${ROKAE_SDK_ROOT}/external" /usr/include/eigen3)
@@ -51,6 +57,14 @@ if(JCHENG_ENABLE_ROKAE)
   add_executable(rokae_readonly_probe tools/rokae_readonly_probe.cpp)
   target_link_libraries(rokae_readonly_probe PRIVATE jcheng_rt_executor_rokae)
   install(TARGETS rokae_readonly_probe DESTINATION lib/${PROJECT_NAME})
+  if(JCHENG_ENABLE_ROKAE_RT)
+    target_compile_definitions(jcheng_rt_executor_rokae PUBLIC JCHENG_ROKAE_RT)
+    add_executable(rokae_rt_hold_probe tools/rokae_rt_hold_probe.cpp)
+    target_link_libraries(rokae_rt_hold_probe PRIVATE jcheng_rt_executor_rokae)
+    target_include_directories(rokae_rt_hold_probe PRIVATE
+      "${ROKAE_SDK_ROOT}/include" "${ROKAE_SDK_ROOT}/external" /usr/include/eigen3)
+    install(TARGETS rokae_rt_hold_probe DESTINATION lib/${PROJECT_NAME})
+  endif()
 endif()
 
 include(CTest)
