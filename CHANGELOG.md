@@ -8,6 +8,12 @@ All notable changes to this project are documented here. Format based on
 
 ### Added
 
+- D19 execution identity/recovery primitives (2026-12-02): `ExecutionId`
+  stores uint64 ids as canonical decimal TEXT (0..2^64-1) instead of SQLite
+  INTEGER, and `assess_uncertain_lease_recovery()` requires exact record/
+  execution ids, terminal + measured + quiet evidence, joint delta <=0.02 rad,
+  no other open execution and a sha256 receipt. 8 tests; not wired to
+  authority/storage yet. `docs/EXECUTION-IDENTITY.md`.
 - D16/D41 impedance profile guard (2026-12-02): `robot-profile.v2`
   `ethernet_arm` `rokae_xcore` backends now validate `joint_impedance` at load
   — `confirmed=true`, 7-axis stiffness `>0` with J1–J4=3000 / J5–J7=300 Nm/rad
