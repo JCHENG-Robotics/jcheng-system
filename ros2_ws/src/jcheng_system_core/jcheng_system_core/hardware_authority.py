@@ -505,14 +505,18 @@ class HardwareAuthority:
         if not operator_id.strip():
             raise MotionRejected(ErrorCode.INVALID_COMMAND, "operator_id is required")
         with self._lock:
-            self.safety.latch(
-                ErrorCode.SAFETY_STOP_LATCHED,
-                f"software stop by {operator_id}: {reason}",
-            )
-            started = time.monotonic()
-            self.hold_arm(now)
-            self.zero_base(now)
-            self.last_stop_latency_ms = (time.monotonic() - started) * 1000.0
+            self.safety.begin_stop_hold()
+            try:
+                self.safety.latch(
+                    ErrorCode.SAFETY_STOP_LATCHED,
+                    f"software stop by {operator_id}: {reason}",
+                )
+                started = time.monotonic()
+                self.hold_arm(now)
+                self.zero_base(now)
+                self.last_stop_latency_ms = (time.monotonic() - started) * 1000.0
+            finally:
+                self.safety.end_stop_hold()
         return StopResult(
             accepted=True,
             safety=self.safety.current_state(),
