@@ -8,6 +8,12 @@ All notable changes to this project are documented here. Format based on
 
 ### Added
 
+- D16/D41 C++ impedance start plan (2026-12-02): header-only
+  `jcheng_rt_executor/impedance_plan.hpp` validates the 7-axis site rules
+  (`confirmed`, stiffness/ceilings, damping, deviation, filter) and yields the
+  ordered pre-`startMove` calls. CTest `impedance_plan`; standalone
+  `g++ -std=c++17 -Wall -Wextra -Werror`. No SDK, RT stream or motion.
+  `docs/IMPEDANCE-PLAN.md`.
 - Adopted `jcheng-interfaces` v0.7.0 (2026-12-02): `configs/contract.yaml`,
   `locks/ecosystem.lock.yaml`, CI tag clones and docs move to
   `v0.7.0` / `63e21a0` / `sha256:6919c437…`. The lock pins the merged consumer
