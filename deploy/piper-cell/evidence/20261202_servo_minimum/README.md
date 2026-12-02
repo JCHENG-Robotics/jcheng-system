@@ -1,12 +1,12 @@
 # PiPER SERVO hardware sessions — 2026-12-02
 
-Status: **Partially verified** (three supervised hardware sessions). Evidence
+Status: **Partially verified** (five supervised hardware sessions). Evidence
 class **L5** (robot, bus-measured). This is not a certification, an e-stop test
 or a fused-target servo run.
 
 ## Scope
 
-Three operator-authorized, supervised sessions of the Phase 2 non-blocking
+Five operator-authorized, supervised sessions of the Phase 2 non-blocking
 `SERVO` path on the fixed-cell PiPER X follower:
 
 - gateway: new source tree on the Orin (`~/jcheng-system-servo-20261202`), built
@@ -16,6 +16,11 @@ Three operator-authorized, supervised sessions of the Phase 2 non-blocking
   (`0.005 rad` per tick);
 - **session 3** (multi-joint): 10 Hz, 11 setpoints, hold + `joint1` +0.05,
   `joint2` +0.02 and `joint3` -0.02 rad (`0.005/0.002/0.002 rad` per tick);
+- **session 4** (all six joints): 10 Hz, 11 setpoints, hold + `joint1` +0.05,
+  `joint2` +0.02, `joint3` -0.02, `joint4` +0.03, `joint5` +0.02 and
+  `joint6` -0.03 rad;
+- **session 5** (velocity): 10 Hz, 6 setpoints, hold + `joint1` 0.01 rad/tick
+  (0.1 rad/s) for 5 ticks;
 - each session ends with `POST /v1/motion/stop` (software measured-pose hold +
   safety latch).
 
@@ -129,6 +134,37 @@ This is the first multi-joint stream through the non-blocking path; all three
 tracking errors were below 0.0005 rad. It is still one direction, one speed and
 one operator.
 
+## Session 4 — all six joints
+
+After the session-3 stop, the operator reset and the client armed a new lease.
+
+| Item | Result |
+|---|---|
+| Setpoints | 11 / 11 `COMPLETED` at 10 Hz |
+| Targets | tick 1 hold; ticks 2–11 add `joint1` +0.005, `joint2` +0.002, `joint3` -0.002, `joint4` +0.003, `joint5` +0.002, `joint6` -0.003 rad per tick |
+| Target end pose | `j1=0.148890`, `j2=0.040071`, `j3=-0.039670`, `j4=0.148386`, `j5=-0.060058`, `j6=0.178061` rad |
+| Tick safety | `MOTION_ACTIVE` throughout; no latch |
+| End | `/v1/motion/stop` accepted; `STOP_LATCHED`; measured-pose hold sent |
+| Final measured pose | `j1=0.148929` (+0.000039), `j2=0.040247` (+0.000176), `j3=-0.039532` (+0.000138), `j4=0.147986` (-0.000399), `j5=-0.059743` (+0.000316), `j6=0.178024` (-0.000037) rad |
+
+All six tracking errors were below 0.0004 rad.
+
+## Session 5 — velocity probe
+
+After the session-4 stop, the operator reset and the client armed a new lease.
+This run doubled the joint1 rate to 0.01 rad/tick (0.1 rad/s) for five ticks.
+
+| Item | Result |
+|---|---|
+| Setpoints | 6 / 6 `COMPLETED` at 10 Hz |
+| Targets | tick 1 hold at 0.148929; ticks 2–6 `joint1` 0.158929 … 0.198929 rad |
+| Tick safety | `MOTION_ACTIVE` throughout; no deviation latch |
+| End | `/v1/motion/stop` accepted; `STOP_LATCHED`; measured-pose hold sent |
+| Final measured pose | `joint1=0.198863` rad (target 0.198929; error 0.000066 rad); other joints unchanged (j5 measured 0.00075 rad above its command, a small uncommanded drift) |
+
+The follower tracked 0.1 rad/s with a 0.000066 rad error. This is one velocity
+point, not a speed/acceleration calibration.
+
 ## Files
 
 - `session.jsonl` — session-1 operator client log: every arm/lease/execute/
@@ -144,17 +180,25 @@ one operator.
 - `final-state-multijoint.json` — `/v1/state` after the session-3 stop
   (`j1=0.098890`, `j2=0.020071`, `j3=-0.019670` rad).
 - `final-safety-multijoint.json` — `/v1/safety` after the session-3 stop.
+- `session-sixjoint.jsonl` — session-4 operator client log.
+- `final-state-sixjoint.json` — `/v1/state` after the session-4 stop
+  (all six joints; errors below 0.0004 rad).
+- `final-safety-sixjoint.json` — `/v1/safety` after the session-4 stop.
+- `session-velocity.jsonl` — session-5 operator client log.
+- `final-state-velocity.json` — `/v1/state` after the session-5 stop;
+  `joint1=0.198863` rad.
+- `final-safety-velocity.json` — `/v1/safety` after the session-5 stop.
 - `contract.json` — `/v1/contract` (0.7.0 and the profile hash).
 - `gateway-session.log` — gateway startup log.
 
-The gateway's `EvidenceStore` JSONL was empty for all three sessions: streaming
+The gateway's `EvidenceStore` JSONL was empty for all five sessions: streaming
 setpoints are not recorded individually, and no session ended with a terminal
 motion failure. The stop results are in the `final-safety*.json` files and the
 client logs.
 
 ## What this does and does not establish
 
-Establishes (L5, three sessions):
+Establishes (L5, five sessions):
 
 - the Phase 2 `SERVO` executor accepts a stream through the HTTP gateway,
   enables/CAN once, returns later setpoints without a settle, and keeps the
@@ -163,14 +207,16 @@ Establishes (L5, three sessions):
   `speed_pct=10` and no tick deviation latch;
 - a three-joint stream (`joint1`/`joint2`/`joint3`) tracked its end pose within
   0.0005 rad per joint with no tick deviation latch;
+- an all-six-joint stream tracked its end pose within 0.0004 rad per joint;
+- a 0.1 rad/s joint1 stream (0.01 rad/tick at 10 Hz) reached 0.198863 of the
+  0.198929 rad target (error 0.000066 rad);
 - the measured-pose stop hold and safety latch work on this firmware/pose;
 - the gateway runs the 0.7.0 contract on the Orin.
 
 Does **not** establish:
 
 - a 10–20 Hz fused-target closed loop or any Cartesian servo tracking;
-- speed/acceleration/limit calibration (`speed_pct=10` and the deviation and
-  timeout windows are design values);
+- speed/acceleration/limit calibration beyond the tested 0.1 rad/s;
 - gripper/wrist/tray behavior, a larger workspace envelope, other
-  joints/velocities or the tray task;
+  joint/velocity combinations or the tray task;
 - a physical e-stop or certification claim.
