@@ -5,3 +5,5 @@ trajectory_max_duration_s: 30.0
 trajectory_max_points: 5000
 arm_confirm_phrase: I_HAVE_A_CLEAR_WORKSPACE_AND_SUPPORT
 reset_confirm_phrase: I_HAVE_VERIFIED_THE_BUS_AND_CLEARED_THE_STOP
+# Owner decision 2026-12-02: reset does not require the phrase by default.
+require_reset_confirm_phrase: false
