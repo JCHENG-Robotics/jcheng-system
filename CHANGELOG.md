@@ -8,6 +8,11 @@ All notable changes to this project are documented here. Format based on
 
 ### Added
 
+- D16/D41 RT impedance hardware probe (2026-12-02): optional ROKAE-only
+  `rt_impedance_hold_probe` executes the repository plan/executor against the
+  real RT controller, holds the current q0 for ~1 s, then `stopMove`/power off.
+  Not built in the default CI and never automatic; field evidence J1 ~0.95° sag
+  in 1 s at site stiffness. `docs/IMPEDANCE-HARDWARE-PROBE.md`.
 - D19 execution identity/recovery primitives (2026-12-02): `ExecutionId`
   stores uint64 ids as canonical decimal TEXT (0..2^64-1) instead of SQLite
   INTEGER, and `assess_uncertain_lease_recovery()` requires exact record/
