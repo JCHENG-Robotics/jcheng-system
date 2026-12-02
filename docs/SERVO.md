@@ -120,15 +120,15 @@ HTTP path (no reads on later setpoints) and dispatcher busy serialization.
 
 ## Hardware evidence
 
-`deploy/piper-cell/evidence/20261202_servo_minimum/` records three supervised
+`deploy/piper-cell/evidence/20261202_servo_minimum/` records five supervised
 sessions on the Orin (contract 0.7.0, one operator, cell cleared). Session 1:
-11/11 setpoints `COMPLETED` at 10 Hz, hold + `joint1` +0.01 rad, the tick
-stayed `MOTION_ACTIVE`, and the operator stop latched with a measured-pose
-hold; the final measured pose was `j1=j2=j3=0`. Session 2: 11/11 at 10 Hz,
-hold + `joint1` +0.05 rad; the final measured `j1=0.049375` (target 0.05,
-error 0.000625 rad). Session 3: 11/11 at 10 Hz, hold + `joint1` +0.05,
-`joint2` +0.02 and `joint3` -0.02 rad; the final measured errors were below
-0.0005 rad per joint. No session hit a tick deviation latch. The first attempt
+11/11 setpoints `COMPLETED` at 10 Hz, hold + `joint1` +0.01 rad; the final
+measured pose was `j1=j2=j3=0`. Session 2: 11/11, hold + `joint1` +0.05 rad;
+final `j1=0.049375` (error 0.000625 rad). Session 3: 11/11,
+`joint1`/`joint2`/`joint3` +0.05/+0.02/-0.02 rad; errors below 0.0005 rad.
+Session 4: 11/11, all six joints; errors below 0.0004 rad. Session 5: 6/6,
+`joint1` 0.01 rad/tick (0.1 rad/s); final `0.198863` of the 0.198929 target
+(error 0.000066 rad). No session hit a tick deviation latch. The first attempt
 was rejected `JOINT_LIMIT` before any motion because the teach-pose target was
 outside the v2 envelope; an operator client must clamp (the control law
 already does). This is **not** a fused-target or 10–20 Hz closed-loop result;

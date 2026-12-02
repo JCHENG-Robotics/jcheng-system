@@ -38,14 +38,14 @@
 | M3 pytest | L1 | pass — 16 tests | CI `m3-mock` |
 | Gateway WebSocket `/v1/ws/state` | L2 | pass — 6 tests (mock + read-only gateways, auth, upgrade, ping) | `tests/test_gateway_ws.py` |
 | M4 offline pytest | L1 | pass — 28 tests (27 pass, 1 conditional skip) | CI `m4-readonly` |
-| Full offline pytest suite | L1 | pass — 486 tests (local run 2026-12-02) | `tests/`; `python3 -m pytest -q` |
+| Full offline pytest suite | L1 | pass — 506 tests (local run 2026-12-02) | `tests/`; `python3 -m pytest -q` |
 | ROS transport pytest suite | L1–L2 | pass — 28 passed, 2 skipped (local Jazzy, 2026-11-30; interfaces v0.5.0 built) | `tests_ros/`; `python3 -m pytest -q tests_ros` |
 | M4 read-only probe | L2 | pass — `writes=0`, measured samples > 0 | `e2e/reports/m4-readonly.json` |
 | M4 hardware read-only | L5 | pass — 30 min, 1799/1799 `measured`, `writes=0` | `jcheng-manipulation/docs/ecosystem/evidence/m4-readonly-20261123/` |
 | ArmPi Ultra image rebuild + publish | L5 | pass — 20 nodes / 60 topics identical, colour ~6.5 Hz, aligned depth ~3.9 Hz, reboot persistent | `deploy/armpi-ultra/docs/ACCEPTANCE-20261125.md` |
 | M5.1 ROS transport | L2–L3 | pass — 5 tests | `tests_ros/`; CI `m5-mock` |
 | M5.2 hardware motion | L5 | inconclusive — joint, gripper, stop, lease/limit rejection pass; S7/S9 not run | `jcheng-manipulation/docs/ecosystem/evidence/m52-final-20261124/` |
-| PiPER SERVO sessions | L5 | Partially verified — three supervised sessions, 11/11 setpoints `COMPLETED` at 10 Hz each (joint1 +0.01/+0.05; multi-joint joint1/joint2/joint3, final errors <0.0005 rad), tick `MOTION_ACTIVE`, stop latched; no fused target or speed calibration | `deploy/piper-cell/evidence/20261202_servo_minimum/` |
+| PiPER SERVO sessions | L5 | Partially verified — five supervised sessions, 11/11 (or 6/6) setpoints `COMPLETED` at 10 Hz (joint1 +0.01/+0.05; joint1/2/3; all six joints; 0.1 rad/s joint1), final per-joint errors <0.0005 rad, tick `MOTION_ACTIVE`, stop latched; no fused target or speed calibration | `deploy/piper-cell/evidence/20261202_servo_minimum/` |
 | M6 S13 replay | L4 | pass — 21/21 decisions; validate mean 0.0166 ms, p95 ≤0.0352 ms | `jcheng-manipulation/docs/ecosystem/evidence/m6-s13-20261124/` |
 | M6 S17 plan-only | L1 | pass — construction and rejection tests | `tests/test_moveit_plan_only.py` |
 | M6 S17 real MoveIt plan-only | L5 | pass — MoveIt 2.5.10, `SUCCESS`, 8-point plan, 0 controller servers, no command topics | `jcheng-manipulation/docs/ecosystem/evidence/m6-s17-20261125/` |
