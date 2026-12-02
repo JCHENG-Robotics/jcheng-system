@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 from pathlib import Path
+import time
 from types import SimpleNamespace
 
 import pytest
@@ -85,12 +86,17 @@ class FakeBridge:
         return self.send_joint_targets(joints_mdeg)
 
     def read_state(self, timeout_s: float = 0.2) -> PiperChannelState:
-        return PiperChannelState(
+        state = PiperChannelState(
             joints_deg=dict(self.joints),
             status=_status(),
             gripper=None,
             frames=1,
         )
+        now = time.monotonic()
+        state.status_at = now
+        state.joint_seen_at = {name: now for name in self.joints}
+        state.last_frame_at = now
+        return state
 
     def hold(self) -> int:
         self.holds += 1

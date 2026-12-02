@@ -226,7 +226,9 @@ class PiperTrajectoryExecutor:
             profile_hash=self.profile.profile_hash,
             truth="measured",
             verification="bus",
-            fresh=True,
+            fresh=state.is_fresh(
+                max_age_s=self.safety.limits.state_timeout_s
+            ),
             stamp=now,
         )
 
@@ -244,6 +246,11 @@ class PiperTrajectoryExecutor:
             ) from exc
         if not state.complete or state.status is None:
             raise MotionRejected(ErrorCode.STATE_STALE, "incomplete PiPER feedback")
+        if not state.is_fresh(max_age_s=self.safety.limits.state_timeout_s):
+            raise MotionRejected(
+                ErrorCode.STATE_STALE,
+                "PiPER feedback is stale",
+            )
         if state.status.is_fault:
             if supplementary_stop_active(state.status):
                 raise MotionRejected(
