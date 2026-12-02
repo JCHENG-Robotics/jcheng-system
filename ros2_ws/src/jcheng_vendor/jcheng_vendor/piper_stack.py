@@ -16,6 +16,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 import math
 from pathlib import Path
+import time
 import uuid
 from typing import Any
 
@@ -124,7 +125,7 @@ class PiperGatewayHardware:
         max_age_s: float | None = None,
         freshness_now: float | None = None,
     ) -> RobotState:
-        stamp = self.clock.now() if now is None else float(now)
+        clock_stamp = self.clock.now() if now is None else float(now)
         if self._last_state is None:
             return RobotState(
                 joint_names=list(self.profile.joint_names),
@@ -137,10 +138,14 @@ class PiperGatewayHardware:
                 truth="measured",
                 verification="none",
                 fresh=False,
-                stamp=stamp,
+                stamp=clock_stamp,
             )
         state = self._last_state
         timeout = self.feedback_timeout_s if max_age_s is None else float(max_age_s)
+        mono_now = (
+            time.monotonic() if freshness_now is None else float(freshness_now)
+        )
+        measured = state.measured_at(clock_stamp, monotonic_now=mono_now)
         return RobotState(
             joint_names=list(self.profile.joint_names),
             positions=[
@@ -155,10 +160,10 @@ class PiperGatewayHardware:
             truth="measured",
             verification="bus",
             fresh=state.is_fresh(
-                now=freshness_now,
+                now=mono_now,
                 max_age_s=timeout,
             ),
-            stamp=stamp,
+            stamp=measured if measured is not None else clock_stamp,
         )
 
     def zero_base(self, now: float | None = None) -> None:
