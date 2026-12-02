@@ -34,6 +34,7 @@ from jcheng_system_core.config import RobotProfile
 from jcheng_system_core.errors import ErrorCode, MotionRejected
 from jcheng_system_core.evidence import EvidenceStore
 from jcheng_system_core.hardware_authority import HardwareAuthority
+from jcheng_system_core.idempotency import IdempotencyCache
 from jcheng_system_core.models import (
     ContractVersion,
     MotionCommand,
@@ -202,7 +203,7 @@ class PiperTrajectoryExecutor:
         self._active: MotionCommand | None = None
         self._stop_event = threading.Event()
         self._stop_holds_active = 0
-        self._idempotency: dict[str, tuple[str, MotionResult]] = {}
+        self._idempotency = IdempotencyCache()
         self._rates: dict[str, deque[float]] = defaultdict(deque)
         self.last_stop_latency_ms: float | None = None
 
@@ -536,9 +537,8 @@ class PiperTrajectoryExecutor:
                     command, report, result, operator="operator"
                 )
         if cache:
-            self._idempotency[command.idempotency_key] = (
-                command.payload_hash(),
-                result,
+            self._idempotency.complete(
+                command.idempotency_key, command.payload_hash(), result
             )
         return result
 
@@ -968,19 +968,38 @@ class PiperTrajectoryExecutor:
         self, command: MotionCommand, now: float | None = None
     ) -> MotionResult:
         now = self._now(now)
-        cached = self._idempotency.get(command.idempotency_key)
-        if cached is not None:
-            cached_hash, result = cached
-            if cached_hash != command.payload_hash():
+        report: ValidationReport | None = None
+        with self._active_lock:
+            admission = self._idempotency.admit(
+                command.idempotency_key, command.payload_hash()
+            )
+            if admission.status == "conflict":
                 return self._rejected(
                     command,
                     ErrorCode.IDEMPOTENCY_CONFLICT.value,
                     "idempotency key reused with a different payload",
                     now,
                 )
-            return result
-        with self._active_lock:
+            if admission.status == "terminal":
+                return admission.result
+            if admission.status == "in_progress":
+                return self._rejected(
+                    command,
+                    ErrorCode.MOTION_BUSY.value,
+                    "idempotent request is already in progress",
+                    now,
+                )
+            if admission.status == "full":
+                return self._rejected(
+                    command,
+                    ErrorCode.MOTION_BUSY.value,
+                    "idempotency cache is full; retry with a new key after completion",
+                    now,
+                )
             if self._active is not None:
+                self._idempotency.cancel(
+                    command.idempotency_key, command.payload_hash()
+                )
                 return self._rejected(
                     command,
                     ErrorCode.MOTION_BUSY.value,
@@ -990,20 +1009,44 @@ class PiperTrajectoryExecutor:
             with self._stop_gate_lock:
                 rejected = self._admit_stop_state(command, now)
                 if rejected is not None:
+                    self._idempotency.cancel(
+                        command.idempotency_key, command.payload_hash()
+                    )
                     return rejected
                 report, rejected = self._prepare_admission(command, now)
                 if rejected is not None:
+                    self._idempotency.cancel(
+                        command.idempotency_key, command.payload_hash()
+                    )
                     return rejected
         try:
             if command.kind == GRIPPER_KIND:
-                return self._run_gripper(command, now, report)
-            return self._run(command, now, report)
+                result = self._run_gripper(command, now, report)
+            else:
+                result = self._run(command, now, report)
+            if result.outcome == "REJECTED":
+                self._idempotency.cancel(
+                    command.idempotency_key, command.payload_hash()
+                )
+            return result
         except _StopAbort as exc:
             return exc.action()
         except MotionRejected as exc:
             # A mid-run authority rejection (lease, guard, safety) aborts the
             # motion; the outcome is unknown only if frames were already sent.
             return self._aborted(command, self._now(), str(exc), report)
+        except Exception as exc:
+            if self._idempotency.in_progress(
+                command.idempotency_key, command.payload_hash()
+            ):
+                self._unknown(
+                    command,
+                    self._now(),
+                    f"unhandled execution error: {exc}",
+                    None,
+                    report,
+                )
+            raise
         finally:
             with self._active_lock:
                 self._active = None
