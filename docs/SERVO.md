@@ -23,8 +23,9 @@ explicit operator authorization and a stop-path check.
   window; `verify_bus` required; lease, holder, deadman and stop latch apply.
 
 The 0.7.0 interfaces contract adds the kind; the system Phase 1 code accepts it
-while the runtime still pins the released 0.6.0 contract. The re-pin to 0.7.0
-happens after the Board tags it.
+while the runtime still pins the released 0.6.0 contract. The Board tagged
+`v0.7.0` on 2026-12-02 (commit `63e21a0`, manifest `sha256:6919c437…`); the
+system contract re-pin is a separate change.
 
 ## Control law
 
@@ -125,4 +126,5 @@ The real-time path still needs:
 - a dual-camera fused target at 10–20 Hz (perception Phase 2);
 - hardware tuning of `speed_pct` and the deviation/timeout windows (the
   defaults here are design values, not hardware measurements);
-- the interfaces 0.7.0 tag and the system contract re-pin.
+- the system contract re-pin to interfaces `v0.7.0` (the tag exists; the
+  re-pin is a separate change).
