@@ -8,6 +8,20 @@ All notable changes to this project are documented here. Format based on
 
 ### Added
 
+- R4 generation leases and classified stops (2026-12-02): `LeaseManager`
+  binds every issued lease to the current `SafetyState` generation (initial 1)
+  and rejects a lease whose generation no longer matches with the new
+  `LEASE_GENERATION_STALE` code. Latch, reset and disarm bump the generation;
+  reset never revives an old lease. Stale leases are pruned so they cannot
+  block a post-reset acquisition, and `renew`/`note_heartbeat` fail closed.
+  `SafetyState` now carries `safety_generation` plus `stop_kind`
+  (`NONE/HOLD/CANCEL/CONTROLLED/PROTECTIVE/EMERGENCY`); a latched stop is the
+  primary rejection even when its generation bump also made the lease stale.
+  Streaming holds keep the slot quarantined until `HoldApplied`, and an
+  ABORTED terminal reports the actual lease reason. `docs/SAFETY.md` adds the
+  five stop terms and their mapping. Offline tests cover stop/reset
+  invalidation, old-command rejection, legacy `generation=0` compatibility and
+  the streaming quarantine.
 - Adopted `jcheng-interfaces` v0.7.0 (2026-12-02): `configs/contract.yaml`,
   `locks/ecosystem.lock.yaml`, CI tag clones and docs move to
   `v0.7.0` / `63e21a0` / `sha256:6919c437…`. The lock pins the merged consumer

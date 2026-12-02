@@ -18,6 +18,7 @@ from .models import (
     ContractVersion,
     MotionCommand,
     MotionResult,
+    StopKind,
     StopResult,
     ValidationReport,
 )
@@ -33,6 +34,10 @@ class ActiveMotion:
     started_at: float
     terminal: MotionResult | None = None
     streaming: StreamingSession | None = None
+    # Why the active session was asked to hold. Kept so a streaming ABORTED
+    # terminal reports the real reason (generation stale vs revoked) instead of
+    # collapsing every lease loss into LEASE_REVOKED.
+    abort_code: str = ""
 
 
 class MotionArbiter:
@@ -184,7 +189,7 @@ class MotionArbiter:
                 measured_positions=measured,
             )
         elif outcome is StreamingOutcome.ABORTED:
-            code = (
+            code = active.abort_code or (
                 ErrorCode.LEASE_REVOKED.value
                 if session is not None and session.hold_reason == "LEASE"
                 else ErrorCode.SAFETY_STOP_LATCHED.value
@@ -585,6 +590,12 @@ class MotionArbiter:
             outcome = active.streaming.poll()
             if outcome is not None:
                 return [self._complete_streaming(active, outcome, now)]
+            if self.safety.stop_latched:
+                # A latched stop is the primary reason; it also invalidated the
+                # lease generation, but the operator-facing cause is the stop.
+                if not active.streaming.stopping:
+                    active.streaming.hold("SAFETY")
+                return []
             lease = self.authority.check(
                 active.command.lease_id,
                 self.scope_for_kind(active.command.kind),
@@ -594,12 +605,9 @@ class MotionArbiter:
             if not lease.ok:
                 message = lease.message or "lease expired or revoked"
                 self.safety.latch(lease.code, message)
+                active.abort_code = lease.code
                 if not active.streaming.stopping:
                     active.streaming.hold("LEASE")
-                return []
-            if self.safety.stop_latched:
-                if not active.streaming.stopping:
-                    active.streaming.hold("SAFETY")
                 return []
             return []
         lease = self.authority.check(
@@ -642,10 +650,21 @@ class MotionArbiter:
             ]
         return []
 
-    def stop(self, operator_id: str, reason: str, now: float | None = None) -> StopResult:
+    def stop(
+        self,
+        operator_id: str,
+        reason: str,
+        now: float | None = None,
+        stop_kind: StopKind | str = StopKind.CONTROLLED,
+    ) -> StopResult:
         now = self._now(now)
         if not operator_id.strip():
             raise MotionRejected(ErrorCode.INVALID_COMMAND, "operator_id is required")
+        kind = (
+            stop_kind
+            if isinstance(stop_kind, StopKind)
+            else StopKind(str(stop_kind).upper())
+        )
         with self._lock:
             # Latch and hold inside the session lock: a concurrent start either
             # sees the latch and does not publish, or publishes first and this
@@ -653,6 +672,7 @@ class MotionArbiter:
             self.safety.latch(
                 ErrorCode.SAFETY_STOP_LATCHED,
                 f"software stop by {operator_id}: {reason}",
+                stop_kind=kind,
             )
             active = self._active
             aborted = False
@@ -681,9 +701,12 @@ class MotionArbiter:
         return StopResult(
             accepted=True,
             safety=self.safety.current_state(),
-            message="software stop requested; not an emergency stop",
+            message="software stop requested; not an emergency stop"
+            if kind is StopKind.CONTROLLED
+            else f"{kind.value.lower()} stop requested",
             requested_at=now,
             # S2 is only claimed when this stop completed an active session as
             # ABORTED after the mock hold/zero calls returned.
             confirmation="backend_confirmed" if aborted else "request_accepted",
+            stop_kind=kind.value,
         )

@@ -214,6 +214,7 @@ class PiperStack:
             allow_deadman_opt_out=allow_deadman_opt_out,
             require_holder=require_holder,
         )
+        authority.set_generation_source(safety.current_generation)
         guard = PublisherGuard()
         evidence = EvidenceStore(clock, evidence_path)
         hardware = PiperGatewayHardware(

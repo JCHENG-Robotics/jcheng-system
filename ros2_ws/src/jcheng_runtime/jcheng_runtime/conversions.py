@@ -27,6 +27,7 @@ from jcheng_system_core.models import (
     RobotState,
     SafetyState,
     ValidationReport,
+    stop_kind_code,
 )
 
 
@@ -69,6 +70,8 @@ def safety_to_msg(value: SafetyState, clock: Any) -> SafetyStateMsg:
     msg.seq = int(value.seq)
     msg.state = str(value.state)
     msg.stop_latched = bool(value.stop_latched)
+    msg.safety_generation = int(value.safety_generation)
+    msg.stop_kind = int(stop_kind_code(value.stop_kind))
     msg.violation_codes = list(value.violation_codes)
     msg.violations = list(value.violations)
     msg.config_hash = str(value.config_hash)
@@ -119,6 +122,7 @@ def lease_to_msg(value: Lease, clock: Any) -> ControlLease:
     msg.mode = str(value.mode)
     msg.priority = int(value.priority)
     msg.deadman_required = bool(value.deadman_required)
+    msg.generation = int(value.generation)
     msg.issued_at = ros_time(clock, value.issued_at)
     msg.expires_at = ros_time(clock, value.expires_at)
     msg.contract = contract_to_msg(value.contract)
