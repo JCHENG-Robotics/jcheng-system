@@ -253,3 +253,12 @@ def test_close_travel_gate_is_fail_closed():
     assert grasp._close_travel_ok(59.5, 57.0, 59.5)
     for travel in (56.6, 54.1, 47.1, 59.6, None):
         assert not grasp._close_travel_ok(travel, 57.0, 59.5)
+
+
+def test_pick_target_applies_the_operator_jaw_offset():
+    args = SimpleNamespace(box_x=0.2094, box_y=0.1288, target_offset_cell_y=0.030)
+    x, y = grasp._pick_target(args)
+    assert x == pytest.approx(0.2094)
+    assert y == pytest.approx(0.1588)
+    args.target_offset_cell_y = 0.0
+    assert grasp._pick_target(args) == pytest.approx((0.2094, 0.1288))

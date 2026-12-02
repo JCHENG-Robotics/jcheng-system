@@ -359,7 +359,6 @@ def _close_travel_ok(travel_mm, good_min_mm, good_max_mm):
         return False
     return good_min_mm <= travel_mm <= good_max_mm
 
-
 def _arm_move(client, ctx, args, label, rotation, goal_cell, *, steps,
               velocity, table_clearance):
     registry = ctx["registry"]
@@ -430,8 +429,14 @@ def stage_arm(client, ctx, args):
     return 0
 
 
+def _pick_target(args):
+    """Pick centre in cell metres, with the optional operator jaw offset."""
+    return (float(args.box_x),
+            float(args.box_y) + float(args.target_offset_cell_y))
+
+
 def stage_pick(client, ctx, args):
-    box = (args.box_x, args.box_y)
+    box = _pick_target(args)
     rotation = _rotation_cell_tcp(
         math.radians(args.box_yaw_deg), ctx.get("cell_from_base"))
     pre = (box[0], box[1], args.pre_z)
@@ -676,6 +681,8 @@ def main(argv=None):
     parser.add_argument("--skip-pre-insert", action="store_true")
     parser.add_argument("--open-rad", type=float, default=0.0995)
     parser.add_argument("--close-duration", type=float, default=1.2)
+    parser.add_argument("--target-offset-cell-y", type=float, default=0.0,
+                        help="operator jaw-centre offset in cell y (m), e.g. 0.030")
     parser.add_argument("--close-good-min", type=float, default=57.0,
                         help="minimum 0x2A8 close travel (mm) for a valid "
                              "grasp; the pick refuses to lift outside the band")
