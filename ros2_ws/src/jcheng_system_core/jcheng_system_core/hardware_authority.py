@@ -512,13 +512,16 @@ class HardwareAuthority:
                     f"software stop by {operator_id}: {reason}",
                 )
                 started = time.monotonic()
-                self.hold_arm(now)
-                self.zero_base(now)
+                # Capture this request's outputs while holding the lock. The
+                # shared last_stop_outputs map is observability state and can
+                # be overwritten by a concurrent stop after this lock is
+                # released; a StopResult must not report another request's
+                # outcome.
+                arm_hold = self.hold_arm(now)
+                base_zero = self.zero_base(now)
                 self.last_stop_latency_ms = (time.monotonic() - started) * 1000.0
             finally:
                 self.safety.end_stop_hold()
-        arm_hold = bool(self.last_stop_outputs.get("arm_hold"))
-        base_zero = bool(self.last_stop_outputs.get("base_zero"))
         return StopResult(
             accepted=True,
             safety=self.safety.current_state(),
