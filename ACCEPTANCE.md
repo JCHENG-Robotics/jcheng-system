@@ -12,7 +12,13 @@
 > 2026-12-01 additions are the supervised pick/place trial, the failed tray
 > retry, the 10-trial transport hover, the depth-target dry run, the close/lift
 > gate, the mid-motion lease-loss hold, the read-only ROKAE xCore AR5 backend,
-> the AR5 dual-arm profile and the offline R3 streaming executor.
+> the AR5 dual-arm profile and the offline R3 streaming executor. The
+> 2026-12-02 additions are the five supervised 10 Hz SERVO sessions, the
+> one-run two-view fused servo, the R4 generation leases and classified stops,
+> the safety-freshness/stop-lifecycle hardening, the optional reset phrase, the
+> out-of-envelope arm clamp, bounded idempotency admission, R3e3c/R3e3d/R3f and
+> the D19/R5/R6/R8 and ROKAE impedance/RT primitives (all offline/mock unless
+> the session is named as L5).
 > The completed gates pass; S14/G8 execution, S7/S9, teleop hardware,
 > multi-joint trajectory execution, a repeatable supervised pick/place, stop
 > latency, the PiPER domain-41 runtime and the production streaming runtime
@@ -38,7 +44,7 @@
 | M3 pytest | L1 | pass — 16 tests | CI `m3-mock` |
 | Gateway WebSocket `/v1/ws/state` | L2 | pass — 6 tests (mock + read-only gateways, auth, upgrade, ping) | `tests/test_gateway_ws.py` |
 | M4 offline pytest | L1 | pass — 28 tests (27 pass, 1 conditional skip) | CI `m4-readonly` |
-| Full offline pytest suite | L1 | pass — 506 tests (local run 2026-12-02) | `tests/`; `python3 -m pytest -q` |
+| Full offline pytest suite | L1 | pass — 589 tests (local run 2026-12-02) | `tests/`; `python3 -m pytest -q` |
 | ROS transport pytest suite | L1–L2 | pass — 28 passed, 2 skipped (local Jazzy, 2026-11-30; interfaces v0.5.0 built) | `tests_ros/`; `python3 -m pytest -q tests_ros` |
 | M4 read-only probe | L2 | pass — `writes=0`, measured samples > 0 | `e2e/reports/m4-readonly.json` |
 | M4 hardware read-only | L5 | pass — 30 min, 1799/1799 `measured`, `writes=0` | `jcheng-manipulation/docs/ecosystem/evidence/m4-readonly-20261123/` |
@@ -74,6 +80,11 @@
 | PiPER mid-motion lease-loss hold | L5 | pass — one supervised run; hold at the measured pose, firmware stayed in CAN mode, no sag | `e2e/reports/20261201_piper_lease_loss_hold/` |
 | ROKAE xCore read-only backend | L5 | partial, read-only — connects, reads NRT joint position/velocity/torque and disconnects on both AR5 controllers; no power or motion | `ros2_ws/src/jcheng_rt_executor/docs/ROKAE-BACKEND.md`; `configs/robots/ar5/` |
 | R3 timed-segment streaming executor | L1–L2 | pass, offline/mock — 12 core + 4 watchdog + 8 C++ + 11 Python cases; loopback plan/hold smoke; production runtime unchanged | `ros2_ws/src/jcheng_rt_executor/`; `tests_ros/test_streaming_loopback.py` |
+| R3e3c chain intake, R3e3d measured completion, R3f freshness/RT gates | L1–L2 | pass, offline/mock — chain-scoped `SubmitStreamingPlan` (13 service + 2 node cases), measured-completion tracker (16+5+1), timing/state/qualification primitives (15+16 C++ cases); no hardware stream | `tests/test_streaming_service.py`; `tests/test_streaming_session.py`; `ros2_ws/src/jcheng_rt_executor/` |
+| PiPER safety freshness and stop lifecycle | L1 | pass, offline — per-field feedback receipt validation, stale/NaN/future rejection, stop-before-write ordering, stop-hold guards over reset/abort/unknown/terminal paths; no hardware stop latency | `tests/test_safety_freshness.py`; `tests/test_piper_stop_safety.py` |
+| Bounded idempotency admission | L1 | pass, offline — duplicate/replayed execute cannot start a second execution or overwrite a terminal; no contract change | `tests/test_idempotency.py` |
+| Optional reset phrase, out-of-envelope arm clamp | L1 | pass, offline — reset without a phrase by default; arm targets clamped, non-finite rejected, gripper limits retained; S8 scenario updated | `tests/test_safety.py`; `jcheng_testkit` S8 |
+| D19 identity, R5 masks, R6 CAN health, R8 refill | L1 | pass, offline/mock — unit-tested primitives with no runtime wiring | `tests/test_execution_identity.py`, `test_observation_mask.py`, `test_can_health.py`, `test_refill*.py` |
 | Two-view Cartesian servo (fused) | L5 | partial — 100/100 `COMPLETED`, median tick 0.1998 s (5.0 Hz), settled 0.84 mm / 0.16 deg; one run, producer average below 5 Hz, no grasp/place | `deploy/piper-cell/evidence/20261202_servo_fused/` |
 | Deployed gateway stop-fix check | L0 | **finding, open** — the 2026-11-30 Orin deployment copy printed 0 for `def piper_hold_pose`; redeploy/rebuild/restart required before arming | `docs/TRANSPORT-MVE-SESSION.md` |
 
@@ -288,6 +299,10 @@
 | PiPER seating verification | The place is open-loop; the 2026-12-01 tray retry did not seat and was confirmed only by the operator | A success cannot be detected without an operator or a sensor |
 | Domain-42 state relay deployment | Local Jazzy two-context test only | DDS discovery and timing on the real cell are unproven |
 | R3 streaming executor production path | Offline/mock only; the production runtime and `MotionArbiter` path are unchanged | Multi-joint streaming and RT behaviour are unproven |
+| R3e3d measured-completion and R3f gates on hardware | Synthetic/offline cases only; no hardware stream | The measured-completion and RT-qualification gates are unproven on a real controller |
+| PiPER stop latency and physical stop | The stop lifecycle is unit-tested, but no latency series or physical-stop test exists; `physical_stop=unverified` | Stop timing and the unbraked arm behaviour remain unknown |
+| D19/R5/R6/R8 runtime wiring | Primitives are unit-tested; none is connected to the runtime/arbiter | Identity, masks, CAN-health gating and refill are not enforced in production |
+| SERVO closed loop and repeatability | Five 10 Hz sessions and one fused 5 Hz run; producer below 5 Hz and one 2.0 deg/tick `STEP_LIMIT` probe | No closed-loop rate, accuracy series or repeatability claim |
 | R38 joint extremes, velocity/acceleration, gripper | Not measured | Profile limits stay simulation-only |
 
 ## 5. Limitations
@@ -368,6 +383,30 @@ still uses the four-corner plane fallback, and no grasp, place or seated-place
 success is claimed. This is one run, not a repeatability result; the system
 acceptance stays `inconclusive` for hardware. Evidence:
 `deploy/piper-cell/evidence/20261202_servo_fused/`.
+
+## 5.3 Post-acceptance note — 2026-12-02 safety and execution hardening
+
+The 2026-12-02 hardening wave is **offline/mock only** unless stated. It adds:
+
+- generation-bound leases and five classified stop kinds (`HOLD`, `CANCEL`,
+  `CONTROLLED`, `PROTECTIVE`, `EMERGENCY`) on contract v0.8.0, with
+  `LEASE_GENERATION_STALE` rejecting any pre-stop/pre-reset lease;
+- per-field feedback freshness in the safety chain (joints 1–6 + status),
+  with missing/NaN/±Inf/negative/future samples treated as unverifiable and a
+  silent or partially frozen bus latching `STATE_STALE`;
+- stop-before-write ordering and stop-hold guards covering reset/arm, the
+  `_aborted`/`_unknown` holds and the terminal result/evidence path, plus
+  honest, window-aware stop outcome reporting;
+- bounded idempotency admission so a duplicate or replayed execute cannot start
+  a second execution or overwrite a terminal;
+- an optional reset confirmation phrase (default off) and an out-of-envelope
+  clamp policy for arm targets (`JOINT_LIMIT` remains for the gripper);
+- R3e3d measured completion and R3f freshness/RT-qualification primitives, and
+  the D19/R5/R6/R8 offline primitives, none wired to the production runtime.
+
+These close SYS-001/SYS-002 (TD-0001/TD-0002) at the unit level only. The
+physical stop, stop latency, the RT loop and every D19/R5/R6/R8 runtime wiring
+remain **Unverified**, so the system acceptance stays `inconclusive`.
 
 ## 6. Sign-off
 
