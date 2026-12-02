@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import time
+
 import pytest
 
 from jcheng_vendor.piper_bridge import PiperCanBridge
@@ -28,7 +30,7 @@ LEADER = PiperChannel(
 
 
 def _state() -> PiperChannelState:
-    return PiperChannelState(
+    state = PiperChannelState(
         joints_deg={
             "joint1": 5.271,
             "joint2": 0.0,
@@ -49,6 +51,11 @@ def _state() -> PiperChannelState:
         gripper=None,
         frames=1,
     )
+    now = time.monotonic()
+    state.status_at = now
+    state.joint_seen_at = {name: now for name in state.joints_deg}
+    state.last_frame_at = now
+    return state
 
 
 class FakeBus:
@@ -113,8 +120,9 @@ def test_bridge_caches_last_feedback_state() -> None:
     bridge = PiperCanBridge(FOLLOWER, bus=bus)
     assert bridge.state() is None
     state = bridge.read_state(0.1)
-    assert state is bus.state
-    assert bridge.state() is bus.state
+    assert state == bus.state
+    assert state is not bus.state
+    assert bridge.state() is state
     assert ("read", 0.1) in bus.calls
 
 

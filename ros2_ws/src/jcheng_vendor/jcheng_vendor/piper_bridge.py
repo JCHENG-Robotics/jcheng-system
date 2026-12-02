@@ -89,7 +89,7 @@ class PiperCanBridge(PiperBridge):
             )
 
     def read_state(self, timeout_s: float = 0.2) -> PiperChannelState:
-        state = self._bus.read_state(timeout_s)
+        state = self._bus.read_state(timeout_s).snapshot()
         self._last_state = state
         return state
 

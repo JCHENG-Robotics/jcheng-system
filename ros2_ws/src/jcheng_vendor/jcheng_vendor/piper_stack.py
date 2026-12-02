@@ -50,10 +50,14 @@ class PiperGatewayHardware:
         bridge: PiperBridge,
         profile: RobotProfile,
         clock: Clock,
+        feedback_timeout_s: float = 0.5,
     ) -> None:
         self._bridge = bridge
         self.profile = profile
         self.clock = clock
+        self.feedback_timeout_s = float(feedback_timeout_s)
+        if self.feedback_timeout_s < 0:
+            raise ValueError("feedback_timeout_s must be non-negative")
         self.publishers = set(getattr(bridge, "publishers", {"jcheng_hardware"}))
         self._last_state: PiperChannelState | None = None
         self._bus_failed = False
@@ -86,7 +90,7 @@ class PiperGatewayHardware:
 
     def read_state(self, timeout_s: float = 0.2) -> PiperChannelState:
         try:
-            state = self._bridge.read_state(timeout_s)
+            state = self._bridge.read_state(timeout_s).snapshot()
         except Exception:
             self._bus_failed = True
             raise
@@ -113,7 +117,12 @@ class PiperGatewayHardware:
 
     # -- gateway surface ---------------------------------------------------
 
-    def state(self, now: float | None = None) -> RobotState:
+    def state(
+        self,
+        now: float | None = None,
+        *,
+        max_age_s: float | None = None,
+    ) -> RobotState:
         stamp = self.clock.now() if now is None else float(now)
         if self._last_state is None:
             return RobotState(
@@ -130,6 +139,7 @@ class PiperGatewayHardware:
                 stamp=stamp,
             )
         state = self._last_state
+        timeout = self.feedback_timeout_s if max_age_s is None else float(max_age_s)
         return RobotState(
             joint_names=list(self.profile.joint_names),
             positions=[
@@ -143,7 +153,7 @@ class PiperGatewayHardware:
             profile_hash=self.profile.profile_hash,
             truth="measured",
             verification="bus",
-            fresh=True,
+            fresh=state.is_fresh(max_age_s=timeout),
             stamp=stamp,
         )
 
@@ -197,7 +207,12 @@ class PiperStack:
         )
         guard = PublisherGuard()
         evidence = EvidenceStore(clock, evidence_path)
-        hardware = PiperGatewayHardware(bridge, profile, clock)
+        hardware = PiperGatewayHardware(
+            bridge,
+            profile,
+            clock,
+            feedback_timeout_s=safety.limits.state_timeout_s,
+        )
         hardware_authority = HardwareAuthority(
             contract=contract.version,
             authority=authority,
@@ -263,7 +278,11 @@ class PiperStack:
             self.safety.latch(ErrorCode.SAFETY_FAULT, message)
             raise MotionRejected(ErrorCode.SAFETY_FAULT, message)
         self.safety.update_state(
-            self.hardware.state(self.clock.now()), self.clock.now()
+            self.hardware.state(
+                self.clock.now(),
+                max_age_s=self.safety.limits.state_timeout_s,
+            ),
+            self.clock.now(),
         )
 
     def arm(self, operator: str = "operator") -> object:
@@ -306,7 +325,15 @@ class PiperStack:
         holder = overrides.pop("holder", None)
         if holder is None and lease_id:
             holder = self.authority.holder_for(lease_id) or ""
-        state = self.hardware.state(self.clock.now())
+        state = self.hardware.state(
+            self.clock.now(),
+            max_age_s=self.safety.limits.state_timeout_s,
+        )
+        if not state.fresh:
+            raise MotionRejected(
+                ErrorCode.STATE_STALE,
+                "PiPER feedback is stale",
+            )
         start = list(state.positions)
         target = list(start)
         target[self.profile.joint_names.index(joint)] += float(delta_rad)

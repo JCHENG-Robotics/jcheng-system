@@ -121,12 +121,18 @@ class FakePiperBridge:
     def read_state(self, timeout_s: float = 0.2) -> PiperChannelState:
         if self.fail_reads:
             raise RuntimeError("feedback unavailable")
-        return PiperChannelState(
+        state = PiperChannelState(
             joints_deg=dict(self.joints),
             status=_status(self.arm_status),
             gripper=self.gripper,
             frames=1,
         )
+        now = time.monotonic()
+        state.status_at = now
+        state.joint_seen_at = {name: now for name in self.profile.joint_names}
+        state.gripper_at = now
+        state.last_frame_at = now
+        return state
 
     def hold(self) -> int:
         self.holds += 1

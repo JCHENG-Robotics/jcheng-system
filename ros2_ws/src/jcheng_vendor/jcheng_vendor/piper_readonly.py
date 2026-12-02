@@ -31,6 +31,7 @@ import math
 import select
 import socket
 import struct
+import time
 
 CAN_ID_STATUS = 0x2A1
 CAN_ID_JOINT_12 = 0x2A5
@@ -183,12 +184,22 @@ def deg_to_rad(angle_deg: float) -> float:
 
 @dataclass
 class PiperChannelState:
-    """Latest decoded state of one channel, assembled from feedback frames."""
+    """Latest decoded state of one channel, assembled from feedback frames.
+
+    ``status_at``/``joint_seen_at`` record when each required feedback field was
+    last received. They use the monotonic clock, never the wall clock, and are
+    deliberately separate from ``frames``: a complete cache is not fresh, and an
+    unrelated CAN frame does not refresh a field time.
+    """
 
     joints_deg: dict[str, float] = field(default_factory=dict)
     status: PiperStatus | None = None
     gripper: PiperGripper | None = None
     frames: int = 0
+    status_at: float | None = None
+    joint_seen_at: dict[str, float] = field(default_factory=dict)
+    gripper_at: float | None = None
+    last_frame_at: float | None = None
 
     @property
     def joints_rad(self) -> dict[str, float]:
@@ -198,19 +209,69 @@ class PiperChannelState:
     def complete(self) -> bool:
         return len(self.joints_deg) == len(JOINT_NAMES) and self.status is not None
 
-    def apply(self, can_id: int, data: bytes) -> bool:
+    def snapshot(self) -> "PiperChannelState":
+        """Return an independent copy for a consumer's evidence/state cache."""
+        return PiperChannelState(
+            joints_deg=dict(self.joints_deg),
+            status=self.status,
+            gripper=self.gripper,
+            frames=self.frames,
+            status_at=self.status_at,
+            joint_seen_at=dict(self.joint_seen_at),
+            gripper_at=self.gripper_at,
+            last_frame_at=self.last_frame_at,
+        )
+
+    def stale_fields(
+        self, *, now: float | None = None, max_age_s: float
+    ) -> tuple[str, ...]:
+        """Return required fields older than ``max_age_s`` at monotonic ``now``.
+
+        The required set is the existing safety state: joints 1-6 and the arm
+        status frame. The gripper frame is optional and is not consumed by the
+        safety RobotState, so it is tracked but not required.
+        """
+        max_age_s = float(max_age_s)
+        if max_age_s < 0:
+            raise ValueError("max_age_s must be non-negative")
+        current = time.monotonic() if now is None else float(now)
+        stale: list[str] = []
+        for name in JOINT_NAMES:
+            seen = self.joint_seen_at.get(name)
+            if seen is None or current < seen or current - seen > max_age_s:
+                stale.append(name)
+        seen = self.status_at
+        if (
+            self.status is None
+            or seen is None
+            or current < seen
+            or current - seen > max_age_s
+        ):
+            stale.append("status")
+        return tuple(stale)
+
+    def is_fresh(self, *, now: float | None = None, max_age_s: float) -> bool:
+        return not self.stale_fields(now=now, max_age_s=max_age_s)
+
+    def apply(self, can_id: int, data: bytes, now: float | None = None) -> bool:
         """Decode one frame. Returns False for CAN IDs this backend ignores."""
+        stamp = time.monotonic() if now is None else float(now)
         if can_id == CAN_ID_STATUS:
             self.status = decode_status(data)
+            self.status_at = stamp
         elif can_id in (CAN_ID_JOINT_12, CAN_ID_JOINT_34, CAN_ID_JOINT_56):
             pair = decode_joint_pair(data, can_id)
             first = {CAN_ID_JOINT_12: 0, CAN_ID_JOINT_34: 2, CAN_ID_JOINT_56: 4}[can_id]
             self.joints_deg[JOINT_NAMES[first]] = pair.first_deg
             self.joints_deg[JOINT_NAMES[first + 1]] = pair.second_deg
+            self.joint_seen_at[JOINT_NAMES[first]] = stamp
+            self.joint_seen_at[JOINT_NAMES[first + 1]] = stamp
         elif can_id == CAN_ID_GRIPPER:
             self.gripper = decode_gripper(data)
+            self.gripper_at = stamp
         else:
             return False
+        self.last_frame_at = stamp
         self.frames += 1
         return True
 
