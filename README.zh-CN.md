@@ -4,7 +4,7 @@
 
 JCHENG Robotics 的特权运行时与系统集成点。
 
-> 状态：**实验性** — v0.3.0-dev0（契约采用 `jcheng-interfaces` v0.6.0），
+> 状态：**实验性** — v0.3.0-dev0（契约采用 `jcheng-interfaces` v0.7.0），
 > 截至 2026-12-01。M4 只读实机、M5.2 核心运动、M6 离线回放/真实 MoveIt
 > plan-only、teleop intake 与仅测试用域 43 仿真桥已在 mock/仿真上验证。固定单元
 > PiPER X 路径已有离线域 41 运行时与 HTTP 网关；网关已在 Orin 上以只读方式启动，
@@ -70,8 +70,8 @@ HTTP client
 
 - 只有硬件桥发布命令；guard 允许的发布者为 `jcheng_hardware`。
 - 完成判定来自总线读数，不来自命令缓存；总线失败锁存 `UNKNOWN`。
-- 契约哈希固定为 interfaces v0.6.0：
-  `sha256:60e9afd29a19fcc67318350b92287a38aca8ec26da2e4d7a7f4e800eacef48cb`。
+- 契约哈希固定为 interfaces v0.7.0：
+  `sha256:6919c4379548096dfa3b7e605d1ce1a79225f195e26a61b6cf1b9b14a7e2ebc0`。
 
 ### 2.1 M4 只读链路
 
@@ -153,7 +153,7 @@ source install/setup.bash
 # 337 项离线测试（核心、场景、只读、vendor、PiPER mock）
 python3 -m pytest -q
 
-# ROS 传输测试（需要已构建的 interfaces v0.6.0 与 ROS 环境）：
+# ROS 传输测试（需要已构建的 interfaces v0.7.0 与 ROS 环境）：
 # 2026-11-30 本地 Jazzy：28 passed / 2 skipped（interfaces v0.5.0）
 python3 -m pytest -q tests_ros
 

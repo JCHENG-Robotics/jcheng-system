@@ -1,6 +1,6 @@
 # jcheng-system roadmap
 
-> Status: **v0.3.0-dev0** (on `jcheng-interfaces` v0.6.0) as of 2026-12-01. M4
+> Status: **v0.3.0-dev0** (on `jcheng-interfaces` v0.7.0) as of 2026-12-01. M4
 > read-only, M5.2 core motion, M6 S13 and S17 real MoveIt, the teleop intake and
 > the test-only simulation bridge are verified on the mock/simulation. The ArmPi
 > Ultra platform is **Frozen** as of 2026-11-28 (ADR-0007), so S14 and full G8
@@ -77,7 +77,7 @@ passed `m1-gate`, `m3-mock`, `m4-readonly`, `m5-mock`, `m5-vendor` and
 R5 (`StopResult` confirmation levels) is implemented as an additive v0.2.0
 schema in `jcheng-interfaces`; the signed `v0.2.0` tag is verified and the
 system contract/lock pins matched it at the time. The lock now pins
-`jcheng-interfaces` v0.6.0 (`sha256:60e9afd2…`). The deployed legacy
+`jcheng-interfaces` v0.7.0 (`sha256:6919c437…`). The deployed legacy
 `armpi_debug_gateway` is not the motion target; see the target decision below.
 
 R7 (2026-11-26) is an offline finding against that deployed gateway: a stop
@@ -166,8 +166,8 @@ dispatch fix and C1–C5 as well.
 
 ## Dependencies
 
-- `jcheng-interfaces` v0.6.0, contract hash
-  `sha256:60e9afd29a19fcc67318350b92287a38aca8ec26da2e4d7a7f4e800eacef48cb`.
+- `jcheng-interfaces` v0.7.0, contract hash
+  `sha256:6919c4379548096dfa3b7e605d1ce1a79225f195e26a61b6cf1b9b14a7e2ebc0`.
 - `locks/ecosystem.lock.yaml` pins interfaces, the contract hash and the module
   versions; `piper_x` is a v2 profile.
 - Every L5 gate requires separate, explicit operator authorization.

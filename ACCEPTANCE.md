@@ -1,7 +1,7 @@
 # Acceptance report — jcheng-system
 
 > Status: **inconclusive** as of 2026-12-01 for v0.3.0-dev0 (on
-> `jcheng-interfaces` v0.6.0).
+> `jcheng-interfaces` v0.7.0).
 > Operator: JerichoCheng. Reviewer: pending.
 > Scope: M3 mock stack, M4 read-only integration, M5.1 mock transport,
 > M5.2 supervised hardware motion, M6 offline replay/plan-only, the real MoveIt
@@ -325,7 +325,7 @@
 
 ## 5.1 Post-acceptance note — skill-intent intake and contract pins (2026-12-01)
 
-`jcheng-interfaces` v0.6.0 (the `ethernet_arm` profile release) is pinned in
+`jcheng-interfaces` v0.7.0 (SERVO + `ethernet_arm` backend impedance) is pinned in
 `configs/contract.yaml`, the lock and the CI tag clones. The `jcheng_runtime`
 now subscribes to `/jcheng/intent/skill`, validates the proposal, resolves the
 active arm lease (the policy holds none) and converts the chunk into bounded
@@ -337,6 +337,18 @@ hardware session remains out of scope, and the acceptance status stays
 `inconclusive` for hardware. The runtime and the deployed gateway must be
 restarted from the v0.6.0 code; the lock pins applications `f2254919`, studio
 `ced544bf` and teleop `a84b4e50`.
+
+## 5.2 Interfaces 0.7.0 adoption (2026-12-02)
+
+`jcheng-interfaces` v0.7.0 (`63e21a0`, annotated tag `v0.7.0`) is pinned in
+`configs/contract.yaml`, the lock and the CI tag clones. It adds the `SERVO`
+kind and the optional `chains[].backend` control-mode/impedance block for
+`ethernet_arm`. The AR5 profile now records the ti5robot site truth
+(`joint_impedance`, stiffness 100/100/100/80/80/80/80, deviation 0.0698 rad,
+`confirmed=true`); this remains a description, not a motion authorization.
+Applications, Studio and Teleop are re-pinned to `>=0.7,<0.8`. The contract
+hash is `sha256:6919c437…`; the lock remains `dev` and the hardware evidence
+status is unchanged.
 
 ## 6. Sign-off
 

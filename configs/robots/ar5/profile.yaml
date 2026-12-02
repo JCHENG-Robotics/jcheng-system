@@ -31,10 +31,31 @@ chains:
     role: left
     base_link: left_arm_base
     tip_link: left_tcp
+    # Site truth from hardware.conf (2026-11-10/30); not a motion
+    # authorization. R3f still requires the system lease, measured start
+    # state, limits and the vendor confirmation flag before RT start.
+    backend:
+      type: rokae_xcore
+      control_mode: joint_impedance
+      impedance:
+        joint_stiffness: [100, 100, 100, 80, 80, 80, 80]
+        joint_damping: [0, 0, 0, 0, 0, 0, 0]
+        max_position_deviation_rad: 0.0698
+        joint_filter_cutoff_hz: 0
+        confirmed: true
   - id: right
     role: right
     base_link: right_arm_base
     tip_link: right_tcp
+    backend:
+      type: rokae_xcore
+      control_mode: joint_impedance
+      impedance:
+        joint_stiffness: [100, 100, 100, 80, 80, 80, 80]
+        joint_damping: [0, 0, 0, 0, 0, 0, 0]
+        max_position_deviation_rad: 0.0698
+        joint_filter_cutoff_hz: 0
+        confirmed: true
 joints:
   - {name: left_joint_1, chain: left, index: 1, lower_rad: -3.07, upper_rad: 3.07, max_velocity_rad_s: 1.5, max_acceleration_rad_s2: 8.0}
   - {name: left_joint_2, chain: left, index: 2, lower_rad: -2.06, upper_rad: 2.06, max_velocity_rad_s: 1.5, max_acceleration_rad_s2: 8.0}

@@ -15,9 +15,9 @@ def test_profile_and_contract(root: Path) -> None:
     assert profile.profile_hash.startswith("sha256:")
     assert profile.config_hash.startswith("sha256:")
     assert contract.version.major == 0
-    assert contract.version.minor == 6
+    assert contract.version.minor == 7
     assert contract.version.contract_hash.startswith("sha256:")
-    assert contract.interfaces_tag == "v0.6.0"
+    assert contract.interfaces_tag == "v0.7.0"
 
 
 def test_piper_v2_profile(root: Path) -> None:
@@ -54,6 +54,16 @@ def test_ar5_dual_arm_profile(root: Path) -> None:
     assert profile.joint("right_joint_1").chain == "right"
     assert profile.workspace is None
     assert profile.source_hashes["urdf"].startswith("sha256:")
+    for side in ("left", "right"):
+        backend = profile.chains[side]["backend"]
+        assert backend["type"] == "rokae_xcore"
+        assert backend["control_mode"] == "joint_impedance"
+        impedance = backend["impedance"]
+        assert impedance["joint_stiffness"] == [100, 100, 100, 80, 80, 80, 80]
+        assert impedance["joint_damping"] == [0] * 7
+        assert impedance["max_position_deviation_rad"] == 0.0698
+        assert impedance["joint_filter_cutoff_hz"] == 0
+        assert impedance["confirmed"] is True
 
 
 def test_v2_rejects_servo_id_on_can_arm(tmp_path: Path, root: Path) -> None:

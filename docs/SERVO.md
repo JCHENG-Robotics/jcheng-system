@@ -24,8 +24,7 @@ validates the contract, control law and target path at a simulated 10 Hz.
   window; `verify_bus` required; lease, holder, deadman and stop latch apply.
 
 The 0.7.0 interfaces contract adds the kind; the system Phase 1 code accepts it
-while the runtime still pins the released 0.6.0 contract. The re-pin to 0.7.0
-happens after the Board tags it.
+and the runtime now pins the tagged v0.7.0 contract (2026-12-02).
 
 ## Control law
 
