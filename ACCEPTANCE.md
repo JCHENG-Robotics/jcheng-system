@@ -349,8 +349,7 @@ revives an older lease and the client must re-acquire. `docs/SAFETY.md`
 documents the five stop terms (HOLD/CANCEL/CONTROLLED/PROTECTIVE/EMERGENCY).
 This slice is offline/mock only: no SDK, no RT start and no hardware session.
 The acceptance status remains `inconclusive` for hardware. The lock pins
-applications `24690b77`, studio `b5700179` and teleop `c7109e18` until their
-0.8.0 re-pin PRs merge.
+applications `3d3821d`, studio `b1a26d6` and teleop `9c5aaa1`.
 
 ## 6. Sign-off
 

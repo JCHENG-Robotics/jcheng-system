@@ -18,15 +18,15 @@ repos:
 modules:
   jcheng-applications:
     version: "0.1.0"
-    commit: "24690b774c1d45441da0e47c6d610795b88a16e8"
+    commit: "3d3821dc167a829ac42426699722efd142ff767b"
     interfaces: ">=0.8,<0.9"
   jcheng-studio:
     version: "0.10.0"
-    commit: "b5700179aa6eaffe324b1acd66f0f51f6e8ea1ec"
+    commit: "b1a26d6ca1f6e762f53fe850d776ae5be9022356"
     interfaces: ">=0.8,<0.9"
   jcheng-teleop:
     version: "0.3.0"
-    commit: "c7109e1817925ab1010aadb6ae808a91a084b985"
+    commit: "9c5aaa16bdc2f416fa49534eb89b9997aefb53df"
     interfaces: ">=0.8,<0.9"
 robot:
   name: armpi_ultra
