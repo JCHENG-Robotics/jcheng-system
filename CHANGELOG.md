@@ -6,6 +6,18 @@ All notable changes to this project are documented here. Format based on
 
 ## [Unreleased]
 
+### Changed
+
+- Ecosystem baseline `2026.12.3` (2026-12-02): the toolchain moves from
+  Humble/Ubuntu 22.04/Python 3.10 to Jazzy/Ubuntu 24.04/Python 3.12, and all
+  system CI jobs build in `ros:jazzy-ros-base`. The frozen ArmPi Ultra robot
+  pin is retained as evidence only; it is not a supported runtime target.
+- `jcheng-mobile` 0.2.0 is admitted as a locked module at
+  `jcheng-interfaces >=0.8,<0.9` (commit `5ed368e`). Mobile publishes base
+  intent only; the system lease, deadman, limits and stop latch still decide.
+- `scripts/humble_ci.sh` is renamed to `scripts/ros2_ci.sh` and now runs the
+  same gates in `ros:jazzy-ros-base`.
+
 ### Added
 
 - R8d refill loopback (2026-12-02): `tests/test_refill_loopback.py`

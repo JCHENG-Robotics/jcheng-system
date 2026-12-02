@@ -1,12 +1,12 @@
 schema_version: 1
-release: "2026.12.2"
+release: "2026.12.3"
 channel: dev
 created_at: "2026-12-02T00:00:00Z"
 toolchain:
-  ros_distro: humble
-  ros_image: "ros:humble-ros-base@sha256:dfc94c85d8e01f230951b2a85ca5576e08473081c3da5fbbe8f3ab844703b9ba"
-  python: "3.10"
-  os: ubuntu-22.04
+  ros_distro: jazzy
+  ros_image: "ros:jazzy-ros-base@sha256:5147d3ae250ce754afd399f6bfec15b33dd4e473ca357e30432a3182031bfad6"
+  python: "3.12"
+  os: ubuntu-24.04
   colcon: "0.2.x"
 repos:
   jcheng-interfaces:
@@ -28,6 +28,13 @@ modules:
     version: "0.3.0"
     commit: "9c5aaa16bdc2f416fa49534eb89b9997aefb53df"
     interfaces: ">=0.8,<0.9"
+  jcheng-mobile:
+    version: "0.2.0"
+    commit: "5ed368e80d10dd09f77bf15c713dc21d4ab786d9"
+    interfaces: ">=0.8,<0.9"
+# Legacy robot pin: the ArmPi Ultra platform is frozen and its Humble runtime is
+# not a supported target. The profile pin is retained as evidence; active
+# capability development targets Jazzy (see toolchain above).
 robot:
   name: armpi_ultra
   profile_version: "1.0.0"

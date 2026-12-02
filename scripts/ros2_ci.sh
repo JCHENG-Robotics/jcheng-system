@@ -1,26 +1,26 @@
 #!/usr/bin/env bash
-# Build and test jcheng-system in the laptop ROS 2 Humble container.
+# Build and test jcheng-system in the laptop ROS 2 Jazzy container.
 #
 # CI (.github/workflows/ci.yml) builds every package under ros2_ws/src in
-# ros:humble-ros-base, then runs the gate for one milestone. This script does
-# the same in the local `armpi-humble-moveit` image, inside a disposable copy
-# of the repository: the host checkout keeps no Humble build/install artifacts
+# ros:jazzy-ros-base, then runs the gate for one milestone. This script does
+# the same in the IMAGE below (default ros:jazzy-ros-base), inside a disposable
+# copy of the repository: the host checkout keeps no ROS build/install artifacts
 # and no fetched interface package. CI remains the authority for published
 # artifacts; this is the local parity check.
 #
-#   scripts/humble_ci.sh                  # m5-vendor (default)
-#   scripts/humble_ci.sh --job m3         # M3 gate + scenarios + lock check
-#   scripts/humble_ci.sh --job m4         # M4 read-only gate + short probe
-#   scripts/humble_ci.sh --job m5-mock    # M5.1 Mock transport
-#   scripts/humble_ci.sh --job m6         # replay/plan-only (no ROS build)
-#   scripts/humble_ci.sh --offline        # skip the remote tag check
+#   scripts/ros2_ci.sh                  # m5-vendor (default)
+#   scripts/ros2_ci.sh --job m3         # M3 gate + scenarios + lock check
+#   scripts/ros2_ci.sh --job m4         # M4 read-only gate + short probe
+#   scripts/ros2_ci.sh --job m5-mock    # M5.1 Mock transport
+#   scripts/ros2_ci.sh --job m6         # replay/plan-only (no ROS build)
+#   scripts/ros2_ci.sh --offline        # skip the remote tag check
 #
 # The interface package comes from ../jcheng-interfaces by default (CI clones
 # the pinned v0.8.0 tag). Override with INTERFACES=/path/to/jcheng-interfaces.
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-IMAGE="${IMAGE:-armpi-humble-moveit:latest}"
+IMAGE="${IMAGE:-ros:jazzy-ros-base}"
 INTERFACES="${INTERFACES:-$REPO_ROOT/../jcheng-interfaces}"
 JOB="m5-vendor"
 REMOTE=1
@@ -55,7 +55,7 @@ remote_flag=""
 
 inner=$(cat <<INNER
 set -e
-source /opt/ros/humble/setup.bash
+source /opt/ros/jazzy/setup.bash
 
 rm -rf /tmp/repo
 cp -a /repo/. /tmp/repo/
