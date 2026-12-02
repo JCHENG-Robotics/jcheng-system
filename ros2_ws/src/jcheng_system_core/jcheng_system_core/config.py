@@ -10,6 +10,7 @@ from typing import Any
 
 import yaml
 
+from .impedance import ImpedanceConfigError, validate_backend
 from .models import ContractVersion
 
 DEFAULT_CHAIN = "arm"
@@ -139,6 +140,14 @@ class RobotProfile:
                 if any(lo >= hi for lo, hi in zip(lower, upper)):
                     raise ValueError(f"{chain_id}: workspace lower >= upper")
             chains[chain_id] = item
+
+        for chain_id, item in chains.items():
+            backend = item.get("backend")
+            if backend is not None:
+                try:
+                    validate_backend(chain_id, backend, kind)
+                except ImpedanceConfigError as exc:
+                    raise ValueError(str(exc)) from exc
 
         joints: dict[str, JointLimit] = {}
         joint_order: list[str] = []
