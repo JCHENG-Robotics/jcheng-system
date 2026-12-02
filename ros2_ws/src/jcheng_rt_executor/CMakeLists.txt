@@ -80,6 +80,17 @@ if(BUILD_TESTING)
   add_executable(test_rt_qualification test/test_rt_qualification.cpp)
   target_link_libraries(test_rt_qualification jcheng_rt_executor_core)
   add_test(NAME rt_qualification COMMAND test_rt_qualification)
+
+  add_executable(test_rt_timing test/test_rt_timing.cpp)
+  target_link_libraries(test_rt_timing jcheng_rt_executor_core)
+  add_test(NAME rt_timing COMMAND test_rt_timing)
+
+  add_executable(test_measured_state_qualification
+    test/test_measured_state_qualification.cpp)
+  target_link_libraries(test_measured_state_qualification
+    jcheng_rt_executor_core)
+  add_test(NAME measured_state_qualification
+    COMMAND test_measured_state_qualification)
 endif()
 
 install(DIRECTORY include/ DESTINATION include)
