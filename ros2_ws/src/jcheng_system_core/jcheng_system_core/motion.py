@@ -515,7 +515,21 @@ class MotionArbiter:
             try:
                 self._rate_limit(command.source, now)
             except MotionRejected as exc:
-                return self._rejected(command, exc.code, exc.message, now)
+                # A dropped frame is terminal for the stream. Returning a soft
+                # REJECTED here would leave the active motion alive and let
+                # finish() report COMPLETED after a gap in the command sequence.
+                result = self._complete_once(
+                    active,
+                    now,
+                    outcome="ABORTED",
+                    code=exc.code,
+                    message=exc.message,
+                    bus_verified=False,
+                    calibration_invalidated=False,
+                    measured_positions=self._state_positions(now),
+                )
+                self._clear_active(active)
+                return result
             report = self.validate(command, now)
             if not report.approved:
                 message = (
