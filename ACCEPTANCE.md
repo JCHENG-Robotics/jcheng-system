@@ -1,7 +1,7 @@
 # Acceptance report — jcheng-system
 
-> Status: **inconclusive** as of 2026-12-01 for v0.3.0-dev0 (on
-> `jcheng-interfaces` v0.6.0).
+> Status: **inconclusive** as of 2026-12-02 for v0.3.0-dev0 (on
+> `jcheng-interfaces` v0.7.0).
 > Operator: JerichoCheng. Reviewer: pending.
 > Scope: M3 mock stack, M4 read-only integration, M5.1 mock transport,
 > M5.2 supervised hardware motion, M6 offline replay/plan-only, the real MoveIt
@@ -337,6 +337,16 @@ hardware session remains out of scope, and the acceptance status stays
 `inconclusive` for hardware. The runtime and the deployed gateway must be
 restarted from the v0.6.0 code; the lock pins applications `f2254919`, studio
 `ced544bf` and teleop `a84b4e50`.
+
+## 5.2 Post-acceptance note — contract re-pin to v0.7.0 (2026-12-02)
+
+`jcheng-interfaces` v0.7.0 (additive `SERVO` motion kind and the
+`ethernet_arm` backend control mode) is pinned in `configs/contract.yaml`, the
+lock and the CI tag clones (`v0.7.0` / `63e21a0` / `sha256:6919c437…`). The
+lock pins the consumer mains that adopted 0.7.0 (applications `24690b77`,
+studio `b5700179`, teleop `c7109e18`) on `>=0.7,<0.8`. This is a contract-pin
+update only: no new verification claim, no motion authorization, and the
+hardware acceptance remains `inconclusive`.
 
 ## 6. Sign-off
 

@@ -4,8 +4,8 @@
 
 The privileged runtime and system integration point for JCHENG Robotics.
 
-> Status: **Experimental** — v0.3.0-dev0 (on `jcheng-interfaces` v0.6.0) as of
-> 2026-12-01. M4 read-only hardware, M5.2 core motion, M6 offline
+> Status: **Experimental** — v0.3.0-dev0 (on `jcheng-interfaces` v0.7.0) as of
+> 2026-12-02. M4 read-only hardware, M5.2 core motion, M6 offline
 > replay/real MoveIt plan-only, the teleop intake and the test-only domain-43
 > simulation bridge are verified on the mock/simulation. The fixed-cell PiPER X
 > path has an offline domain-41 runtime and HTTP gateway; the gateway was
@@ -83,8 +83,8 @@ HTTP client
   `jcheng_hardware`.
 - Completion comes from a bus read, not from the command cache; a bus failure
   latches `UNKNOWN`.
-- The contract hash is pinned to interfaces v0.6.0:
-  `sha256:60e9afd29a19fcc67318350b92287a38aca8ec26da2e4d7a7f4e800eacef48cb`.
+- The contract hash is pinned to interfaces v0.7.0:
+  `sha256:6919c4379548096dfa3b7e605d1ce1a79225f195e26a61b6cf1b9b14a7e2ebc0`.
 
 ### 2.1 M4 read-only chain
 
@@ -210,7 +210,7 @@ source install/setup.bash
 # 337 offline tests (core, scenarios, read-only, vendor, PiPER mock)
 python3 -m pytest -q
 
-# ROS transport tests (needs a built interfaces v0.6.0 + ROS install):
+# ROS transport tests (needs a built interfaces v0.7.0 + ROS install):
 # 28 passed / 2 skipped locally on Jazzy, 2026-11-30 (interfaces v0.5.0)
 python3 -m pytest -q tests_ros
 

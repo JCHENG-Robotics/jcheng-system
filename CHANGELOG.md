@@ -8,6 +8,13 @@ All notable changes to this project are documented here. Format based on
 
 ### Added
 
+- Adopted `jcheng-interfaces` v0.7.0 (2026-12-02): `configs/contract.yaml`,
+  `locks/ecosystem.lock.yaml`, the CI tag clones and the current-pin docs move
+  to `v0.7.0` / `63e21a0` / `sha256:6919c437…`. The lock pins the consumer
+  mains that adopted 0.7.0 (applications `24690b77`, studio `b5700179`, teleop
+  `c7109e18`) on `>=0.7,<0.8`. The release is additive (`SERVO` motion kind and
+  the `ethernet_arm` backend control mode); no runtime behavior, verification
+  claim or motion authorization changes.
 - Dual-arm streaming evidence alignment (2026-12-02): when a streaming plan
   targets one chain, the executor report carries only that chain's 7 measured
   joints. `MotionArbiter._complete_streaming` now merges those values back into
