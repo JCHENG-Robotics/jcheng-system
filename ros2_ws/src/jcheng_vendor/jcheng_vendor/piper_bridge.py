@@ -115,6 +115,11 @@ class PiperCanBridge(PiperBridge):
 
     # -- status ------------------------------------------------------------
 
+    @property
+    def can_health(self) -> dict:
+        """Snapshot of the bus health (state, TX gate, counts)."""
+        return self._bus.health.snapshot()
+
     def state(self) -> PiperChannelState | None:
         """Last complete feedback state, or None before the first read."""
         return self._last_state
