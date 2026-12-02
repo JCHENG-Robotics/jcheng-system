@@ -8,6 +8,15 @@ All notable changes to this project are documented here. Format based on
 
 ### Added
 
+- R3e3c streaming intake (2026-12-01): internal `SubmitStreamingPlan` service
+  in `jcheng_rt_executor_msgs` and an opt-in `streaming_executor` runtime
+  parameter. The ROS-free `StreamingPlanService` selects one 7-joint chain
+  (required for the dual-AR5 14-joint profile), validates segment shape,
+  continuity, joint limits and start-state distance, then hands the plan to the
+  existing arbiter/session path. Lease, latch, admission and the single terminal
+  remain with the arbiter; no hardware command is published on this path.
+  Covered by 13 ROS-free service cases plus 2 node tests; the existing C++
+  loopback still passes.
 - Adopted `jcheng-interfaces` v0.6.0 (2026-12-01): `configs/contract.yaml`,
   `locks/ecosystem.lock.yaml`, CI tag clones and docs move to
   `v0.6.0` / `29fc545` / `sha256:60e9afd2…`. The lock pins the merged consumer
