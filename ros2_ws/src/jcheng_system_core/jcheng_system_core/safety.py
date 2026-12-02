@@ -52,6 +52,9 @@ class SafetyLimits:
     trajectory_max_points: int = 5000
     arm_confirm_phrase: str = ARM_CONFIRM
     reset_confirm_phrase: str = RESET_CONFIRM
+    # Owner decision 2026-12-02: reset no longer requires the operator phrase
+    # by default. Set true to restore the guard for a deployment that needs it.
+    require_reset_confirm_phrase: bool = False
 
     @classmethod
     def from_file(cls, path: str | Path) -> "SafetyLimits":
@@ -63,6 +66,9 @@ class SafetyLimits:
             trajectory_max_points=int(raw.get("trajectory_max_points", 5000)),
             arm_confirm_phrase=str(raw.get("arm_confirm_phrase", ARM_CONFIRM)),
             reset_confirm_phrase=str(raw.get("reset_confirm_phrase", RESET_CONFIRM)),
+            require_reset_confirm_phrase=bool(
+                raw.get("require_reset_confirm_phrase", False)
+            ),
         )
 
 
@@ -345,7 +351,10 @@ class SafetySupervisor:
         self._require_contract(contract)
         if not operator_id.strip():
             raise MotionRejected(ErrorCode.INVALID_COMMAND, "operator_id is required")
-        if confirm_phrase != self.limits.reset_confirm_phrase:
+        if (
+            self.limits.require_reset_confirm_phrase
+            and confirm_phrase != self.limits.reset_confirm_phrase
+        ):
             raise MotionRejected(ErrorCode.INVALID_COMMAND, "reset confirmation phrase mismatch")
         if self._stop_hold_active():
             raise MotionRejected(

@@ -69,6 +69,9 @@
 - 流式会话：lease/generation 失效先发 HOLD，等 C++ `HoldApplied(epoch)` 确认
   后才写 ABORTED；未确认则按 `MOTION_OUTCOME_UNKNOWN` 锁存，不得当作已停。
 - 停止/锁存期间拒绝新运动；reset 后必须重新 acquire 租约（generation 已递增）。
+- reset 默认不要求确认短语（owner 2026-12-02）；设置
+  `SafetyLimits.require_reset_confirm_phrase: true` 可恢复该门禁。arm 仍要求
+  确认短语与检查清单。
 
 ## 6. 禁止的写路径
 
