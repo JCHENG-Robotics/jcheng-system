@@ -347,29 +347,39 @@ def limits_from_profile(profile) -> dict[str, tuple[float, float]]:
     }
 
 
-def _check_limits(
+def _clamp_limits(
     chain: ArmChain,
     positions: Iterable[float],
     limits: Mapping[str, tuple[float, float]],
     margin_rad: float,
     context: str,
 ) -> tuple[float, ...]:
+    """Clamp a measured start into the profile joint limits.
+
+    A stop or a sag can leave the measured pose just outside the profile
+    envelope. The planner clamps it to the nearest accepted endpoint instead
+    of rejecting the plan, so autonomous motion can start from there; the
+    safety supervisor's start-state-distance check still bounds how far the
+    clamped start is from the measured pose.
+    """
     values = _vector(positions, len(chain.joints), context)
     if margin_rad < 0.0:
         raise KinematicsError("limit margin must be non-negative")
+    clamped: list[float] = []
     for name, value in zip(chain.joints, values):
         if name not in limits:
             raise KinematicsError("no limit for joint {!r}".format(name))
         lower, upper = limits[name]
         if not (math.isfinite(lower) and math.isfinite(upper) and lower < upper):
             raise KinematicsError("invalid limits for joint {!r}".format(name))
-        if not (lower + margin_rad <= value <= upper - margin_rad):
+        low = lower + margin_rad
+        high = upper - margin_rad
+        if low > high:
             raise KinematicsError(
-                "{}: {}={:.4f} rad is outside [{:.4f}, {:.4f}]".format(
-                    context, name, value, lower + margin_rad, upper - margin_rad
-                )
+                "limit margin leaves no range for joint {!r}".format(name)
             )
-    return values
+        clamped.append(min(max(value, low), high))
+    return tuple(clamped)
 
 
 def inverse(
@@ -472,9 +482,11 @@ def plan_line(
 ) -> JointPlan:
     """Plan a straight TCP line as sampled IK waypoints.
 
-    The first waypoint is the measured start pose, so the safety supervisor's
-    start-state distance check is zero. Segment times follow the cumulative
-    joint path length, which bounds every joint's velocity by
+    The measured start is clamped into the profile limits (a stop or sag can
+    leave it just outside), and the first waypoint is that clamped start, so
+    the safety supervisor's start-state distance check bounds the clamp
+    offset. Segment times follow the cumulative joint path length, which
+    bounds every joint's velocity by
     ``max_velocity_rad_s``. Any workspace violation, IK miss or duration over
     the limit rejects the whole plan.
     """
@@ -486,7 +498,7 @@ def plan_line(
         raise KinematicsError("durations must be positive")
     if min_duration_s > max_duration_s:
         raise KinematicsError("min_duration_s exceeds max_duration_s")
-    start = _check_limits(chain, start, limits, margin_rad, "start")
+    start = _clamp_limits(chain, start, limits, margin_rad, "start")
     target = _check_rigid_target(target)
     workspace.check(target[:3, 3])
     start_pose = tcp_pose(chain, start, tool)

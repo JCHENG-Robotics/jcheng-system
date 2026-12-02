@@ -27,7 +27,7 @@ is a ROS-free forward/inverse kinematics and line-planning core:
 | `tool` | The measured `flange_link -> tcp` transform (the PiPER cell uses 150 mm). It is a per-cell asset, not a system constant. |
 | `workspace` | A base-frame box plus optional table plane/clearance. The PiPER profile has no workspace (simulation-only), so Cartesian plans fail closed until the caller supplies measured bounds. |
 | `max_velocity_rad_s` | The planning velocity; must stay below the profile limit. The default 0.25 rad/s is conservative. |
-| measured `start` joints | The first waypoint is the start, so the safety start-state distance check is zero; the caller must use the same bus-measured state it submits against. |
+| measured `start` joints | The planner clamps a start just outside the profile limits; the first waypoint is that clamped start and the safety start-state distance check bounds the offset. The caller must use the same bus-measured state it submits against. |
 
 ## 3. Chain and limits
 
@@ -36,12 +36,15 @@ from `agx_arm_urdf@680fa925` (the hash pinned in `profile.yaml`). It reproduces
 the four 2026-11-30 cell touch points to <= 0.31 mm with the 150 mm tool. The
 joint limits are the URDF values from `profile.yaml` and remain **planning
 bounds, not proven physical limits**: the extremes are unmeasured
-(`deploy/piper-cell/README.md`). The planner clamps seeds and solutions to
-those limits; the safety supervisor re-checks every trajectory point.
+(`deploy/piper-cell/README.md`). The planner clamps seeds, IK solutions and an
+out-of-envelope measured start to those limits. Since 2026-12-02 the safety
+supervisor checks finiteness and rates but no longer vetoes joint-envelope
+points; the executor clamps step/servo targets before sending.
 
 ## 4. Fail-closed rules
 
-- Non-rigid target rotation, non-finite values, start outside limits.
+- Non-rigid target rotation, non-finite values. (An out-of-envelope measured
+  start is clamped into the profile limits, not rejected.)
 - Target outside the workspace box or below the table clearance.
 - IK residual above the tolerance (default 0.5 mm / 0.5 deg) - no "closest
   effort" fallback.

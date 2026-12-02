@@ -45,7 +45,10 @@ The intent carries 50 absolute-joint steps at `step_interval_s` (1/30 s in the
 current policy). The intake samples the chunk at `step_period_s` (0.1 s), takes
 the row at `elapsed / step_interval_s`, and clamps each target to
 `min(max_velocity, profile joint limit) * step_period_s` away from the measured
-state. The result is one multi-joint `JOINT_STEP` through the arbiter. A new
+state. The result is one multi-joint `JOINT_STEP` through the arbiter. When the
+measured pose sits outside the profile envelope, the sampled target can too;
+since 2026-12-02 the safety layer does not veto it and the executor clamps the
+step target to the limits before sending. A new
 intent resets the cursor; no new intent within `deadman_s` aborts the session
 without latching.
 

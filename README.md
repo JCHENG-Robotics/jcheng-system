@@ -146,8 +146,9 @@ operator over an SSH tunnel
   returns `request_accepted` / `physical_stop=unverified`.
 - A `JOINT_STEP` resolves to a measured-start, single-target move at
   `duration_s` and runs the same `HardwareAuthority.validate_arm` gate
-  (contract, lease, armed, fresh measured state, joint limits, duration and the
-  0.08 rad start-state window). `GRIPPER` stays rejected because the bridge
+  (contract, lease, armed, fresh measured state, duration and the 0.08 rad
+  start-state window; the profile envelope is a clamp boundary, not a veto
+  since 2026-12-02). `GRIPPER` stays rejected because the bridge
   never enables motor 7. The 0.08 rad window caps one step even though the
   profile allows `max_step_rad: 0.35`.
 - `jcheng_piper_runtime` adds a domain-41 `ExecuteMotion` + authority/safety

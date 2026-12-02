@@ -12,7 +12,6 @@ import urllib.request
 from .config import RobotProfile
 from .errors import ErrorCode, MotionRejected
 from .gateway import GatewayApp, GatewayServer
-from .models import MotionResult
 from .stack import MockStack
 from .timebase import ManualClock
 
@@ -246,15 +245,17 @@ def s8_limits_workspace_table(root: Path, robot: str = DEFAULT_ROBOT) -> Scenari
     stack = _armed(root, robot)
     lease = stack.lease()
 
-    joint_limit = stack.profile.joint("joint2")
+    joint_limit = stack.profile.joint("joint3")
     joint = _step(
         stack,
         lease.lease_id,
-        joint_names=["joint2"],
-        target_positions=[joint_limit.upper_rad + 0.5],
+        joint_names=["joint3"],
+        target_positions=[joint_limit.upper_rad + 0.01],
     )
     joint_report = stack.arbiter.validate(joint)
-    _assert(joint_report.reason_code == ErrorCode.JOINT_LIMIT.value, joint_report.reason_code)
+    # 2026-12-02 policy: the profile envelope is not a motion veto. A small
+    # out-of-envelope target is admitted; the step/start windows still bound it.
+    _assert(joint_report.approved, joint_report.reason_code)
 
     workspace = _pose(stack, lease.lease_id, 1.0, 0.0, 0.2)
     workspace_report = stack.arbiter.validate(workspace)
@@ -268,7 +269,12 @@ def s8_limits_workspace_table(root: Path, robot: str = DEFAULT_ROBOT) -> Scenari
     else:
         _assert(table_report.reason_code == ErrorCode.TABLE_CLEARANCE.value, table_report.reason_code)
 
-    return ScenarioResult("S8", "limits, workspace and table", "pass", "joint limit, workspace and table vetoes")
+    return ScenarioResult(
+        "S8",
+        "step, workspace and table",
+        "pass",
+        "out-of-envelope step admitted; workspace and table vetoes",
+    )
 
 
 def s9_guard_violation(root: Path, robot: str = DEFAULT_ROBOT) -> ScenarioResult:

@@ -159,11 +159,17 @@ def test_plan_rejects_an_unreachable_target(chain: ArmChain, limits) -> None:
         plan_pose(chain, START, far, limits, huge, tool=TOOL)
 
 
-def test_plan_rejects_a_start_outside_limits(chain: ArmChain, limits) -> None:
+def test_plan_clamps_a_start_outside_limits(chain: ArmChain, limits) -> None:
     bad_start = (0.2, -0.1, -0.7, 0.4, 0.2, 0.1)
-    target = _above_table_target(chain)
-    with pytest.raises(KinematicsError, match="joint2"):
-        plan_line(chain, bad_start, target, limits, WORKSPACE, tool=TOOL)
+    clamped = tuple(
+        min(max(value, limits[name][0]), limits[name][1])
+        for name, value in zip(chain.joints, bad_start)
+    )
+    # A wide workspace isolates the start clamp from the workspace gate.
+    wide = Workspace(lower=(-5.0, -5.0, -5.0), upper=(5.0, 5.0, 5.0))
+    target = tcp_pose(chain, clamped, TOOL)
+    plan = plan_line(chain, bad_start, target, limits, wide, tool=TOOL)
+    assert plan.points[0].positions == pytest.approx(clamped)
 
 
 def test_plan_rejects_a_slow_plan_over_the_duration_limit(

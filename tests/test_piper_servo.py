@@ -10,7 +10,6 @@ from jcheng_system_core.config import RobotProfile
 from jcheng_system_core.gateway import GatewayApp
 from jcheng_system_core.models import MotionCommand
 from jcheng_system_core.timebase import ManualClock
-from jcheng_vendor.piper_readonly import CTRL_MODE_CAN
 from jcheng_vendor.piper_stack import PiperStack
 
 from test_piper_executor import FakePiperBridge
@@ -319,3 +318,23 @@ def test_dispatcher_rejects_a_trajectory_while_servo_is_active() -> None:
     result = stack.arbiter.execute(command, clock.now())
     assert result.outcome == "REJECTED"
     assert result.reason_code == "MOTION_BUSY"
+
+
+def test_explicit_target_outside_the_envelope_is_clamped() -> None:
+    # 2026-12-02 policy: an out-of-envelope setpoint is clamped for the
+    # firmware, not rejected before the tick. The safety supervisor's per-tick
+    # step cap remains the bound on the correction.
+    stack, _, lease = _stack()
+    base = _measured(stack)
+    index = stack.profile.joint_order.index("joint2")
+    joint = stack.profile.joint("joint2")
+    target = list(base)
+    target[index] = joint.lower_rad - 0.01
+    command = _servo_command(stack, lease, target, "out-of-envelope")
+
+    clamped = stack.servo._targets_from(base, command)
+
+    assert clamped[index] == joint.lower_rad
+    for name, value in zip(stack.profile.joint_names, clamped):
+        item = stack.profile.joint(name)
+        assert item.lower_rad <= value <= item.upper_rad

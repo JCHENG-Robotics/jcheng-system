@@ -128,8 +128,9 @@ hold; the final measured pose was `j1=j2=j3=0`. Session 2: 11/11 at 10 Hz,
 hold + `joint1` +0.05 rad; the final measured `j1=0.049375` (target 0.05,
 error 0.000625 rad) with no tick deviation latch. The first attempt was
 rejected `JOINT_LIMIT` before any motion because the teach-pose target was
-outside the v2 envelope; an operator client must clamp (the control law
-already does). This is **not** a fused-target or 10–20 Hz closed-loop result;
+outside the v2 envelope; since 2026-12-02 the executor clamps such a target
+instead of vetoing it, and the control law also clamps its converged setpoint.
+This is **not** a fused-target or 10–20 Hz closed-loop result;
 the evidence README lists the limitations.
 
 ## Remaining hardware work
