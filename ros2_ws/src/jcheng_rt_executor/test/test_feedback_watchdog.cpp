@@ -37,6 +37,25 @@ bool test_stale_feedback_expires() {
   return true;
 }
 
+bool test_zero_stamp_is_not_a_sample() {
+  FeedbackWatchdog wd(20'000'000);
+  wd.on_feedback(0);
+  CHECK(!wd.has_feedback());
+  CHECK(wd.expired(0));
+  wd.on_feedback(-1);
+  CHECK(!wd.has_feedback());
+  return true;
+}
+
+bool test_duplicate_stamp_does_not_extend() {
+  FeedbackWatchdog wd(20'000'000);
+  wd.on_feedback(1'000'000);
+  CHECK(wd.expired(21'000'001));
+  wd.on_feedback(1'000'000);
+  CHECK(wd.expired(22'000'000));
+  return true;
+}
+
 bool test_reset_returns_to_fail_closed() {
   FeedbackWatchdog wd;
   wd.on_feedback(1'000'000);
@@ -57,6 +76,8 @@ int main() {
       {"no_feedback_is_expired", test_no_feedback_is_expired},
       {"fresh_feedback_is_ok", test_fresh_feedback_is_ok},
       {"stale_feedback_expires", test_stale_feedback_expires},
+      {"zero_stamp_is_not_a_sample", test_zero_stamp_is_not_a_sample},
+      {"duplicate_stamp_does_not_extend", test_duplicate_stamp_does_not_extend},
       {"reset_returns_to_fail_closed", test_reset_returns_to_fail_closed},
   };
   int failed = 0;

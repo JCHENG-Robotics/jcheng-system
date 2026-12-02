@@ -236,9 +236,12 @@ class ExecutorNode : public rclcpp_lifecycle::LifecycleNode {
   }
 
   void on_feedback(Feedback::SharedPtr msg) {
-    const std::int64_t stamp =
-        msg->stamp_ns != 0 ? static_cast<std::int64_t>(msg->stamp_ns) : steady_now_ns();
-    watchdog_.on_feedback(stamp);
+    if (msg->stamp_ns == 0) {
+      // No new sample: the publisher must not restamp a cached value with the
+      // receiver clock. Leaving the watchdog untouched lets it expire.
+      return;
+    }
+    watchdog_.on_feedback(static_cast<std::int64_t>(msg->stamp_ns));
   }
 
   void tick() {
