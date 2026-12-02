@@ -24,6 +24,7 @@ a settle miss after enable latches ``MOTION_OUTCOME_UNKNOWN``.
 from __future__ import annotations
 
 from collections import defaultdict, deque
+from dataclasses import dataclass, replace
 import math
 import threading
 import time
@@ -63,6 +64,11 @@ SERVO_PROFILES = {"pose"}
 GRIPPER_KIND = "GRIPPER"
 GRIPPER_PROFILES = {"gripper"}
 
+# Joint targets are sent in 0.001 degree units. A pose exactly at the profile
+# limit can round to a value one command quantum outside it; that quantum is
+# not a meaningful envelope violation and must not feed back as one.
+_ENVELOPE_EPS_RAD = math.radians(0.001)
+
 
 class _StopAbort(Exception):
     """Deferred terminal result raised by a stop-checked write helper.
@@ -75,6 +81,42 @@ class _StopAbort(Exception):
     def __init__(self, action: Callable[[], MotionResult]) -> None:
         super().__init__("deferred motion result")
         self.action = action
+
+
+@dataclass(frozen=True)
+class _HoldOutcome:
+    """What the stop path actually attempted, without claiming a physical stop.
+
+    ``hold_successes`` counts accepted bridge writes, not confirmed motion.
+    ``blocked_reason`` is ``"envelope"`` when the measured pose is outside the
+    profile/URDF envelope, or ``"invalid"`` when a required value is missing or
+    non-finite. A blocked hold sends no JointCtrl target.
+    """
+
+    feedback_available: bool
+    hold_attempts: int = 0
+    hold_successes: int = 0
+    quick_stop_attempted: bool = False
+    quick_stop_succeeded: bool = False
+    blocked_reason: str = ""
+    detail: str = ""
+
+    @property
+    def held(self) -> bool:
+        return self.hold_successes > 0
+
+    @property
+    def partial(self) -> bool:
+        return 0 < self.hold_successes < self.hold_attempts
+
+    @property
+    def failed(self) -> bool:
+        return (
+            self.feedback_available
+            and self.hold_attempts > 0
+            and self.hold_successes == 0
+            and not self.blocked_reason
+        )
 
 
 class PiperBridge:
@@ -504,30 +546,81 @@ class PiperTrajectoryExecutor:
             cache=False,
         )
 
-    def _hold_at_measured(self, hold_s: float = 0.5) -> bool:
+    def _hold_target(
+        self, state: PiperChannelState
+    ) -> tuple[tuple[int, ...] | None, str, str]:
+        """Return a measured-pose target only inside the profile envelope.
+
+        The profile joint limits are the URDF/approved envelope used by the
+        other motion paths. They are checked here without clamping: a
+        firmware-clamped target can pull the arm toward a limit during a stop.
+        Returns ``(target, blocked_reason, detail)``; ``blocked_reason`` is
+        ``"invalid"`` for missing/non-finite feedback and ``"envelope"`` for a
+        pose outside the approved limits.
+        """
+        values: list[int] = []
+        outside: list[str] = []
+        for name in self.profile.joint_names:
+            degree = state.joints_deg.get(name)
+            if degree is None:
+                return None, "invalid", f"missing {name}"
+            value = float(degree)
+            if not math.isfinite(value):
+                return None, "invalid", f"non-finite {name}"
+            joint = self.profile.joint(name)
+            value_rad = math.radians(value)
+            if (
+                value_rad < joint.lower_rad - _ENVELOPE_EPS_RAD
+                or value_rad > joint.upper_rad + _ENVELOPE_EPS_RAD
+            ):
+                outside.append(name)
+            values.append(int(round(value * 1000.0)))
+        if outside:
+            return None, "envelope", ", ".join(outside)
+        return tuple(values), "", ""
+
+    def _quick_stop_outcome(self, outcome: _HoldOutcome) -> _HoldOutcome:
+        ok = self.authority.piper_quick_stop()
+        return replace(
+            outcome,
+            quick_stop_attempted=True,
+            quick_stop_succeeded=ok,
+        )
+
+    def _hold_at_measured(self, hold_s: float = 0.5) -> _HoldOutcome:
         """Hold at the latest measured pose instead of the vendor e-stop.
 
         The 2026-11-29 hardware stop test proved that
         ``0x150 emergency_stop=0x01`` is not a hold on this firmware: the
         controller enters EMERGENCY_STOP/STANDBY and the arm can sag. The
         normal stop therefore streams ``JointCtrl`` at the measured pose and
-        re-reads feedback. The vendor quick stop is only a last resort when
-        feedback is unavailable.
+        re-reads feedback. The vendor quick stop remains the documented last
+        resort when feedback is unavailable or every hold write fails; it is
+        never described as a confirmed physical stop.
         """
         started = time.monotonic()
         try:
             state = self._read()
         except MotionRejected:
-            self.authority.piper_quick_stop()
+            outcome = self._quick_stop_outcome(
+                _HoldOutcome(feedback_available=False)
+            )
             self.last_stop_latency_ms = (time.monotonic() - started) * 1000.0
-            return False
-        held = False
+            return outcome
+
+        attempts = 0
+        successes = 0
+        blocked_reason = ""
+        detail = ""
         first = True
         deadline = time.monotonic() + hold_s
         while True:
-            target = self._joint_mdeg(state)
+            target, blocked_reason, detail = self._hold_target(state)
+            if target is None:
+                break
+            attempts += 1
             if self.authority.piper_hold_pose(target):
-                held = True
+                successes += 1
                 if first:
                     self.last_stop_latency_ms = (
                         time.monotonic() - started
@@ -540,15 +633,111 @@ class PiperTrajectoryExecutor:
                 state = self._read()
             except MotionRejected:
                 break
-        return held
 
-    def _hold_pose_from_state(self, state: PiperChannelState) -> bool:
-        target = self._joint_mdeg(state)
-        held = False
+        outcome = _HoldOutcome(
+            feedback_available=True,
+            hold_attempts=attempts,
+            hold_successes=successes,
+            blocked_reason=blocked_reason,
+            detail=detail,
+        )
+        # Missing/non-finite feedback is the same degraded case as an
+        # unreadable bus: the documented fallback is the vendor quick stop.
+        # An out-of-envelope pose has no approved fallback yet, so it is
+        # latched and reported without sending a clamped target.
+        if outcome.blocked_reason == "invalid":
+            outcome = self._quick_stop_outcome(outcome)
+        elif outcome.failed:
+            outcome = self._quick_stop_outcome(outcome)
+        return outcome
+
+    def _hold_pose_from_state(self, state: PiperChannelState) -> _HoldOutcome:
+        target, blocked_reason, detail = self._hold_target(state)
+        if target is None:
+            outcome = _HoldOutcome(
+                feedback_available=True,
+                blocked_reason=blocked_reason,
+                detail=detail,
+            )
+            if blocked_reason == "invalid":
+                outcome = self._quick_stop_outcome(outcome)
+            return outcome
+        successes = 0
         for _ in range(3):
-            held = self.authority.piper_hold_pose(target) or held
+            if self.authority.piper_hold_pose(target):
+                successes += 1
             time.sleep(0.05)
-        return held
+        outcome = _HoldOutcome(
+            feedback_available=True,
+            hold_attempts=3,
+            hold_successes=successes,
+        )
+        if outcome.failed:
+            outcome = self._quick_stop_outcome(outcome)
+        return outcome
+
+    def _stop_message(self, outcome: _HoldOutcome) -> str:
+        if outcome.blocked_reason == "envelope":
+            return f"measured pose hold blocked: out of envelope: {outcome.detail}"
+        if outcome.blocked_reason == "invalid":
+            suffix = (
+                "vendor quick stop fallback sent"
+                if outcome.quick_stop_succeeded
+                else "vendor quick stop fallback failed"
+            )
+            return f"invalid feedback ({outcome.detail}); {suffix}"
+        if outcome.hold_successes and outcome.hold_attempts:
+            if outcome.partial:
+                return (
+                    "measured pose hold partially sent "
+                    f"({outcome.hold_successes}/{outcome.hold_attempts})"
+                )
+            return "measured pose hold sent"
+        if outcome.hold_attempts and outcome.hold_successes == 0:
+            if outcome.quick_stop_attempted:
+                suffix = (
+                    "vendor quick stop fallback sent"
+                    if outcome.quick_stop_succeeded
+                    else "vendor quick stop fallback failed"
+                )
+                return f"measured pose hold failed; {suffix}"
+            return "measured pose hold failed"
+        if outcome.quick_stop_attempted:
+            suffix = (
+                "vendor quick stop fallback sent"
+                if outcome.quick_stop_succeeded
+                else "vendor quick stop fallback failed"
+            )
+            return f"feedback unavailable; {suffix}"
+        return "measured pose hold not attempted"
+
+    def _latch_stop_failure(self, outcome: _HoldOutcome) -> None:
+        """Record a stop-output failure without overwriting the stop latch."""
+        if outcome.blocked_reason == "envelope":
+            self.safety.latch(
+                ErrorCode.JOINT_LIMIT,
+                f"measured pose hold blocked by envelope: {outcome.detail}",
+            )
+        elif outcome.blocked_reason == "invalid":
+            self.safety.latch(
+                ErrorCode.STATE_STALE,
+                f"invalid stop feedback: {outcome.detail}",
+            )
+        if outcome.quick_stop_attempted and not outcome.quick_stop_succeeded:
+            self.safety.latch(
+                ErrorCode.SAFETY_FAULT,
+                "vendor quick stop fallback failed",
+            )
+        elif outcome.failed:
+            self.safety.latch(
+                ErrorCode.SAFETY_FAULT,
+                "measured pose hold writes failed",
+            )
+        elif outcome.partial:
+            self.safety.latch(
+                ErrorCode.SAFETY_FAULT,
+                "measured pose hold writes were only partially accepted",
+            )
 
     def _aborted(
         self,
@@ -559,7 +748,8 @@ class PiperTrajectoryExecutor:
     ) -> MotionResult:
         self.safety.begin_stop_hold()
         try:
-            self._hold_at_measured(0.2)
+            outcome = self._hold_at_measured(0.2)
+            self._latch_stop_failure(outcome)
             self.safety.end_motion()
             return self._result(
                 command,
@@ -588,7 +778,7 @@ class PiperTrajectoryExecutor:
         try:
             self.safety.latch(ErrorCode.MOTION_OUTCOME_UNKNOWN, message)
             if state is not None:
-                self._hold_pose_from_state(state)
+                outcome = self._hold_pose_from_state(state)
             else:
                 # A per-frame rejection without a state (e.g. the lease was
                 # released or expired mid-motion) used to go straight to the
@@ -601,13 +791,13 @@ class PiperTrajectoryExecutor:
                     fresh = self._read()
                 except MotionRejected:
                     fresh = None
-                held = (
-                    self._hold_pose_from_state(fresh)
-                    if fresh is not None
-                    else False
-                )
-                if not held:
-                    self.authority.piper_quick_stop()
+                if fresh is not None:
+                    outcome = self._hold_pose_from_state(fresh)
+                else:
+                    outcome = self._quick_stop_outcome(
+                        _HoldOutcome(feedback_available=False)
+                    )
+            self._latch_stop_failure(outcome)
             self.safety.end_motion()
             return self._result(
                 command,
@@ -1036,17 +1226,13 @@ class PiperTrajectoryExecutor:
                 ErrorCode.SAFETY_STOP_LATCHED,
                 f"software stop by {operator_id}: {reason}",
             )
-            held = self._hold_at_measured(0.5)
+            outcome = self._hold_at_measured(0.5)
+            self._latch_stop_failure(outcome)
             self.safety.end_motion()
-            message = (
-                "measured pose hold sent"
-                if held
-                else "feedback unavailable; vendor quick stop fallback"
-            )
             return StopResult(
                 accepted=True,
                 safety=self.safety.current_state(),
-                message=message,
+                message=self._stop_message(outcome),
                 requested_at=requested_at,
                 confirmation="request_accepted",
                 physical_stop="unverified",
@@ -1056,9 +1242,15 @@ class PiperTrajectoryExecutor:
             self.safety.end_stop_hold()
 
     def request_stop(self) -> bool:
-        """Abort the active trajectory and hold at the measured pose."""
+        """Abort the active trajectory and hold at the measured pose.
+
+        The return value is true only when at least one measured-pose hold
+        write was accepted. A quick-stop fallback is not a hold and therefore
+        does not make this return true; the request remains a non-latching
+        abort and does not change the safety stop latch.
+        """
         self._enter_stop_hold()
         try:
-            return self._hold_at_measured(0.3)
+            return self._hold_at_measured(0.3).held
         finally:
             self._exit_stop_hold()
