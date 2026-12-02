@@ -11,23 +11,23 @@ toolchain:
 repos:
   jcheng-interfaces:
     url: "https://github.com/JCHENG-Robotics/jcheng-interfaces"
-    version: "0.7.0"
-    tag: "v0.7.0"
-    commit: "63e21a0a70cae3044db0f245989f1b43b26dbe55"
-    contract_hash: "sha256:6919c4379548096dfa3b7e605d1ce1a79225f195e26a61b6cf1b9b14a7e2ebc0"
+    version: "0.8.0"
+    tag: "v0.8.0"
+    commit: "a88d261778b46a91b8fe7a0129bac2d1c0337a6b"
+    contract_hash: "sha256:bbaf1edc9142c928443609fb8845ef21c79d2d131cac4761ab5f24be7eb817e3"
 modules:
   jcheng-applications:
     version: "0.1.0"
     commit: "24690b774c1d45441da0e47c6d610795b88a16e8"
-    interfaces: ">=0.7,<0.8"
+    interfaces: ">=0.8,<0.9"
   jcheng-studio:
     version: "0.10.0"
     commit: "b5700179aa6eaffe324b1acd66f0f51f6e8ea1ec"
-    interfaces: ">=0.7,<0.8"
+    interfaces: ">=0.8,<0.9"
   jcheng-teleop:
     version: "0.3.0"
     commit: "c7109e1817925ab1010aadb6ae808a91a084b985"
-    interfaces: ">=0.7,<0.8"
+    interfaces: ">=0.8,<0.9"
 robot:
   name: armpi_ultra
   profile_version: "1.0.0"
