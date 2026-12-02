@@ -8,6 +8,12 @@ All notable changes to this project are documented here. Format based on
 
 ### Added
 
+- D16/D41 C++ impedance start executor (2026-12-02): header-only
+  `jcheng_rt_executor/impedance_executor.hpp` adds the `ImpedanceSink` seam and
+  `execute_impedance_start_plan()`, which calls the sink in plan order and
+  stops at the first failure with the step name. CTest `impedance_executor`
+  (fake sink; site/damping/filter/position/failure/empty cases). No SDK, RT
+  stream or motion. `docs/IMPEDANCE-EXECUTOR.md`.
 - D16/D41 C++ impedance start plan (2026-12-02): header-only
   `jcheng_rt_executor/impedance_plan.hpp` validates the 7-axis site rules
   (`confirmed`, stiffness/ceilings, damping, deviation, filter) and yields the
