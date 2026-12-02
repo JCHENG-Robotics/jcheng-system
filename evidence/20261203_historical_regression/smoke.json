@@ -1,0 +1,20 @@
+{
+  "schema": "jcheng.system.historical-regression.v1",
+  "level": "smoke",
+  "corpus_schema": "jcheng.system.historical-corpus.v1",
+  "episodes": 1,
+  "results": [
+    {
+      "episode": "k27-20260812-dualarm-123/ep_0000",
+      "session": "k27-20260812-dualarm-123",
+      "nominal": {
+        "accepted": 1432,
+        "rejected": null,
+        "terminal": "COMPLETED",
+        "bus_frames": 1432
+      }
+    }
+  ],
+  "wall_s": 0.192,
+  "corpus_manifest_sha256": "ed92e0abaf646160deaa92d75bdd2108fde45e0ce1f1c9e2539e6e4fc35fa8dd"
+}
