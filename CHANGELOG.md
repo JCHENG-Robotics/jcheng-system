@@ -8,6 +8,14 @@ All notable changes to this project are documented here. Format based on
 
 ### Added
 
+- R5 observation masks (2026-12-02): `jcheng_system_core/observation_mask.py`
+  separates `available_chains` (observed), `required_chains`, `complete`
+  (`required ⊆ available`) and `authorized_action_chains` (lease-authorized and
+  observed). `blocked_action_chains` distinguishes "not allowed" from "not
+  seen"; unknown/duplicate chains and non-arm scopes fail closed. This is the
+  internal mock for C3; `docs/OBSERVATION-MASK.md` records the proposal and the
+  rule that `complete` is not authorization. 10 tests; no contract change, no
+  runtime wiring yet.
 - D16/D41 RT impedance hardware probe (2026-12-02): optional ROKAE-only
   `rt_impedance_hold_probe` executes the repository plan/executor against the
   real RT controller, holds the current q0 for ~1 s, then `stopMove`/power off.
