@@ -222,23 +222,37 @@ class PiperChannelState:
             last_frame_at=self.last_frame_at,
         )
 
-    def oldest_required_at(self) -> float | None:
-        """Return the oldest receipt time of the required safety fields.
+    def _required_times(self, *, now: float | None = None) -> tuple[float, ...] | None:
+        """Validate and return every required feedback receipt time.
 
-        The required set is joints 1-6 plus the arm status. The gripper frame
-        is optional and is not consumed by the safety RobotState. ``None``
-        means at least one required field has never been received.
+        A single bad timestamp (missing, NaN/Inf, negative, future or an
+        invalid monotonic sample) makes the whole required set unverifiable.
+        This prevents ``min(times)`` from silently ignoring a poisoned field.
         """
+        current = time.monotonic() if now is None else float(now)
+        if not math.isfinite(current):
+            return None
         times: list[float] = []
         for name in JOINT_NAMES:
             seen = self.joint_seen_at.get(name)
             if seen is None:
                 return None
-            times.append(float(seen))
+            value = float(seen)
+            if not math.isfinite(value) or value < 0.0 or value > current:
+                return None
+            times.append(value)
         if self.status is None or self.status_at is None:
             return None
-        times.append(float(self.status_at))
-        return min(times)
+        status_at = float(self.status_at)
+        if not math.isfinite(status_at) or status_at < 0.0 or status_at > current:
+            return None
+        times.append(status_at)
+        return tuple(times)
+
+    def oldest_required_at(self, *, now: float | None = None) -> float | None:
+        """Return the oldest valid receipt time of the required safety fields."""
+        times = self._required_times(now=now)
+        return min(times) if times is not None else None
 
     def measured_at(
         self,
@@ -254,14 +268,9 @@ class PiperChannelState:
         repeated cache read never advances the measured time. ``None`` means
         missing, non-finite or future feedback.
         """
-        oldest = self.oldest_required_at()
         current = time.monotonic() if monotonic_now is None else float(monotonic_now)
-        if (
-            oldest is None
-            or not math.isfinite(oldest)
-            or not math.isfinite(current)
-            or current < oldest
-        ):
+        oldest = self.oldest_required_at(now=current)
+        if oldest is None or not math.isfinite(current) or current < oldest:
             return None
         return float(now) - (current - oldest)
 
@@ -281,12 +290,20 @@ class PiperChannelState:
         stale: list[str] = []
         for name in JOINT_NAMES:
             seen = self.joint_seen_at.get(name)
-            if seen is None or current < seen or current - seen > max_age_s:
+            if (
+                seen is None
+                or not math.isfinite(seen)
+                or seen < 0.0
+                or current < seen
+                or current - seen > max_age_s
+            ):
                 stale.append(name)
         seen = self.status_at
         if (
             self.status is None
             or seen is None
+            or not math.isfinite(seen)
+            or seen < 0.0
             or current < seen
             or current - seen > max_age_s
         ):
