@@ -74,3 +74,37 @@ wait and the measured-state wait; the RT callback remains lock/IO free.
 `test_state_receive` and `test_rt_qualification` are CTest targets in
 `jcheng_rt_executor`; both are synthetic-time tests and need no ROS, SDK or
 hardware.
+
+## D06 — bounded 1 s timing summary
+
+`RtTimingMonitor` (`rt_timing.hpp`) turns the RT callback stream into one
+non-RT summary per second:
+
+- callbacks in the window, elapsed window, measured callback Hz;
+- window maximum gap and lifetime maximum gap;
+- counts of gaps >1.5 ms, >2 ms and >5 ms;
+- maximum callback execution time;
+- `warning` and a reason (`no_callbacks`, `low_rate`, `gap_gt_5ms`,
+  `max_gap`, `ok`).
+
+The warning policy matches the field monitor: measured rate <90% of expected,
+window max gap >=2 ms, or any gap >5 ms is a warning; a window with no
+callbacks is also a warning. `poll(now_ns)` is the only place that produces a
+summary and resets the window; the callback path is lock/IO free. The caller
+appends its own queue/underrun/late-reject counters to the log line.
+
+## D07b — measured-state qualification
+
+`MeasuredStateQualification` (`measured_state_qualification.hpp`) completes the
+startup gate:
+
+1. arm it with the monotonic timestamp captured at RT start;
+2. feed it the measured-state stamp from each state sample;
+3. a sample stamped before the start boundary is the stale pre-enable sample
+   and never qualifies;
+4. if no qualifying sample arrives within 750 ms, the backend returns
+   `kNotReady` instead of publishing the arm as enabled/READY.
+
+The backend owns the 2 ms-cadence wait loop; this class owns only the
+boundary/timeout decision. If the vendor delivers a qualifying sample at the
+final read after the deadline, it still qualifies, matching the field loop.

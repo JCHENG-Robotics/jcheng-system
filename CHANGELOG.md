@@ -17,6 +17,12 @@ All notable changes to this project are documented here. Format based on
 
 ### Added
 
+- R3f timing and measured-state qualification (2026-12-02): `RtTimingMonitor`
+  produces one non-RT 1 s summary with measured callback rate, window/lifetime
+  max gap, >1.5 ms/>2 ms/>5 ms gap counts, max callback execution time and the
+  field warning policy. `MeasuredStateQualification` encodes the 750 ms
+  post-RT-start measured-state gate (a pre-boundary sample never qualifies).
+  Both are synthetic-time tested and do not start or move hardware.
 - R3f qualification primitives (2026-12-02): `StateReceiveTracker` encodes the
   field rule that a vendor state read returning 0 is not a new sample (no
   restamp, retain until stale); the read-only ROKAE backend now uses it and
