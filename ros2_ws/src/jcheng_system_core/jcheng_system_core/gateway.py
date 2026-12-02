@@ -247,7 +247,10 @@ class GatewayApp:
             state = stack.safety.reset(
                 operator_id=str(payload["operator_id"]),
                 reason=str(payload.get("reason", "")),
-                confirm_phrase=str(payload["confirm_phrase"]),
+                # Reset no longer requires the phrase by default (owner
+                # 2026-12-02); a deployment can restore the check in
+                # SafetyLimits.require_reset_confirm_phrase.
+                confirm_phrase=str(payload.get("confirm_phrase", "")),
                 contract=self._contract(payload["contract"]),
                 now=now,
                 bus_ok=not stack.hardware.bus_failed,

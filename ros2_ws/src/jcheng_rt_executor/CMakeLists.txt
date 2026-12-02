@@ -51,6 +51,12 @@ if(JCHENG_ENABLE_ROKAE)
   add_executable(rokae_readonly_probe tools/rokae_readonly_probe.cpp)
   target_link_libraries(rokae_readonly_probe PRIVATE jcheng_rt_executor_rokae)
   install(TARGETS rokae_readonly_probe DESTINATION lib/${PROJECT_NAME})
+
+  add_executable(rt_impedance_hold_probe tools/rt_impedance_hold_probe.cpp)
+  target_link_libraries(rt_impedance_hold_probe PRIVATE jcheng_rt_executor_rokae)
+  target_include_directories(rt_impedance_hold_probe PRIVATE
+    "${ROKAE_SDK_ROOT}/include" "${ROKAE_SDK_ROOT}/external" /usr/include/eigen3)
+  install(TARGETS rt_impedance_hold_probe DESTINATION lib/${PROJECT_NAME})
 endif()
 
 include(CTest)
@@ -80,6 +86,10 @@ if(BUILD_TESTING)
   add_executable(test_impedance_executor test/test_impedance_executor.cpp)
   target_link_libraries(test_impedance_executor jcheng_rt_executor_core)
   add_test(NAME impedance_executor COMMAND test_impedance_executor)
+
+  add_executable(test_rokae_impedance_sink test/test_rokae_impedance_sink.cpp)
+  target_link_libraries(test_rokae_impedance_sink jcheng_rt_executor_core)
+  add_test(NAME rokae_impedance_sink COMMAND test_rokae_impedance_sink)
 
   add_executable(test_state_receive test/test_state_receive.cpp)
   target_link_libraries(test_state_receive jcheng_rt_executor_core)

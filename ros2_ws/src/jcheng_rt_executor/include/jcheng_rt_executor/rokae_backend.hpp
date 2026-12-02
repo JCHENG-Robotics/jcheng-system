@@ -10,6 +10,7 @@
 #include <string>
 
 #include "jcheng_rt_executor/backend.hpp"
+#include "jcheng_rt_executor/impedance_plan.hpp"
 
 namespace jcheng_rt_executor {
 
@@ -29,6 +30,12 @@ class RokaeBackend final : public Backend {
   bool hold(std::string* error) override;
   bool emergency_stop() override;
   [[nodiscard]] bool healthy() const override;
+
+  // D16/D41: validate and store the impedance start plan. This does not start
+  // RT or motion; start() remains disabled in the read-only backend.
+  bool configure_impedance(const ImpedanceConfig& config, std::string* error);
+  [[nodiscard]] bool impedance_configured() const;
+  [[nodiscard]] StartPlan impedance_plan() const;
 
   [[nodiscard]] std::string diagnostics() const;
 
