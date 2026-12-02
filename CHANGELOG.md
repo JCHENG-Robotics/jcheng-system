@@ -36,6 +36,12 @@ All notable changes to this project are documented here. Format based on
   five stop terms and their mapping. Offline tests cover stop/reset
   invalidation, old-command rejection, legacy `generation=0` compatibility and
   the streaming quarantine.
+- Adopted `jcheng-interfaces` v0.8.0 (2026-12-02): `configs/contract.yaml`,
+  `locks/ecosystem.lock.yaml`, CI tag clones and docs move to
+  `v0.8.0` / `a88d261` / `sha256:bbaf1edc…`. v0.8.0 carries the R4 generation
+  and stop-kind fields. The consumer re-pin PRs are applications #29,
+  studio #33 and teleop #19; the lock keeps the previous module commits until
+  they merge, then records the new mains.
 - Adopted `jcheng-interfaces` v0.7.0 (2026-12-02): `configs/contract.yaml`,
   `locks/ecosystem.lock.yaml`, CI tag clones and docs move to
   `v0.7.0` / `63e21a0` / `sha256:6919c437…`. The lock pins the merged consumer
