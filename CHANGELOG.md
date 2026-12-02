@@ -8,6 +8,12 @@ All notable changes to this project are documented here. Format based on
 
 ### Added
 
+- R3f feedback stamp gate (2026-12-02): the executor no longer substitutes
+  `steady_now_ns()` for `JointFeedback.stamp_ns == 0`. A zero or repeated stamp
+  cannot refresh the feedback watchdog; with `require_feedback=true` the node
+  expires and reports FAULT. The read-only NRT path already used
+  `StateReceiveTracker`; this closes the same rule at the ROS boundary. Two C++
+  watchdog cases and one node test cover the regression.
 - End-effector servo foundation (2026-12-02): the PiPER gateway/executor
   accepts the additive interfaces 0.7.0 `SERVO` kind (a bounded one-tick
   joint setpoint under the `pose` profile), `jcheng_system_core/servo.py`

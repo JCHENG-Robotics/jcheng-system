@@ -31,6 +31,11 @@ The realtime backend still needs the analogous branch around
 `robot->updateRobotState(period)`: on return 0, keep the previous values but do
 not update the stamp/quality, and let the health stale gate fail closed.
 
+The ROS executor boundary follows the same rule: `JointFeedback.stamp_ns == 0`
+is "no new sample" and is ignored, not restamped with the receiver clock.
+Repeated stamps likewise cannot refresh `FeedbackWatchdog`; with
+`require_feedback=true` the node expires and publishes FAULT.
+
 ## D07 — RT startup qualification
 
 `RtQualificationGate` implements the field gate:
