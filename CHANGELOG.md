@@ -8,6 +8,12 @@ All notable changes to this project are documented here. Format based on
 
 ### Added
 
+- D16/D41 ROKAE impedance sink + backend plan storage (2026-12-02):
+  SDK-free `RokaeRtApi`/`RokaeImpedanceSink` seam, and
+  `RokaeBackend::configure_impedance()` validates/stores the site plan without
+  enabling RT. `start()` still refuses; diagnostics expose
+  `impedance_configured`/`impedance_calls`. CTest `rokae_impedance_sink`; no
+  SDK/RT/motion. `docs/ROKAE-IMPEDANCE-SINK.md`.
 - R6 CAN health and non-blocking TX (2026-12-02): `jcheng_vendor/can_health.py`
   classifies bus-off, restart, RX overflow, TX would-block, short write and
   fatal errno into `ready/degraded/bus_off/failed`. TX is gated before the

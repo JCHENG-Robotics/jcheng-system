@@ -81,6 +81,10 @@ if(BUILD_TESTING)
   target_link_libraries(test_impedance_executor jcheng_rt_executor_core)
   add_test(NAME impedance_executor COMMAND test_impedance_executor)
 
+  add_executable(test_rokae_impedance_sink test/test_rokae_impedance_sink.cpp)
+  target_link_libraries(test_rokae_impedance_sink jcheng_rt_executor_core)
+  add_test(NAME rokae_impedance_sink COMMAND test_rokae_impedance_sink)
+
   add_executable(test_state_receive test/test_state_receive.cpp)
   target_link_libraries(test_state_receive jcheng_rt_executor_core)
   add_test(NAME state_receive COMMAND test_state_receive)
