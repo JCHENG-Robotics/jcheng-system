@@ -8,6 +8,12 @@ All notable changes to this project are documented here. Format based on
 
 ### Added
 
+- D19 execution identity/recovery primitives (2026-12-02): `ExecutionId`
+  stores uint64 ids as canonical decimal TEXT (0..2^64-1) instead of SQLite
+  INTEGER, and `assess_uncertain_lease_recovery()` requires exact record/
+  execution ids, terminal + measured + quiet evidence, joint delta <=0.02 rad,
+  no other open execution and a sha256 receipt. 8 tests; not wired to
+  authority/storage yet. `docs/EXECUTION-IDENTITY.md`.
 - D16/D41 impedance profile guard (2026-12-02): `robot-profile.v2`
   `ethernet_arm` `rokae_xcore` backends now validate `joint_impedance` at load
   — `confirmed=true`, 7-axis stiffness `>0` with J1–J4=3000 / J5–J7=300 Nm/rad
@@ -27,16 +33,17 @@ All notable changes to this project are documented here. Format based on
   and yields the ordered pre-`startMove` calls. CTest `impedance_plan`;
   standalone `g++ -std=c++17 -Wall -Wextra -Werror`. No SDK, RT stream or
   motion. `docs/IMPEDANCE-PLAN.md`.
-- PiPER SERVO hardware evidence (2026-12-02): two supervised sessions on the
+- PiPER SERVO hardware evidence (2026-12-02): three supervised sessions on the
   Orin with the 0.7.0 gateway — 11/11 setpoints `COMPLETED` at 10 Hz each, the
   tick stayed `MOTION_ACTIVE`, and each operator stop latched with a
   measured-pose hold. Session 1: hold + `joint1` +0.01 rad; final
   `j1=j2=j3=0`. Session 2: hold + `joint1` +0.05 rad; final measured
-  `j1=0.049375` (target 0.05, error 0.000625 rad). The first attempt was
-  rejected `JOINT_LIMIT` before any motion (the teach pose was outside the v2
-  envelope); an operator client must clamp. L5 evidence:
-  `deploy/piper-cell/evidence/20261202_servo_minimum/`. Partial: no fused
-  target, no 10–20 Hz closed loop and no speed calibration.
+  `j1=0.049375` (target 0.05, error 0.000625 rad). Session 3: hold +
+  `joint1`/`joint2`/`joint3` 0.05/0.02/-0.02 rad; final errors <0.0005 rad per
+  joint. The first attempt was rejected `JOINT_LIMIT` before any motion (the
+  teach pose was outside the v2 envelope); an operator client must clamp. L5
+  evidence: `deploy/piper-cell/evidence/20261202_servo_minimum/`. Partial: no
+  fused target, no 10–20 Hz closed loop and no speed calibration.
 - R4 generation leases and classified stops (2026-12-02): `LeaseManager`
   binds every issued lease to the current `SafetyState` generation (initial 1)
   and rejects a lease whose generation no longer matches with the new
