@@ -17,6 +17,15 @@ All notable changes to this project are documented here. Format based on
   snapshot. 11 tests with injected socket errors; no hardware, and
   `CAN_RAW_ERR_FILTER`/kernel timestamps remain follow-ups.
   `docs/CAN-HEALTH.md`.
+
+- R5 observation masks (2026-12-02): `jcheng_system_core/observation_mask.py`
+  separates `available_chains` (observed), `required_chains`, `complete`
+  (`required ⊆ available`) and `authorized_action_chains` (lease-authorized and
+  observed). `blocked_action_chains` distinguishes "not allowed" from "not
+  seen"; unknown/duplicate chains and non-arm scopes fail closed. This is the
+  internal mock for C3; `docs/OBSERVATION-MASK.md` records the proposal and the
+  rule that `complete` is not authorization. 10 tests; no contract change, no
+  runtime wiring yet.
 - D19 execution identity/recovery primitives (2026-12-02): `ExecutionId`
   stores uint64 ids as canonical decimal TEXT (0..2^64-1) instead of SQLite
   INTEGER, and `assess_uncertain_lease_recovery()` requires exact record/
