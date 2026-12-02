@@ -42,6 +42,7 @@ class ControlledBridge(FakePiperBridge):
         self.read_release = threading.Event()
         self.read_release.set()
         self.hold_started = threading.Event()
+        self.second_hold_started = threading.Event()
         self.hold_release = threading.Event()
         self.hold_release.set()
         self.hold_targets: list[tuple[int, ...]] = []
@@ -77,6 +78,8 @@ class ControlledBridge(FakePiperBridge):
         self.hold_poses += 1
         self.hold_targets.append(tuple(int(value) for value in joints_mdeg))
         self.hold_started.set()
+        if self.hold_poses >= 2:
+            self.second_hold_started.set()
         if self.fail_hold:
             raise RuntimeError("hold write failed")
         if not self.hold_release.wait(3.0):
@@ -766,9 +769,7 @@ def test_reset_and_arm_rejected_during_aborted_hold() -> None:
 
     request = threading.Thread(target=stack.arbiter.request_stop)
     request.start()
-    deadline = time.monotonic() + 3.0
-    while bridge.hold_poses < 2 and time.monotonic() < deadline:
-        time.sleep(0.001)
+    assert bridge.second_hold_started.wait(10.0)
     assert bridge.hold_poses >= 2
 
     reset_status, reset_payload = _post(
