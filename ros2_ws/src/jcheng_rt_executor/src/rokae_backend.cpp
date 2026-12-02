@@ -39,6 +39,9 @@ struct RokaeBackend::Impl {
   std::string type;
   std::string version;
   std::string id;
+  ImpedanceConfig impedance_config{};
+  StartPlan impedance_plan{};
+  bool impedance_configured{false};
 
   bool refresh(std::string* error) {
     if (!robot) {
@@ -138,7 +141,13 @@ void RokaeBackend::disconnect() {
 }
 
 bool RokaeBackend::start(std::string* error) {
-  set_error(error, "ROKAE read-only backend: realtime start is not enabled");
+  if (impl_ && impl_->impedance_configured) {
+    set_error(error,
+              "ROKAE read-only backend: RT start is not enabled "
+              "(impedance plan is ready)");
+  } else {
+    set_error(error, "ROKAE read-only backend: realtime start is not enabled");
+  }
   return false;
 }
 
@@ -166,6 +175,37 @@ bool RokaeBackend::healthy() const {
   return impl_ && impl_->connected;
 }
 
+bool RokaeBackend::configure_impedance(const ImpedanceConfig& config,
+                                       std::string* error) {
+  if (!impl_) {
+    set_error(error, "ROKAE backend not initialised");
+    return false;
+  }
+  ImpedanceValidation validation{};
+  const StartPlan plan = build_impedance_start_plan(config, &validation);
+  if (!validation.ok) {
+    std::string message = "impedance rejected: ";
+    message += impedance_error_name(validation.error);
+    if (!validation.message.empty()) {
+      message += ": " + validation.message;
+    }
+    set_error(error, message);
+    return false;
+  }
+  impl_->impedance_config = config;
+  impl_->impedance_plan = plan;
+  impl_->impedance_configured = true;
+  return true;
+}
+
+bool RokaeBackend::impedance_configured() const {
+  return impl_ && impl_->impedance_configured;
+}
+
+StartPlan RokaeBackend::impedance_plan() const {
+  return impl_ ? impl_->impedance_plan : StartPlan{};
+}
+
 std::string RokaeBackend::diagnostics() const {
   if (!impl_) {
     return "ROKAE backend not initialised";
@@ -174,7 +214,10 @@ std::string RokaeBackend::diagnostics() const {
   return "type=" + impl_->type + " version=" + impl_->version + " id=" + impl_->id +
          " state_fresh=" + (impl_->receive_tracker.fresh(now_ns) ? "1" : "0") +
          " receive_misses=" +
-         std::to_string(impl_->receive_tracker.consecutive_misses());
+         std::to_string(impl_->receive_tracker.consecutive_misses()) +
+         " impedance_configured=" +
+         (impl_->impedance_configured ? "1" : "0") +
+         " impedance_calls=" + std::to_string(impl_->impedance_plan.calls.size());
 }
 
 }  // namespace jcheng_rt_executor
