@@ -402,6 +402,86 @@ def test_step_rejects_an_unknown_joint() -> None:
     assert bridge.enable_calls == 0
 
 
+def _servo_command(
+    profile,
+    contract,
+    lease,
+    *,
+    duration_s: float = 0.1,
+    delta_rad: float = 0.02,
+    profile_name: str = "pose",
+    key: str = "piper-servo",
+) -> MotionCommand:
+    start = [math.radians(START_DEG[name]) for name in profile.joint_names]
+    target = list(start)
+    target[0] = start[0] + delta_rad
+    return MotionCommand.from_dict(
+        {
+            "intent_id": key,
+            "idempotency_key": key,
+            "lease_id": lease.lease_id,
+            "holder": "operator",
+            "source": "servo-test",
+            "kind": "SERVO",
+            "profile": profile_name,
+            "contract": contract.version.to_dict(),
+            "joint_names": list(profile.joint_names),
+            "target_positions": target,
+            "duration_s": duration_s,
+            "max_velocity_rad_s": 0.5,
+            "verify_bus": True,
+            "require_measured_state": True,
+        }
+    )
+
+
+def test_servo_completes_with_bus_verification() -> None:
+    profile, contract, executor, bridge, lease = _setup()
+    result = executor.execute(_servo_command(profile, contract, lease))
+    assert result.outcome == "COMPLETED", result
+    assert result.bus_verified is True
+    assert bridge.enable_calls == 1
+    assert abs(bridge.joints["joint1"] - math.degrees(0.02)) < 0.2
+
+
+def test_servo_validate_accepts_a_pose_setpoint() -> None:
+    profile, contract, executor, bridge, lease = _setup()
+    report = executor.validate(_servo_command(profile, contract, lease))
+    assert report.approved is True
+    assert abs(report.duration_s - 0.1) < 1e-9
+
+
+def test_servo_rejects_a_step_beyond_the_tick_window() -> None:
+    profile, contract, executor, bridge, lease = _setup()
+    result = executor.execute(
+        _servo_command(profile, contract, lease, delta_rad=0.06, key="servo-big")
+    )
+    assert result.outcome == "REJECTED", result
+    assert result.reason_code == "STEP_LIMIT"
+    assert bridge.sent == []
+
+
+def test_servo_rejects_a_duration_outside_the_window() -> None:
+    profile, contract, executor, bridge, lease = _setup()
+    result = executor.execute(
+        _servo_command(profile, contract, lease, duration_s=0.01, key="servo-fast")
+    )
+    assert result.outcome == "REJECTED", result
+    assert result.reason_code == "DURATION_LIMIT"
+    assert bridge.sent == []
+
+
+def test_servo_rejects_a_non_pose_profile() -> None:
+    profile, contract, executor, bridge, lease = _setup()
+    result = executor.execute(
+        _servo_command(profile, contract, lease, profile_name="step",
+                       key="servo-step-profile")
+    )
+    assert result.outcome == "REJECTED", result
+    assert result.reason_code == "UNKNOWN_PROFILE"
+    assert bridge.sent == []
+
+
 def test_step_clamps_an_out_of_envelope_start() -> None:
     # A stop can leave the arm just outside the profile (j2 < 0, j3 > 0). The
     # firmware clamps such targets, so an unclamped start would make the

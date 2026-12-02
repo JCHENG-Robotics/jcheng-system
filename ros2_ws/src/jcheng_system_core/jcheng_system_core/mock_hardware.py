@@ -75,7 +75,7 @@ class MockHardwareBridge:
             trajectory = command.trajectory
             if trajectory is not None and trajectory.points:
                 self._apply_joint_targets(trajectory.joint_names, trajectory.points[-1].positions)
-        elif command.kind in ("JOINT_STEP", "HOME"):
+        elif command.kind in ("JOINT_STEP", "HOME", "SERVO"):
             names = command.joint_names or list(self.profile.joint_names)
             targets = command.target_positions or [0.0] * len(names)
             self._apply_joint_targets(names, targets)

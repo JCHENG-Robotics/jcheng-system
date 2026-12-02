@@ -57,6 +57,8 @@ TRAJECTORY_KIND = "JOINT_TRAJECTORY"
 TRAJECTORY_PROFILES = {"moveit", "fast"}
 STEP_KIND = "JOINT_STEP"
 STEP_PROFILES = {"step", "pose"}
+SERVO_KIND = "SERVO"
+SERVO_PROFILES = {"pose"}
 GRIPPER_KIND = "GRIPPER"
 GRIPPER_PROFILES = {"gripper"}
 
@@ -195,7 +197,7 @@ class PiperTrajectoryExecutor:
         not produce a target the firmware silently clamps. The safety
         supervisor has already checked the step magnitude and duration.
         """
-        if command.kind == STEP_KIND:
+        if command.kind in (STEP_KIND, SERVO_KIND):
             start = self._clamp_positions(self._positions_rad(state))
             target = list(start)
             for name, value in zip(command.joint_names, command.target_positions):
@@ -426,12 +428,20 @@ class PiperTrajectoryExecutor:
         if command.kind == STEP_KIND:
             self._check_step(command)
             return
+        if command.kind == SERVO_KIND:
+            if command.profile not in SERVO_PROFILES:
+                raise MotionRejected(
+                    ErrorCode.UNKNOWN_PROFILE,
+                    f"profile {command.profile!r} is not a servo profile",
+                )
+            self._check_step(command)
+            return
         if command.kind == GRIPPER_KIND:
             self._check_gripper(command)
             return
         raise MotionRejected(
             ErrorCode.UNKNOWN_KIND,
-            f"PiPER executor supports {TRAJECTORY_KIND}, {STEP_KIND} and {GRIPPER_KIND} only",
+            f"PiPER executor supports {TRAJECTORY_KIND}, {STEP_KIND}, {SERVO_KIND} and {GRIPPER_KIND} only",
         )
 
     def _check_gripper(self, command: MotionCommand) -> None:
@@ -608,7 +618,7 @@ class PiperTrajectoryExecutor:
             points = self._motion_points(command, state)
         except MotionRejected as exc:
             return self._rejected(command, exc.code, exc.message, self._now())
-        if command.kind == STEP_KIND:
+        if command.kind in (STEP_KIND, SERVO_KIND):
             # Start from the clamped measured pose, not the raw out-of-envelope
             # value, so the first outgoing frame and the interpolation agree
             # with what the firmware will accept.
@@ -795,11 +805,11 @@ class PiperTrajectoryExecutor:
         its own status/effort and 0x2A8 feedback.
         """
         now = self._now(now)
-        if command.kind not in (TRAJECTORY_KIND, STEP_KIND, GRIPPER_KIND):
+        if command.kind not in (TRAJECTORY_KIND, STEP_KIND, SERVO_KIND, GRIPPER_KIND):
             return self._rejected_report(
                 now,
                 ErrorCode.UNKNOWN_KIND.value,
-                f"PiPER executor supports {TRAJECTORY_KIND}, {STEP_KIND} and {GRIPPER_KIND} only",
+                f"PiPER executor supports {TRAJECTORY_KIND}, {STEP_KIND}, {SERVO_KIND} and {GRIPPER_KIND} only",
             )
         try:
             self._check_command(command)
