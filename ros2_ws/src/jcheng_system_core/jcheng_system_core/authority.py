@@ -105,7 +105,27 @@ class LeaseManager:
         self._heartbeats: dict[str, float] = {}
         self._expired: set[str] = set()
         self._revoked: set[str] = set()
+        self._stale: set[str] = set()
         self.events: list[dict[str, object]] = []
+        # R4: every lease is bound to the safety generation it was issued
+        # under. Without a source the manager keeps the pre-R4 behavior
+        # (generation 0 = "no constraint"), which is the one-minor compat path.
+        self._generation_source: Callable[[], int] | None = None
+
+    def set_generation_source(self, source: Callable[[], int] | None) -> None:
+        """Bind the safety-generation source used to fence issued leases."""
+
+        with self._lock:
+            self._generation_source = source
+            self._emit("lease_generation_source", enabled=source is not None)
+
+    def current_generation(self) -> int:
+        """Current safety generation, or 0 when no source is configured."""
+
+        source = self._generation_source
+        if source is None:
+            return 0
+        return max(0, int(source()))
 
     def _emit(self, event: str, **fields: object) -> None:
         self.events.append({"event": event, "at": self.clock.now(), **fields})
@@ -118,9 +138,37 @@ class LeaseManager:
     def _unknown_code(self, lease_id: str) -> ErrorCode:
         if lease_id in self._revoked:
             return ErrorCode.LEASE_REVOKED
+        if lease_id in self._stale:
+            return ErrorCode.LEASE_GENERATION_STALE
         if lease_id in self._expired:
             return ErrorCode.LEASE_EXPIRED
         return ErrorCode.NO_LEASE
+
+    def _prune_stale_generation(self) -> None:
+        """Drop leases bound to an older safety generation.
+
+        A stale lease has no authority left. Removing it here keeps it from
+        blocking a post-reset acquisition at the same or lower priority and
+        makes ``_unknown_code`` report the real reason on a later lookup.
+        """
+
+        current = self.current_generation()
+        if not current:
+            return
+        for lease_id, lease in list(self._leases.items()):
+            if lease.generation == current:
+                continue
+            del self._leases[lease_id]
+            self._expired.discard(lease_id)
+            self._forget(lease_id)
+            self._stale.add(lease_id)
+            self._emit(
+                "lease_generation_stale",
+                lease_id=lease_id,
+                holder=lease.holder,
+                generation=lease.generation,
+                current=current,
+            )
 
     def _forget(self, lease_id: str) -> None:
         self._heartbeats.pop(lease_id, None)
@@ -207,6 +255,7 @@ class LeaseManager:
                 )
 
         self.expire(now)
+        self._prune_stale_generation()
         for existing in list(self._leases.values()):
             if not _overlaps(existing.scope, scope):
                 continue
@@ -236,6 +285,7 @@ class LeaseManager:
             expires_at=now + int(ttl_ms) / 1000.0,
             contract=contract,
             deadman_ms=int(effective_deadman),
+            generation=self.current_generation(),
         )
         self._leases[lease.lease_id] = lease
         if lease.deadman_ms > 0:
@@ -250,6 +300,7 @@ class LeaseManager:
             holder=holder,
             scope=scope,
             deadman_ms=lease.deadman_ms,
+            generation=lease.generation,
         )
         if lease.deadman_ms == 0:
             self._emit(
@@ -284,6 +335,15 @@ class LeaseManager:
         if not lease.active(now):
             self._expire_locked(lease_id, lease)
             raise MotionRejected(ErrorCode.LEASE_EXPIRED, "lease has expired")
+        current_generation = self.current_generation()
+        if lease.generation != current_generation and (
+            lease.generation or current_generation
+        ):
+            raise MotionRejected(
+                ErrorCode.LEASE_GENERATION_STALE,
+                f"lease generation {lease.generation} does not match safety "
+                f"generation {current_generation}",
+            )
         # A holder-authenticated renewal proves holder liveness and refreshes
         # the deadman for the renewed window.
         if lease.deadman_ms > 0:
@@ -299,6 +359,7 @@ class LeaseManager:
             expires_at=now + int(ttl_ms) / 1000.0,
             contract=lease.contract,
             deadman_ms=lease.deadman_ms,
+            generation=lease.generation,
         )
         self._leases[lease_id] = renewed
         self._emit("lease_renewed", lease_id=lease_id, holder=lease.holder)
@@ -347,6 +408,14 @@ class LeaseManager:
         if not lease.active(now):
             self._expire_locked(lease_id, lease)
             raise MotionRejected(ErrorCode.LEASE_EXPIRED, "lease has expired")
+        current_generation = self.current_generation()
+        if lease.generation != current_generation and (
+            lease.generation or current_generation
+        ):
+            raise MotionRejected(
+                ErrorCode.LEASE_GENERATION_STALE,
+                "a stop or reset invalidated this lease",
+            )
         self._heartbeats[lease_id] = now
         return lease
 
@@ -421,6 +490,17 @@ class LeaseManager:
         if not lease.active(now):
             self._expire_locked(lease_id, lease)
             return LeaseCheck(False, ErrorCode.LEASE_EXPIRED.value, None, "lease has expired")
+        current_generation = self.current_generation()
+        if lease.generation != current_generation and (
+            lease.generation or current_generation
+        ):
+            return LeaseCheck(
+                False,
+                ErrorCode.LEASE_GENERATION_STALE.value,
+                lease,
+                f"lease generation {lease.generation} does not match safety "
+                f"generation {current_generation}; a stop or reset invalidated it",
+            )
         effective_require = self.require_holder if require_holder is None else bool(require_holder)
         if effective_require and (holder is None or not str(holder).strip()):
             return LeaseCheck(
@@ -458,6 +538,7 @@ class LeaseManager:
     def active(self, now: float | None = None) -> list[Lease]:
         now = self.clock.now() if now is None else now
         self.expire(now)
+        self._prune_stale_generation()
         return list(self._leases.values())
 
     @_locked
