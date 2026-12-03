@@ -1,8 +1,9 @@
 # SERVO streaming (P5) — in-process 20 Hz loop
 
-Status: **design + ROS-free loop core implemented (2026-12-03)**. Not yet
-hosted in the gateway process; no hardware run. Delivery: In progress.
-Verification: Unverified (no streaming run yet).
+Status: **implemented (2026-12-03)** — ROS-free loop core, in-process setpoint
+sink and the opt-in gateway host (`servo_stream_target`) are in main and
+mock-tested; **no 20 Hz hardware run**. Delivery: In progress.
+Verification: Unverified on hardware (mock L1 only).
 
 ## Why in-process
 

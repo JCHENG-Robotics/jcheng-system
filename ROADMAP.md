@@ -20,7 +20,19 @@
 > (one to six joints, up to 0.1 rad/s) completed 11/11 (or 6/6) setpoints with
 > per-joint errors below 0.0005 rad, and one two-view fused servo run completed
 > 100/100 setpoints at a median 5.0 Hz tick, settling at 0.84 mm / 0.16 deg
-> (one run, producer below 5 Hz). The same day added R4 generation-bound leases
+> (one run, producer below 5 Hz). On 2026-12-03 the SERVO client was hardened
+> (lease release on exit, request pacing with bounded retries, a clamp against
+> the last commanded target): the pre-fix 10 Hz run tripped `STEP_LIMIT` at tick
+> 62 (61/62), while runs 2-3 completed 300/300 setpoints on a hand-moved tray
+> with pos_err p95 8.7 / 10.7 mm. Tick p95 was 144-150 ms with the co-located
+> 10 Hz top producer and 102.2 ms without it, so the 110 ms bound holds only
+> without the co-located producer. The P5 in-process 20 Hz stream (ROS-free
+> core, in-process setpoint sink, opt-in gateway host and arm+lease helper) is
+> implemented and mock-tested; no 20 Hz hardware run exists and the P5
+> acceptance is pending. The same day added an offline historical-experience
+> regression harness, a terminal `ABORTED` for a rate-limited stream frame and
+> an operator jaw-centre offset for the grasp MVE. The 2026-12-02 wave added R4
+> generation-bound leases
 > with five classified stop kinds, stale/partial-feedback rejection in the
 > safety chain, stop-before-write ordering, stop-lifecycle guards, an optional
 > reset phrase and an out-of-envelope clamp policy for arm targets. The R3
@@ -62,6 +74,10 @@
 | ROKAE xCore read-only backend and AR5 profile | Read-only verified (2026-12-01) — NRT joint state read on both AR5 controllers, no power or motion; `start`/`push`/`hold` disabled; AR5 dual-arm profile and URDF added | `ros2_ws/src/jcheng_rt_executor/docs/ROKAE-BACKEND.md`; `configs/robots/ar5/` |
 | PiPER SERVO sessions | Verified, five supervised 10 Hz L5 sessions (2026-12-02) — 11/11 (or 6/6) setpoints `COMPLETED`, per-joint error <0.0005 rad, stop latched with a measured-pose hold | `deploy/piper-cell/evidence/20261202_servo_minimum/` |
 | Two-view fused Cartesian servo | Partially verified, one L5 run (2026-12-02) — 100/100 setpoints, median 5.0 Hz tick, settled 0.84 mm / 0.16 deg; producer <5 Hz; no grasp or repeat | `deploy/piper-cell/evidence/20261202_servo_fused/` |
+| 10 Hz live SERVO with the command clamp | Partially verified, one L5 session (2026-12-03) — runs 2-3 completed 300/300 setpoints each with pos_err p95 8.7 / 10.7 mm on a hand-moved tray; tick p95 144-150 ms with the co-located producer, 102.2 ms without; the pre-fix run tripped `STEP_LIMIT` at 61/62 | `deploy/piper-cell/evidence/20261203_servo_10hz/` |
+| P5 in-process 20 Hz SERVO stream | Complete, offline/mock (2026-12-03) — ROS-free `ServoStream` core, in-process setpoint sink, opt-in `PiperServoStreamHost` in the gateway, arm+lease helper; no 20 Hz hardware run, acceptance pending | `tests/test_servo_stream.py` (9); `tests/test_piper_servo_host.py` (10); `docs/SERVO-STREAMING.md` |
+| Historical-experience regression harness | Complete, offline/mock (2026-12-03) — smoke/regression/full levels over the external K27 corpus; mock only, not a production gate | `scripts/historical_regression.py`; `evidence/20261203_historical_regression/` |
+| Rate-limited stream frame terminal / jaw-centre offset | Complete, offline (2026-12-03) — a rate-limited streaming frame now returns `ABORTED`; `grasp_mve.py --target-offset-cell-y` is explicit and test-covered | `tests/test_stream_rate_limit_terminal.py`; `tests/test_grasp_mve.py` |
 | Safety hardening (R4 leases, freshness, stop lifecycle) | Verified, offline/mock (2026-12-02) — generation-bound leases, five stop kinds, per-field feedback validation, stop-before-write and stop-hold guards, optional reset phrase, out-of-envelope arm-target clamp | `tests/test_generation_leases.py`; `tests/test_safety_freshness.py`; `tests/test_piper_stop_safety.py`; `docs/SAFETY.md`; hardware stop latency Unverified |
 | D19 identity, R5 masks, R6 CAN health, R8 refill | Complete, offline/mock (2026-12-02) | `tests/test_execution_identity.py`, `test_observation_mask.py`, `test_can_health.py`, `test_refill*.py`; no runtime wiring |
 | ROKAE D16/D41 impedance and RT backend | Offline/read-only, gated (2026-12-02) — profile guard, start plan/executor, sink seam, RT backend behind `JCHENG_ENABLE_ROKAE_RT`; 1 s field hold only | `docs/IMPEDANCE-PLAN.md`, `IMPEDANCE-EXECUTOR.md`, `IMPEDANCE-GUARD.md`, `ROKAE-IMPEDANCE-SINK.md`, `ROKAE-RT-BACKEND.md` |
@@ -151,11 +167,13 @@ dispatch fix and C1–C5 as well.
    and the depth-target dry run are done; the next supervised step is a full
    pick/place with the confirmation phrase, stop-latency measurement and a
    verified seat. A hover is not a transport or a grasp.
-4. **Close the SERVO loop on hardware.** Five 10 Hz open-loop sessions and one
-   fused 5 Hz run exist; the fused producer averages below 5 Hz, the 2.0 deg/tick
-   probe hit `STEP_LIMIT`, and the wrist corner depth still uses the plane
-   fallback. Re-run at 1.8 deg/tick with a faster producer and record a
-   repeatability series before claiming closed-loop servo accuracy.
+4. **Close the SERVO loop on hardware.** Five 10 Hz open-loop sessions, one
+   fused 5 Hz run and the 2026-12-03 10 Hz live tracking runs exist; the tick
+   p95 is 144-150 ms with the co-located top producer (102.2 ms without it) and
+   the wrist two-view residual is 21-69 mm across poses, so the wrist stays
+   advisory and top-primary stands. Run the P5 in-process 20 Hz host on hardware
+   and record the acceptance (sustained 20 Hz >= 60 s, p95 tick <= 60 ms, zero
+   STEP_LIMIT/timeout rejections, clean stop) before claiming a closed loop.
 5. **Finish R38.** Small-range 1:1 tracking is measured; joint extremes,
    velocity/acceleration at speed and gripper direction/stroke/effort remain
    unmeasured. Keep the profile simulation-only until then.
