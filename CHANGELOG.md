@@ -6,6 +6,11 @@ All notable changes to this project are documented here. Format based on
 
 ## [Unreleased]
 
+### Changed
+
+- Refreshed `locks/ecosystem.lock.yaml` to the Wave C/D tag commits:
+  applications 0.2.0, studio 0.11.0 and teleop 0.4.0. `tools/verify_lock.py`
+  reports `LOCK OK`; interfaces stays at `v0.8.0` / `bbaf1edc...`.
 - Servo client robustness (2026-12-03): the Cartesian servo session client
   now releases its lease in the `finally`, including the exception path, so a
   crashed run no longer leaves `LEASE_CONFLICT` for the next; it paces gateway

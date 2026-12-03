@@ -17,16 +17,16 @@ repos:
     contract_hash: "sha256:bbaf1edc9142c928443609fb8845ef21c79d2d131cac4761ab5f24be7eb817e3"
 modules:
   jcheng-applications:
-    version: "0.1.0"
-    commit: "3678b75d94825d9de223fddecee3340ba2220ec3"
+    version: "0.2.0"
+    commit: "b3f1bcab2fb0de26f8cf7bc6595439d69bf48b57"
     interfaces: ">=0.8,<0.9"
   jcheng-studio:
-    version: "0.10.0"
-    commit: "4339a564771bb1efc139d02000506a933525f25c"
+    version: "0.11.0"
+    commit: "89e32efb1c13b47238f6b83f3ac4e67b1cc44ee0"
     interfaces: ">=0.8,<0.9"
   jcheng-teleop:
-    version: "0.3.0"
-    commit: "f1bf9a1d4459fcdfde12fa35eb3f95af35d53788"
+    version: "0.4.0"
+    commit: "b696eacd558ad30099eada8678c3af1b0b139c5a"
     interfaces: ">=0.8,<0.9"
 robot:
   name: armpi_ultra
