@@ -1,6 +1,6 @@
 # jcheng-system roadmap
 
-> Status: **v0.3.0-dev0** (on `jcheng-interfaces` v0.8.0) as of 2026-12-02. M4
+> Status: **v0.3.0 release candidate** (on `jcheng-interfaces` v0.8.0) as of 2026-12-03. M4
 > read-only, M5.2 core motion, M6 S13 and S17 real MoveIt, the teleop intake and
 > the test-only simulation bridge are verified on the mock/simulation. The ArmPi
 > Ultra platform is **Frozen** as of 2026-11-28 (ADR-0007), so S14 and full G8
