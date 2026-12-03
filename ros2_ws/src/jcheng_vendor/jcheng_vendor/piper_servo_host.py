@@ -165,7 +165,13 @@ class PiperServoStreamHost:
         self.last_detail = detail
         self._log(wall_now, outcome, detail)
         if outcome in (StreamOutcome.REJECTED, StreamOutcome.STOPPED):
-            self._end(detail.get("stop_reason") or str(outcome.value))
+            reason = detail.get("stop_reason") or str(outcome.value)
+            result = getattr(self._sink, "last_result", None) if self._sink else None
+            if result is not None and "refused" in reason:
+                reason = "{} [{} {}]".format(
+                    reason, getattr(result, "outcome", "?"),
+                    getattr(result, "reason_code", "?"))
+            self._end(reason)
         return outcome
 
     # -- evidence -------------------------------------------------------
@@ -206,13 +212,19 @@ class PiperServoStreamHost:
             lease_id=lease.lease_id,
             holder=self.holder,
         )
+        # Seed the clamp with the measured pose on the first session: the
+        # executor's per-setpoint STEP_LIMIT also applies to the first
+        # command, so an unclamped first step (the control law's 2 deg) is
+        # rejected at 0.05 s / 0.5 rad/s (0.025 rad).
+        seed = (self._last_command if self._last_command is not None
+                else self._state())
         self._stream = ServoStream(
             self.stream_config,
             self._compute,
             self._target,
             self._state,
             self._sink,
-            last_target=self._last_command,
+            last_target=seed,
         )
         self.sessions += 1
 
