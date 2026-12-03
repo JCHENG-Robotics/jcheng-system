@@ -1,7 +1,7 @@
 schema_version: 1
-release: "2026.12.2"
+release: "2026.12.3"
 channel: dev
-created_at: "2026-12-02T00:00:00Z"
+created_at: "2026-12-03T00:00:00Z"
 toolchain:
   ros_distro: humble
   ros_image: "ros:humble-ros-base@sha256:dfc94c85d8e01f230951b2a85ca5576e08473081c3da5fbbe8f3ab844703b9ba"
@@ -18,15 +18,15 @@ repos:
 modules:
   jcheng-applications:
     version: "0.1.0"
-    commit: "3d3821dc167a829ac42426699722efd142ff767b"
+    commit: "3678b75d94825d9de223fddecee3340ba2220ec3"
     interfaces: ">=0.8,<0.9"
   jcheng-studio:
     version: "0.10.0"
-    commit: "b1a26d6ca1f6e762f53fe850d776ae5be9022356"
+    commit: "4339a564771bb1efc139d02000506a933525f25c"
     interfaces: ">=0.8,<0.9"
   jcheng-teleop:
     version: "0.3.0"
-    commit: "9c5aaa16bdc2f416fa49534eb89b9997aefb53df"
+    commit: "f1bf9a1d4459fcdfde12fa35eb3f95af35d53788"
     interfaces: ">=0.8,<0.9"
 robot:
   name: armpi_ultra

@@ -6,6 +6,14 @@ All notable changes to this project are documented here. Format based on
 
 ## [Unreleased]
 
+### Changed
+
+- Regenerated `locks/ecosystem.lock.yaml` for the 2026-12-03 baseline: the
+  `jcheng-applications`, `jcheng-studio` and `jcheng-teleop` commits now point at
+  `origin/main` instead of older ancestors. `tools/verify_lock.py` reports
+  `LOCK OK`; no contract hash, toolchain or runtime behaviour changed.
+  (REVR-01 B-03.)
+
 ### Added
 
 - Two-view Cartesian servo client and its first fused hardware run
