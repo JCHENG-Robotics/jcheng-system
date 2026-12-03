@@ -1,11 +1,13 @@
-"""Servo client robustness: request pacing and 429 retry."""
+"""Servo client robustness: pacing, step clamp and state reuse."""
 
 import io
+import math
 import sys
 import time
 import urllib.error
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -81,3 +83,41 @@ def test_request_does_not_retry_a_403(monkeypatch):
                          '/v1/state', retries=2)
     assert raised.value.status == 403
     assert calls['count'] == 1
+
+
+def test_clamp_delta_limits_movement_against_the_last_command():
+    last = np.zeros(6)
+    target = np.full(6, math.radians(4.0))
+    clamped = session._clamp_delta(target, last, math.radians(2.5))
+    assert np.allclose(clamped, math.radians(2.5))
+
+
+def test_clamp_delta_keeps_steps_below_the_limit():
+    last = np.zeros(6)
+    target = np.full(6, math.radians(1.0))
+    clamped = session._clamp_delta(target, last, math.radians(2.5))
+    assert np.allclose(clamped, target)
+
+
+def test_clamp_delta_first_tick_is_free():
+    target = np.full(6, math.radians(4.0))
+    assert np.array_equal(
+        session._clamp_delta(target, None, math.radians(2.5)), target)
+
+
+def test_current_from_result_uses_the_bus_verified_state():
+    result = {'bus_verified': True,
+              'measured_positions': [0.25] * 6}
+    current = session._current_from_result(result, np.zeros(6))
+    assert np.allclose(current, 0.25)
+
+
+def test_current_from_result_ignores_unverified_or_short_state():
+    previous = np.zeros(6)
+    unverified = {'bus_verified': False,
+                  'measured_positions': [0.25] * 6}
+    assert np.array_equal(
+        session._current_from_result(unverified, previous), previous)
+    short = {'bus_verified': True, 'measured_positions': [0.25] * 5}
+    assert np.array_equal(
+        session._current_from_result(short, previous), previous)
