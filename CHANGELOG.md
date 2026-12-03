@@ -6,6 +6,8 @@ All notable changes to this project are documented here. Format based on
 
 ## [Unreleased]
 
+## [0.3.0] — 2026-12-03
+
 ### Changed
 
 - Regenerated `locks/ecosystem.lock.yaml` for the 2026-12-03 baseline: the

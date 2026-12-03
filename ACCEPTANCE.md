@@ -1,6 +1,6 @@
 # Acceptance report — jcheng-system
 
-> Status: **inconclusive** as of 2026-12-02 for v0.3.0-dev0 (on
+> Status: **inconclusive** as of 2026-12-02 for the v0.3.0 evidence set (on
 > `jcheng-interfaces` v0.8.0).
 > Operator: JerichoCheng. Reviewer: pending.
 > Scope: M3 mock stack, M4 read-only integration, M5.1 mock transport,

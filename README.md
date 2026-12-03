@@ -4,7 +4,7 @@
 
 The privileged runtime and system integration point for JCHENG Robotics.
 
-> Status: **Experimental** — v0.3.0-dev0 (on `jcheng-interfaces` v0.8.0) as of
+> Status: **Experimental** — v0.3.0 release candidate (on `jcheng-interfaces` v0.8.0) as of
 > 2026-12-02. M4 read-only hardware, M5.2 core motion, M6 offline
 > replay/real MoveIt plan-only, the teleop intake and the test-only domain-43
 > simulation bridge are verified on the mock/simulation. The fixed-cell PiPER X

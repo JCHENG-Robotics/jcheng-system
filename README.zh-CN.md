@@ -4,7 +4,7 @@
 
 JCHENG Robotics 的特权运行时与系统集成点。
 
-> 状态：**实验性** — v0.3.0-dev0（契约采用 `jcheng-interfaces` v0.8.0），
+> 状态：**实验性** — v0.3.0 候选（契约采用 `jcheng-interfaces` v0.8.0），
 > 截至 2026-12-02。M4 只读实机、M5.2 核心运动、M6 离线回放/真实 MoveIt
 > plan-only、teleop intake 与仅测试用域 43 仿真桥已在 mock/仿真上验证。固定单元
 > PiPER X 路径已有离线域 41 运行时与 HTTP 网关；网关已在 Orin 上以只读方式启动，
