@@ -27,6 +27,7 @@ from rclpy.node import Node
 
 from .piper_bridge import FIXED_CELL_FOLLOWER, PiperCanBridge
 from .piper_executor import PiperBridge
+from .piper_servo_host import PiperServoStreamHost
 from .piper_stack import PiperStack
 
 
@@ -46,6 +47,15 @@ class PiperGatewayNode(Node):
         self.declare_parameter("enable_motion", False)
         self.declare_parameter("evidence_path", "")
         self.declare_parameter("poll_s", 0.05)
+        # P5 in-process servo stream (opt-in): a target JSON path enables a
+        # 20 Hz loop that runs while an operator lease named by the holder
+        # owns the arm. The HTTP arm/lease and /v1/motion/stop stay the
+        # admission surface.
+        self.declare_parameter("servo_stream_target", "")
+        self.declare_parameter("servo_stream_cell", "")
+        self.declare_parameter("servo_stream_kinematics", "")
+        self.declare_parameter("servo_stream_holder", "operator")
+        self.declare_parameter("servo_stream_log", "")
 
         if not bool(self.get_parameter("enable_motion").value):
             raise RuntimeError(
@@ -79,6 +89,7 @@ class PiperGatewayNode(Node):
         self._poll_s = max(0.01, float(self.get_parameter("poll_s").value))
         self.ticker: TickThread | None = None
         self.server: GatewayServer | None = None
+        self.servo_stream: PiperServoStreamHost | None = None
         self.get_logger().info(
             "PiPER gateway configured: DISARMED, follower "
             f"{FIXED_CELL_FOLLOWER.interface}, HTTP {self._host}:{self._port}"
@@ -91,12 +102,46 @@ class PiperGatewayNode(Node):
         self.ticker.start()
         self.server = GatewayServer(self.app, self._host, self._port)
         self.server.start()
+        target = str(self.get_parameter("servo_stream_target").value or "")
+        if target:
+            cell = str(self.get_parameter("servo_stream_cell").value or "")
+            if not cell:
+                raise RuntimeError(
+                    "servo_stream_target requires servo_stream_cell")
+            kinematics = str(
+                self.get_parameter("servo_stream_kinematics").value or "")
+            if not kinematics:
+                kinematics = str(self.root / "configs" / "robots" / "piper_x"
+                                 / "kinematics.yaml")
+            holder = str(self.get_parameter("servo_stream_holder").value)
+            self.servo_stream = PiperServoStreamHost(
+                self.stack,
+                self.stack.arbiter.servo,
+                target_path=target,
+                cell_path=cell,
+                holder=holder,
+                kinematics_path=kinematics,
+                log_path=(str(self.get_parameter("servo_stream_log").value)
+                          or None),
+            )
+            self.create_timer(0.05, self._servo_stream_tick)
+            self.get_logger().info(
+                "in-process servo stream enabled: target {} holder {} "
+                "(a lease held by {} starts the 20 Hz loop)".format(
+                    target, holder, holder))
         self.get_logger().info(
             f"PiPER gateway serving on http://{self._host}:{self.server.port}; "
             "arm and lease are required before any motion"
         )
 
+    def _servo_stream_tick(self) -> None:
+        if self.servo_stream is not None:
+            self.servo_stream.tick()
+
     def stop(self) -> None:
+        if self.servo_stream is not None:
+            self.servo_stream.close()
+            self.servo_stream = None
         if self.server is not None:
             self.server.stop()
             self.server = None
