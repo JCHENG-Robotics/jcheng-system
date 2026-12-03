@@ -50,6 +50,7 @@ The privileged runtime and system integration point for JCHENG Robotics.
 | `jcheng_runtime` | M5.1 ROS transport: lease/safety/validation services, `ExecuteMotion` action, stop latch (mock); teleop and `/jcheng/intent/skill` subscribers |
 | `jcheng_vendor` | M5.2 supervised ArmPi hardware runtime (single joint/gripper, `/servo_controller`, bus verification); PiPER X CAN protocol, follower bridge, trajectory executor (`JOINT_TRAJECTORY` + `JOINT_STEP`), HTTP/DDS gateway surfaces |
 | `jcheng_moveit` | M6 S17 plan-only goal construction/validation; does not execute MoveIt |
+| `jcheng_vmr_bridge` | VMR AMR chassis: read-only telemetry + opt-in (`JCHENG_ENABLE_VMR`) gated twist executor, disabled by default; pure C++ bound/deadman guard tested on every build |
 | `jcheng_bringup` | `mock_stack`, `readonly`, `motion_mock` and `motion_vendor` launch files |
 
 ### 1.1 Deployment images and profiles

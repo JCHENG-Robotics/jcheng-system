@@ -4,8 +4,10 @@ Subscribes to ``/jcheng/intent/base`` (domain 42) with the provisional mobile
 JSON envelope ``jcheng.mobile.base_intent.v1`` and forwards it to
 ``BaseAuthority.submit`` through ``BaseIntake``. The node does not expose a
 motion service and does not fabricate a base output: the default
-``UnavailableBaseBridge`` refuses every motor-speed write until a reviewed
-base bridge exists. No launch file enables this node.
+``UnavailableBaseBridge`` refuses every write. Setting ``base_bridge=ros_twist``
+publishes bounded ``TwistStamped`` on ``exec_topic`` instead; a downstream
+executor still owns its own deadman and enable flag. No launch file enables
+this node.
 """
 
 from __future__ import annotations
@@ -34,6 +36,8 @@ from jcheng_system_core.hardware_authority import HardwareAuthority
 from jcheng_system_core.safety import SafetyLimits, SafetySupervisor
 from jcheng_system_core.timebase import Clock
 
+from .base_bridge import RosTwistBaseBridge
+
 
 def _domain_from_env() -> int | None:
     raw = os.environ.get("ROS_DOMAIN_ID")
@@ -56,10 +60,20 @@ class BaseIntakeNode(Node):
         self.declare_parameter("max_future_ns", DEFAULT_MAX_FUTURE_NS)
         self.declare_parameter("intent_timeout_ms", 200.0)
         self.declare_parameter("root", "")
+        self.declare_parameter("base_bridge", "unavailable")
+        self.declare_parameter("exec_topic", "/jcheng/base/exec")
+        self.declare_parameter("exec_frame_id", "base_link")
+        self.declare_parameter("max_base_linear_mps", 0.10)
+        self.declare_parameter("max_base_angular_rps", 0.30)
 
         enabled = bool(self.get_parameter("enabled").value)
         lease_source = str(self.get_parameter("lease_source").value)
         topic = str(self.get_parameter("topic").value)
+        bridge_name = str(self.get_parameter("base_bridge").value)
+        exec_topic = str(self.get_parameter("exec_topic").value)
+        exec_frame_id = str(self.get_parameter("exec_frame_id").value)
+        max_base_linear = float(self.get_parameter("max_base_linear_mps").value)
+        max_base_angular = float(self.get_parameter("max_base_angular_rps").value)
         required_domain = int(self.get_parameter("required_domain_id").value)
         max_age_ns = int(self.get_parameter("max_age_ns").value)
         max_future_ns = int(self.get_parameter("max_future_ns").value)
@@ -88,17 +102,41 @@ class BaseIntakeNode(Node):
         self.lease_view, self.lease_origin = resolve_lease_source(
             lease_source, shared_lease_view, self.contract.version
         )
-        # No reviewed base bridge exists yet; every write refuses rather than
-        # fabricating a duty frame. Offline tests inject a recording sink.
+        # Default stays fail-closed. `ros_twist` publishes the already-gated
+        # velocity to a scoped topic; the downstream executor must still
+        # enable itself and apply its own deadman.
+        if bridge_name == "ros_twist":
+            from geometry_msgs.msg import TwistStamped
+
+            self.exec_publisher = self.create_publisher(
+                TwistStamped, exec_topic, 10
+            )
+            bridge = RosTwistBaseBridge(
+                self.exec_publisher,
+                lambda: self.get_clock().now().to_msg(),
+                frame_id=exec_frame_id,
+            )
+            self.base_output_mode = "twist"
+        elif bridge_name == "unavailable":
+            bridge = UnavailableBaseBridge()
+            self.base_output_mode = "duty"
+        else:
+            raise ValueError(
+                f"unknown base_bridge {bridge_name!r}; "
+                "expected 'unavailable' or 'ros_twist'"
+            )
         self.hardware = HardwareAuthority(
             contract=self.contract.version,
             authority=self.lease_view,
             safety=self.safety,
             clock=self.clock,
-            bridge=UnavailableBaseBridge(),
+            bridge=bridge,
             guard=PublisherGuard(allowed={"jcheng_base"}),
             max_base_duty=max_duty,
             base_writes_enabled=True,
+            base_output_mode=self.base_output_mode,
+            max_base_linear_mps=max_base_linear,
+            max_base_angular_rps=max_base_angular,
         )
         self.intake = BaseIntake(
             clock=self.clock,
@@ -129,7 +167,7 @@ class BaseIntakeNode(Node):
                 f"base intake enabled on {topic} "
                 f"(domain={status['domain_id']}, schema={status['schema']}, "
                 f"lease_source={lease_source}/{self.lease_origin}, "
-                "base bridge=unavailable/fail-closed)"
+                f"base bridge={bridge_name}/{self.base_output_mode})"
             )
         else:
             self.get_logger().warning(

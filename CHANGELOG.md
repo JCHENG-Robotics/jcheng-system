@@ -17,8 +17,24 @@ All notable changes to this project are documented here. Format based on
   intent only; the system lease, deadman, limits and stop latch still decide.
 - `scripts/humble_ci.sh` is renamed to `scripts/ros2_ci.sh` and now runs the
   same gates in `ros:jazzy-ros-base`.
+- `HardwareAuthority` gained a `twist` base output mode next to `duty`
+  (2026-12-03): it validates the intent's `linear_x/linear_y/angular_z`
+  against `max_base_linear_mps`/`max_base_angular_rps` (tightened by
+  `duty_limit`) and calls `bridge.publish_base_twist`. `zero_base` sends a
+  zero twist in that mode. Duty mode is unchanged.
+- `jcheng_base` gained `base_bridge=unavailable|ros_twist` (default
+  `unavailable`) and publishes the gated velocity as `TwistStamped` on
+  `exec_topic` (`/jcheng/base/exec`). The node remains disabled by default.
 
 ### Added
+
+- `jcheng_vmr_bridge` (2026-12-03): VMR AMR telemetry node (odom, map pose,
+  battery, diagnostics, laser points, `map->odom->base_link` TF) and a gated
+  twist executor. The SDK nodes are opt-in via `-DJCHENG_ENABLE_VMR=ON` plus
+  `VMR_SDK_ROOT`; the pure C++ `vmr_twist_guard` (bounds + deadman) and its
+  gtest build everywhere. The executor is disabled by default, rejects
+  non-finite/over-limit/wrong-frame commands, and stops on deadman expiry or
+  shutdown. It does not validate leases; `jcheng_base` does.
 
 - R8d refill loopback (2026-12-02): `tests/test_refill_loopback.py`
   drives `RefillState` with the learning envelope dict shape and checks the
