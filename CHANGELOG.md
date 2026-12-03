@@ -6,6 +6,17 @@ All notable changes to this project are documented here. Format based on
 
 ## [Unreleased]
 
+- In-process servo stream host (2026-12-03, P5): `piper_gateway_node` can
+  host the 20 Hz loop with `servo_stream_target` (opt-in; the operator lease
+  named by `servo_stream_holder` starts it, HTTP arm/lease and
+  `/v1/motion/stop` stay the admission surface). `PiperServoStreamHost` reads
+  the target JSON seam, takes the measured state from the executor'''s
+  bus-verified `measured_positions`, runs `ServoStream` at 20 Hz and ends with
+  a latched stop on a lost lease, a latched safety, a refused setpoint or an
+  exhausted hold budget. `deploy/piper-cell/servo_stream_lease.py` is the
+  arm+lease helper (never sends a setpoint). Per-tick evidence JSONL via
+  `servo_stream_log`; runbook and acceptance in `docs/SERVO-STREAMING.md`.
+  Tests: `tests/test_piper_servo_host.py` (10).
 - SERVO streaming core (2026-12-03, P5): `jcheng_system_core.servo_stream`
   is the ROS-free 20 Hz loop core for the in-process servo path — one step per
   tick, a target-age hold (one hold command per episode), a command delta clamp

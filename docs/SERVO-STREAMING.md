@@ -81,3 +81,39 @@ measured state (in-process)  ─┼─> ServoStream.tick (20 Hz timer)
 3. Acceptance (hardware, separate per-session authorization): sustained 20 Hz
    >= 60 s, p95 tick <= 60 ms, zero STEP_LIMIT/timeout rejections, clean stop;
    evidence under `deploy/piper-cell/evidence/`.
+
+## Runbook (Orin, operator-authorized session)
+
+The loop is opt-in: without `servo_stream_target` the gateway behaves exactly
+as before.
+
+1. Sync the gateway source tree on the Orin and start it with the stream
+   parameters (the target file is the producer's existing seam):
+
+   ```bash
+   python3 -m jcheng_vendor.piper_gateway_node --ros-args \
+     -p root:=$HOME/jcheng-system-servo-20261202 \
+     -p enable_motion:=true \
+     -p evidence_path:=$HOME/jcheng-piper-servo-20261202.jsonl \
+     -p servo_stream_target:=/tmp/p4_target.json \
+     -p servo_stream_cell:=$HOME/shadow-20261202-perception/config/cell_piper_x.yaml \
+     -p servo_stream_holder:=operator \
+     -p servo_stream_log:=/tmp/servo_stream_20261203.jsonl
+   ```
+
+2. Producer: `live_fused_target.py --view top --allow-single-view --rate-hz 10
+   ... --out /tmp/p4_target.json` (camera only; it never moves the arm).
+3. Admission: `python3 deploy/piper-cell/servo_stream_lease.py
+   --token-file <token>` — arms and acquires the lease, renews it at 5 Hz.
+   The host starts on the next 50 ms tick; it logs one JSONL record per tick
+   (`outcome`, `target_age_s`, `command_delta_deg`, session/stop counters).
+4. Stop: Ctrl-C the lease helper (release → the host stops with a latched
+   hold) or `POST /v1/motion/stop`. The gateway's `stop` closes the session
+   on shutdown.
+5. Acceptance: sustained 20 Hz for >= 60 s, p95 tick <= 60 ms, zero
+   STEP_LIMIT/timeout rejections, a clean stop; record the stream JSONL and
+   the executor evidence under `deploy/piper-cell/evidence/`.
+
+The lease helper never sends a setpoint; the host never arms or leases. A
+missing lease, a latched safety, a stale target beyond the hold budget or a
+refused setpoint all end the session with a latched hold (fail closed).
