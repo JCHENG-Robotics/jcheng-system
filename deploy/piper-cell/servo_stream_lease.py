@@ -72,7 +72,9 @@ def main(argv=None) -> int:
             if args.duration_s > 0 and time.monotonic() - started >= args.duration_s:
                 break
             _request(args.url, token, "POST",
-                     f"/v1/leases/{lease_id}/renew", {"holder": args.holder})
+                     f"/v1/leases/{lease_id}/renew",
+                     {"holder": args.holder, "ttl_ms": args.ttl_ms,
+                      "contract": contract})
             time.sleep(period)
     except KeyboardInterrupt:
         pass
