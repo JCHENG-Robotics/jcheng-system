@@ -55,6 +55,17 @@ ecosystem.
   The bridge stamps at receipt and exposes `odom/loc/scan_offset_ms` in the
   `vmr_clock` diagnostic. Liveness uses receipt time, not SDK time.
 
+## Verified integration (2026-12-03, Orin, no motion)
+
+- `enabled=false` intake: synthetic envelope rejected with `DISABLED`; no
+  `/jcheng/base/exec` message at all.
+- `enabled=true`, `lease_source=none`: envelope rejected with `NO_LEASE`
+  (`STOP_LATCHED`); the only exec message was a **zero twist** stop frame.
+- `vmr_telemetry`, `vmr_base_executor` (disabled) and `jcheng_base_intake`
+  ran together on domain 42; both SDK nodes connected to the same chassis
+  RPC (`handle=0`) and all telemetry topics stayed live.
+- The executor logged `DISABLED` and made no speed-factor or twist call.
+
 ## Build
 
 CI / x86 builds the guard only:
