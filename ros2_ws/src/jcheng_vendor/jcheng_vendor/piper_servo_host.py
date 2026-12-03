@@ -61,7 +61,7 @@ class PiperServoStreamHost:
         standoff_m: float = 0.05,
         tick_s: float = 0.05,
         max_command_delta_rad: float = 0.018,
-        target_max_age_s: float = 0.25,
+        target_max_age_s: float = 0.5,
         max_missed_ticks: int = 10,
         hold_ticks_before_stop: int = 10,
         table_clearance_m: float = 0.005,
