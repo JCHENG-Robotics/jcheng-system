@@ -87,6 +87,37 @@ _RATE_LIMITER = _RateLimiter(0.0)
 _RETRY_STATUSES = (429, 502, 503, 504)
 
 
+def _clamp_delta(
+    target_positions: np.ndarray,
+    last_target: np.ndarray | None,
+    limit_rad: float,
+) -> np.ndarray:
+    """Clamp a setpoint against the last commanded target.
+
+    The gateway enforces its per-tick STEP_LIMIT against the last commanded
+    target, not the measured state. A client that builds each target from a
+    state read can exceed it when the state lags the previous command (the
+    2026-12-03 P4 run tripped 0.064 rad > 0.050). Clamping against the last
+    command makes the client's own bound authoritative.
+    """
+    if last_target is None or limit_rad <= 0.0:
+        return target_positions
+    return np.clip(target_positions, last_target - limit_rad, last_target + limit_rad)
+
+
+def _current_from_result(result: dict, previous: np.ndarray) -> np.ndarray:
+    """Use the bus-verified measured positions of a completed setpoint.
+
+    The execute response is fresher than the /v1/state relay cache and costs
+    no extra request; it keeps the control law's ``current`` within the
+    gateway's 0.5 deg completion window.
+    """
+    measured = result.get("measured_positions")
+    if result.get("bus_verified") and measured and len(measured) == len(previous):
+        return np.array([float(value) for value in measured], dtype=np.float64)
+    return previous
+
+
 def _request(
     base: str,
     token: str,
@@ -210,8 +241,18 @@ def main() -> int:
         action="store_true",
         help="re-read the target each tick (live fusion stream)",
     )
-    parser.add_argument("--state-every", type=int, default=1)
+    parser.add_argument("--state-every", type=int, default=10,
+                        help="refresh the measured joints from /v1/state every "
+                             "N ticks; other ticks reuse the bus-verified "
+                             "measured positions of the last setpoint")
     parser.add_argument("--safety-every", type=int, default=2)
+    parser.add_argument(
+        "--max-command-delta-deg",
+        type=float,
+        default=2.5,
+        help="clamp each setpoint against the last commanded target; keep "
+             "below the gateway 0.05 rad/2.86 deg STEP_LIMIT (0 disables)",
+    )
     parser.add_argument(
         "--max-requests-per-second",
         type=float,
@@ -348,6 +389,7 @@ def main() -> int:
         next_tick = time.monotonic()
         run_id = uuid.uuid4().hex[:10]
         converged_count = 0
+        last_target = None
         for tick in range(1, args.max_ticks + 1):
             if (not args.live or tick == 1
                     or (tick - 1) % max(1, args.state_every) == 0):
@@ -367,6 +409,17 @@ def main() -> int:
                 )
             except ServoRejected as error:
                 raise RuntimeError(f"control-law rejection at tick {tick}: {error}")
+            target_positions = np.asarray(step.target_positions, dtype=np.float64)
+            target_positions = _clamp_delta(
+                target_positions,
+                last_target,
+                math.radians(args.max_command_delta_deg),
+            )
+            command_delta_deg = (
+                math.degrees(float(np.max(np.abs(target_positions - last_target))))
+                if last_target is not None
+                else math.degrees(step.joint_step_rad)
+            )
             print(
                 json.dumps(
                     {
@@ -376,6 +429,7 @@ def main() -> int:
                             step.remaining_rotation_error_rad
                         ),
                         "joint_step_deg": math.degrees(step.joint_step_rad),
+                        "command_delta_deg": command_delta_deg,
                         "converged": step.converged,
                     }
                 ),
@@ -403,7 +457,7 @@ def main() -> int:
                     "profile": "pose",
                     "contract": contract,
                     "joint_names": list(profile.joint_names),
-                    "target_positions": [float(v) for v in step.target_positions],
+                    "target_positions": [float(v) for v in target_positions],
                     "duration_s": (
                         float(step.duration_s)
                         if float(step.duration_s) > 0
@@ -427,6 +481,8 @@ def main() -> int:
                         f"setpoint {tick} rejected: {result.get('outcome')} "
                         f"{result.get('reason_code')} {result.get('message')}"
                     )
+                last_target = target_positions
+                current = _current_from_result(result, current)
                 # The execute response carries the post-setpoint safety
                 # state; it is fresher than a separate /v1/safety poll and
                 # saves a gateway request per tick.

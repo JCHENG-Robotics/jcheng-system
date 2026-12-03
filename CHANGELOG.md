@@ -11,6 +11,17 @@ All notable changes to this project are documented here. Format based on
 - Refreshed `locks/ecosystem.lock.yaml` to the Wave C/D tag commits:
   applications 0.2.0, studio 0.11.0 and teleop 0.4.0. `tools/verify_lock.py`
   reports `LOCK OK`; interfaces stays at `v0.8.0` / `bbaf1edc...`.
+- Servo client step clamp (2026-12-03): each setpoint is now clamped against
+  the last *commanded* target (`--max-command-delta-deg`, default 2.5 deg,
+  below the gateway 0.05 rad STEP_LIMIT) instead of trusting the measured
+  state alone, and the next tick's `current` comes from the bus-verified
+  `measured_positions` of the execute response (`--state-every` now defaults
+  to 10, a periodic /v1/state resync). The 2026-12-03 P4 run completed 61/62
+  setpoints, then tripped `REJECTED STEP_LIMIT 0.064 rad > 0.050` at tick 62
+  when the moving target first saturated the 2 deg step: the state read lagged
+  the previous command by ~1.8 deg, so the new target landed 3.64 deg from the
+  last command. Tests: clamp bounds, no-op small steps, free first tick,
+  bus-verified state reuse.
 - Servo client robustness (2026-12-03): the Cartesian servo session client
   now releases its lease in the `finally`, including the exception path, so a
   crashed run no longer leaves `LEASE_CONFLICT` for the next; it paces gateway
