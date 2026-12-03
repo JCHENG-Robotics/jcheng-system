@@ -57,8 +57,9 @@ class FakeStack:
         self.authority = FakeAuthority()
         self.safety = FakeSafety()
         self._state = SimpleNamespace(positions=[0.0] * 6)
+        self.hardware = SimpleNamespace(state=self._hardware_state)
 
-    def state(self, now=None, **kwargs):
+    def _hardware_state(self, now=None, **kwargs):
         return self._state
 
 

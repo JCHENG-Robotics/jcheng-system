@@ -262,7 +262,7 @@ class PiperServoStreamHost:
             measured = getattr(result, "measured_positions", None)
             if measured:
                 return np.asarray(measured, dtype=np.float64)
-        return np.asarray(self.stack.state().positions, dtype=np.float64)
+        return np.asarray(self.stack.hardware.state().positions, dtype=np.float64)
 
     def _compute(self, current, target_tcp):
         if self._compute_impl is not None:
