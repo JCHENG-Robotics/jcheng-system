@@ -56,6 +56,7 @@ class PiperGatewayNode(Node):
         self.declare_parameter("servo_stream_kinematics", "")
         self.declare_parameter("servo_stream_holder", "operator")
         self.declare_parameter("servo_stream_log", "")
+        self.declare_parameter("servo_max_commands_per_second", 20)
 
         if not bool(self.get_parameter("enable_motion").value):
             raise RuntimeError(
@@ -82,6 +83,8 @@ class PiperGatewayNode(Node):
             bridge if bridge is not None else PiperCanBridge(FIXED_CELL_FOLLOWER),
             clock=self.clock,
             evidence_path=evidence_path,
+            servo_max_commands_per_second=int(
+                self.get_parameter("servo_max_commands_per_second").value),
         )
         self.app = GatewayApp(self.stack, token)
         self._host = str(self.get_parameter("host").value)

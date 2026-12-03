@@ -205,6 +205,7 @@ class PiperStack:
         settle_s: float = 0.5,
         allow_deadman_opt_out: bool = False,
         require_holder: bool = True,
+        servo_max_commands_per_second: int = 20,
     ) -> "PiperStack":
         root = Path(root)
         clock = clock or Clock()
@@ -255,6 +256,9 @@ class PiperStack:
             authority=hardware_authority,
             bridge=hardware,
             evidence=evidence,
+            # The 20 Hz in-process loop needs headroom above the default 20/s
+            # (the sliding window rejects the 21st command in any second).
+            max_commands_per_second=int(servo_max_commands_per_second),
         )
         arbiter = PiperDispatcher(trajectory=trajectory, servo=servo)
         authority.set_stop_hook(
