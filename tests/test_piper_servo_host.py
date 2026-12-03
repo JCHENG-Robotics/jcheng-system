@@ -183,7 +183,7 @@ def test_a_stale_target_holds_then_stops(tmp_path):
     old = time.time() - 10.0
     target = tmp_path / "target.json"
     os.utime(target, (old, old))
-    outcomes = [host.tick(wall_now=time.time()) for _ in range(5)]
+    outcomes = [host.tick(wall_now=time.time()) for _ in range(10)]
     assert outcomes[0] is StreamOutcome.HELD_STALE
     assert outcomes[-1] is StreamOutcome.STOPPED
     assert executor.commands == []

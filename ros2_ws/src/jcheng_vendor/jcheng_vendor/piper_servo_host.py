@@ -60,8 +60,10 @@ class PiperServoStreamHost:
         kinematics_path=None,
         standoff_m: float = 0.05,
         tick_s: float = 0.05,
-        max_command_delta_rad: float = 0.025,
+        max_command_delta_rad: float = 0.018,
         target_max_age_s: float = 0.25,
+        max_missed_ticks: int = 10,
+        hold_ticks_before_stop: int = 10,
         table_clearance_m: float = 0.005,
         chain=None,
         registry=None,
@@ -118,10 +120,18 @@ class PiperServoStreamHost:
             rotation_tolerance_rad=math.radians(1.0),
             standoff_m=float(standoff_m),
         )
+        # The executor's own per-setpoint step limit at 0.05 s is
+        # min(0.05, 0.5 rad/s * 0.05 s) = 0.025 rad and it is compared
+        # against the last MEASURED state, which lags the last command; the
+        # 0.018 rad clamp keeps ~0.007 rad of that lag as margin. The missed
+        # tick / hold budgets are wide enough for Python timer jitter on the
+        # Orin (10 x 50 ms) and still stop a real freeze.
         self.stream_config = ServoStreamConfig(
             tick_s=self.tick_s,
             target_max_age_s=float(target_max_age_s),
             max_command_delta_rad=float(max_command_delta_rad),
+            max_missed_ticks=int(max_missed_ticks),
+            hold_ticks_before_stop=int(hold_ticks_before_stop),
         )
         self._stream = None
         self._sink = None
