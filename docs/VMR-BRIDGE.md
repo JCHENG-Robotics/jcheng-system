@@ -65,6 +65,14 @@ ecosystem.
   ran together on domain 42; both SDK nodes connected to the same chassis
   RPC (`handle=0`) and all telemetry topics stayed live.
 - The executor logged `DISABLED` and made no speed-factor or twist call.
+- **Accepted path (in-process LeaseManager, no executor):** a valid envelope
+  with the gateway lease reached the exec topic as `vx=0.05` (`state=MOVING`,
+  `code=OK`); a stop produced a zero twist and `STOP_LATCHED`; after releasing
+  the lease no non-zero twist was produced. Command used:
+  `ROS_DOMAIN_ID=42 JCHENG_RUN_ACCEPT_PATH=1 python3 -m pytest -q
+  tests_ros/test_base_accept_path.py`.
+- This also exposed and fixed a real rclpy bug: the node logged acceptance and
+  rejection from one source line with two severities, which rclpy rejects.
 
 ## Build
 

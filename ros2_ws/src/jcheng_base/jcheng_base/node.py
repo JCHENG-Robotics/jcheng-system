@@ -185,13 +185,18 @@ class BaseIntakeNode(Node):
         result = self.intake.handle(message.data, receive_time_ns=time.monotonic_ns())
         if result.code != self._last_code:
             self._last_code = result.code
-            level = (
-                self.get_logger().info if result.accepted else self.get_logger().warning
-            )
-            level(
-                f"base intent {'accepted' if result.accepted else 'rejected'}: "
-                f"{result.code} state={result.state} {result.message}"
-            )
+            # Separate call sites: rclpy refuses to change a logger's severity
+            # between calls from the same source line.
+            if result.accepted:
+                self.get_logger().info(
+                    f"base intent accepted: {result.code} "
+                    f"state={result.state} {result.message}"
+                )
+            else:
+                self.get_logger().warning(
+                    f"base intent rejected: {result.code} "
+                    f"state={result.state} {result.message}"
+                )
 
     def _tick(self) -> None:
         self.intake.tick()

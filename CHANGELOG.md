@@ -35,6 +35,16 @@ All notable changes to this project are documented here. Format based on
   gtest build everywhere. The executor is disabled by default, rejects
   non-finite/over-limit/wrong-frame commands, and stops on deadman expiry or
   shutdown. It does not validate leases; `jcheng_base` does.
+- `tests_ros/test_base_accept_path.py` (2026-12-03, opt-in via
+  `JCHENG_RUN_ACCEPT_PATH=1`): injects the gateway's LeaseManager into
+  `jcheng_base`, asserts an accepted envelope reaches the exec topic as a
+  bounded twist, a stop yields a zero twist, and a released lease cannot.
+
+### Fixed
+
+- `jcheng_base` logged accepted and rejected intents from a single source line
+  with two severities; rclpy raises `Logger severity cannot be changed between
+  calls`. Split into separate call sites. Found by the accept-path probe.
 
 - R8d refill loopback (2026-12-02): `tests/test_refill_loopback.py`
   drives `RefillState` with the learning envelope dict shape and checks the
