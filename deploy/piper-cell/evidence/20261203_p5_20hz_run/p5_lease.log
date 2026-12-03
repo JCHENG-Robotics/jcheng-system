@@ -1,0 +1,3 @@
+armed: ARMED_IDLE
+lease: lease-e563eeabe59a deadman_ms: 300
+released: {'released': True}
