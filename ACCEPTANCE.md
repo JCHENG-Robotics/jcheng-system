@@ -1,6 +1,6 @@
 # Acceptance report — jcheng-system
 
-> Status: **inconclusive** as of 2026-12-02 for the v0.3.0 evidence set (on
+> Status: **inconclusive** as of 2026-12-03 for the v0.3.0 evidence set (on
 > `jcheng-interfaces` v0.8.0).
 > Operator: JerichoCheng. Reviewer: pending.
 > Scope: M3 mock stack, M4 read-only integration, M5.1 mock transport,
@@ -18,10 +18,15 @@
 > the safety-freshness/stop-lifecycle hardening, the optional reset phrase, the
 > out-of-envelope arm clamp, bounded idempotency admission, R3e3c/R3e3d/R3f and
 > the D19/R5/R6/R8 and ROKAE impedance/RT primitives (all offline/mock unless
-> the session is named as L5).
+> the session is named as L5). The 2026-12-03 additions are the 10 Hz live SERVO
+> session with the command clamp, the P5 in-process 20 Hz stream core and
+> gateway host, the offline historical-experience regression harness, the
+> terminal rate-limited stream frame and the operator jaw-centre offset
+> (offline/mock unless the L5 session is named).
 > The completed gates pass; S14/G8 execution, S7/S9, teleop hardware,
 > multi-joint trajectory execution, a repeatable supervised pick/place, stop
-> latency, the PiPER domain-41 runtime and the production streaming runtime
+> latency, the PiPER domain-41 runtime, the 20 Hz in-process stream on hardware
+> and the production streaming runtime
 > have not run on hardware, so the system acceptance is not complete.
 > No motion was sent by this documentation change.
 
@@ -44,7 +49,7 @@
 | M3 pytest | L1 | pass — 16 tests | CI `m3-mock` |
 | Gateway WebSocket `/v1/ws/state` | L2 | pass — 6 tests (mock + read-only gateways, auth, upgrade, ping) | `tests/test_gateway_ws.py` |
 | M4 offline pytest | L1 | pass — 28 tests (27 pass, 1 conditional skip) | CI `m4-readonly` |
-| Full offline pytest suite | L1 | pass — 589 tests (local run 2026-12-02) | `tests/`; `python3 -m pytest -q` |
+| Full offline pytest suite | L1 | pass — 624 tests (local run 2026-12-03) | `tests/`; `python3 -m pytest -q` |
 | ROS transport pytest suite | L1–L2 | pass — 28 passed, 2 skipped (local Jazzy, 2026-11-30; interfaces v0.5.0 built) | `tests_ros/`; `python3 -m pytest -q tests_ros` |
 | M4 read-only probe | L2 | pass — `writes=0`, measured samples > 0 | `e2e/reports/m4-readonly.json` |
 | M4 hardware read-only | L5 | pass — 30 min, 1799/1799 `measured`, `writes=0` | `jcheng-manipulation/docs/ecosystem/evidence/m4-readonly-20261123/` |
@@ -86,6 +91,10 @@
 | Optional reset phrase, out-of-envelope arm clamp | L1 | pass, offline — reset without a phrase by default; arm targets clamped, non-finite rejected, gripper limits retained; S8 scenario updated | `tests/test_safety.py`; `jcheng_testkit` S8 |
 | D19 identity, R5 masks, R6 CAN health, R8 refill | L1 | pass, offline/mock — unit-tested primitives with no runtime wiring | `tests/test_execution_identity.py`, `test_observation_mask.py`, `test_can_health.py`, `test_refill*.py` |
 | Two-view Cartesian servo (fused) | L5 | partial — 100/100 `COMPLETED`, median tick 0.1998 s (5.0 Hz), settled 0.84 mm / 0.16 deg; one run, producer average below 5 Hz, no grasp/place | `deploy/piper-cell/evidence/20261202_servo_fused/` |
+| 10 Hz live SERVO with the command clamp | L5 | partial — run 1 (pre-fix) 61/62 then `STEP_LIMIT`; runs 2-3 300/300 each, pos_err p95 8.7 / 10.7 mm, tray moved 42-68 mm/s; run 4 (producer off) 150/150 at tick p95 102.2 ms; with the co-located producer tick p95 144-150 ms, so the 110 ms bound is not met; gateway evidence writer did not append | `deploy/piper-cell/evidence/20261203_servo_10hz/` |
+| P5 in-process 20 Hz SERVO stream | L1 | pass, mock — ROS-free `ServoStream` core (9), setpoint sink, opt-in gateway host (10 lifecycle cases), arm+lease helper; no 20 Hz hardware run, acceptance pending | `tests/test_servo_stream.py`; `tests/test_piper_servo_host.py`; `docs/SERVO-STREAMING.md` |
+| Historical-experience regression harness | L1 | pass, offline/mock — smoke/regression/full levels; external K27 corpus, no DDS/device/vendor stack; not a production gate | `scripts/historical_regression.py`; `evidence/20261203_historical_regression/` |
+| Rate-limited stream frame terminal, jaw-centre offset | L1 | pass, offline — a rate-limited streaming frame completes `ABORTED`; `--target-offset-cell-y` default 0.0 with test | `tests/test_stream_rate_limit_terminal.py`; `tests/test_grasp_mve.py` |
 | Deployed gateway stop-fix check | L0 | **finding, open** — the 2026-11-30 Orin deployment copy printed 0 for `def piper_hold_pose`; redeploy/rebuild/restart required before arming | `docs/TRANSPORT-MVE-SESSION.md` |
 
 ## 3. Verified claims
@@ -302,7 +311,10 @@
 | R3e3d measured-completion and R3f gates on hardware | Synthetic/offline cases only; no hardware stream | The measured-completion and RT-qualification gates are unproven on a real controller |
 | PiPER stop latency and physical stop | The stop lifecycle is unit-tested, but no latency series or physical-stop test exists; `physical_stop=unverified` | Stop timing and the unbraked arm behaviour remain unknown |
 | D19/R5/R6/R8 runtime wiring | Primitives are unit-tested; none is connected to the runtime/arbiter | Identity, masks, CAN-health gating and refill are not enforced in production |
-| SERVO closed loop and repeatability | Five 10 Hz sessions and one fused 5 Hz run; producer below 5 Hz and one 2.0 deg/tick `STEP_LIMIT` probe | No closed-loop rate, accuracy series or repeatability claim |
+| SERVO closed loop and repeatability | Five 10 Hz sessions, one fused 5 Hz run and the two 10 Hz live tracking runs; the tick p95 is 144-150 ms with the co-located producer and the wrist metric is 21-69 mm across poses | No closed-loop rate, accuracy series or repeatability claim; the wrist stays advisory |
+| P5 20 Hz stream on hardware | Only the offline/mock core and gateway host exist; no sustained 20 Hz session has run | In-process stream timing, p95 tick and clean-stop behaviour are unproven |
+| Rate-limited stream `ABORTED` on hardware | Unit-tested only | No hardware stream has exercised the terminal path |
+| Historical regression as a production gate | Mock-only harness over an external corpus; no real device or vendor stack | It is a regression aid, not an acceptance gate |
 | R38 joint extremes, velocity/acceleration, gripper | Not measured | Profile limits stay simulation-only |
 
 ## 5. Limitations
@@ -408,6 +420,43 @@ These close SYS-001/SYS-002 (TD-0001/TD-0002) at the unit level only. The
 physical stop, stop latency, the RT loop and every D19/R5/R6/R8 runtime wiring
 remain **Unverified**, so the system acceptance stays `inconclusive`.
 
+## 5.4 Post-acceptance note — P5 in-process stream and 10 Hz live SERVO (2026-12-03)
+
+The 2026-12-03 SERVO work is **partially verified on hardware** for the 10 Hz
+HTTP client and **offline/mock only** for the in-process 20 Hz host.
+
+- `deploy/piper-cell/servo_cartesian_session.py` now releases its lease in the
+  `finally`, paces requests below the 20 req/s cap (`--max-requests-per-second`,
+  default 18) with bounded retries for `429/502/503/504`, and clamps every
+  setpoint against the last commanded target (`--max-command-delta-deg`, default
+  2.5 deg). The next tick's `current` comes from the bus-verified
+  `measured_positions`.
+- One supervised 10 Hz session on the Orin: run 1 (pre-fix) completed 61/62
+  setpoints and tripped `REJECTED STEP_LIMIT 0.064 rad > 0.050` at tick 62 when
+  the moving target first saturated the 2 deg step. Runs 2 and 3 completed
+  300/300 each with pos_err p95 8.7 / 10.7 mm while the operator moved the tray
+  at 42-68 mm/s. Run 4 (producer off) completed 150/150 at tick p50 100.0 /
+  p95 102.2 ms; with the 10 Hz top producer co-located on the Orin the tail is
+  144-150 ms, so the <= 110 ms bound is met by the client + gateway path alone
+  and **not** with the co-located producer. The gateway evidence writer did not
+  append (`evidence_id` empty); the client JSONL is the primary record.
+  Evidence: `deploy/piper-cell/evidence/20261203_servo_10hz/`.
+- The P5 core (`jcheng_system_core.servo_stream`), the in-process
+  `PiperServoStreamSink`, the opt-in `PiperServoStreamHost` and the
+  `servo_stream_lease.py` arm+lease helper are unit-tested (9 + 10 cases). The
+  host never arms or leases; it stops latched on a lost lease, a latched safety,
+  a refused setpoint or an exhausted hold budget. No 20 Hz hardware run exists
+  and the P5 acceptance (sustained 20 Hz >= 60 s, p95 tick <= 60 ms, zero
+  STEP_LIMIT/timeout rejections, clean stop) is pending.
+- Also offline/mock: the historical-experience regression harness
+  (`scripts/historical_regression.py`, smoke/regression/full over an external
+  K27 corpus, never joins DDS or opens a device), the terminal `ABORTED` result
+  for a rate-limited streaming frame, and the explicit operator jaw-centre
+  offset (`grasp_mve.py --target-offset-cell-y`, default 0.0).
+- The system acceptance stays `inconclusive` for hardware: the physical stop,
+  stop latency, the 20 Hz in-process stream and every D19/R5/R6/R8 runtime
+  wiring remain **Unverified**.
+
 ## 6. Sign-off
 
 | Role | Name | Date |
@@ -415,6 +464,7 @@ remain **Unverified**, so the system acceptance stays `inconclusive`.
 | Operator (ArmPi/M6 acceptance) | JerichoCheng | 2026-11-25 |
 | Operator (PiPER bring-up evidence) | JerichoCheng | 2026-11-29 |
 | Operator (PiPER pick/place, hover and lease-loss evidence) | JerichoCheng | 2026-12-01 |
+| Operator (10 Hz live SERVO evidence) | JerichoCheng | 2026-12-03 |
 | Reviewer | pending | — |
 
 ## 7. Machine-readable report

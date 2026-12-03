@@ -10,7 +10,7 @@ All notable changes to this project are documented here. Format based on
   host the 20 Hz loop with `servo_stream_target` (opt-in; the operator lease
   named by `servo_stream_holder` starts it, HTTP arm/lease and
   `/v1/motion/stop` stay the admission surface). `PiperServoStreamHost` reads
-  the target JSON seam, takes the measured state from the executor'''s
+  the target JSON seam, takes the measured state from the executor's
   bus-verified `measured_positions`, runs `ServoStream` at 20 Hz and ends with
   a latched stop on a lost lease, a latched safety, a refused setpoint or an
   exhausted hold budget. `deploy/piper-cell/servo_stream_lease.py` is the
@@ -25,6 +25,26 @@ All notable changes to this project are documented here. Format based on
   REJECTED/STOPPED outcomes. `docs/SERVO-STREAMING.md` records the 2026-12-03
   domain-42 data-plane map and the remaining wiring (executor sink, timer host,
   acceptance). Tests: `tests/test_servo_stream.py` (9).
+- Historical-experience regression harness (2026-12-03): `scripts/historical_regression.py`
+  and `docs/HISTORICAL-REGRESSION.md` add smoke/regression/full levels over the
+  immutable external K27 motion corpus. It runs through the ROS-free
+  `MockStack`/`MockStreamingBridge` only, keeps the 0.08 rad start-distance
+  rule, records episode ids and a manifest SHA-256 instead of raw data, and is
+  **not** a production gate. Evidence: `evidence/20261203_historical_regression/`;
+  CI fixture `tests/test_historical_regression_fixture.py`.
+- Operator jaw-centre offset for the grasp MVE (2026-12-03):
+  `deploy/piper-cell/grasp_mve.py --target-offset-cell-y` (default 0.0) exposes
+  the cell-y offset the 2026-12-02 session applied by hand to centre the jaws.
+  Default 0.0 preserves the old behaviour. Tests: `tests/test_grasp_mve.py`.
+  `docs/PIPER-MAINLINE-STATUS.md` records the mainline evidence and the open
+  blockers (no motion authorization).
+### Fixed
+
+- A rate-limited stream frame is terminal (2026-12-03): a `MotionRejected`
+  raised by the per-source rate limiter in the streaming path now completes the
+  active motion as `ABORTED` and clears it, instead of returning a soft
+  `REJECTED` that left the motion alive and let `finish()` report `COMPLETED`
+  after a command gap. Tests: `tests/test_stream_rate_limit_terminal.py`.
 ### Changed
 
 - Refreshed `locks/ecosystem.lock.yaml` to the Wave C/D tag commits:
