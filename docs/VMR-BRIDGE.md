@@ -40,7 +40,7 @@ ecosystem.
 | `/jcheng/chassis/battery` | `BatteryState` | 1 Hz |
 | `/jcheng/chassis/diagnostics` | `DiagnosticArray` | active chassis exceptions + localization + SDK stamp offsets |
 | `/jcheng/chassis/points` | `PointCloud2` | chassis processed laser points, base frame |
-| `/tf` | TFMessage | `odom -> base_link`; `map -> odom` when `publish_map_odom` |
+| `/tf` | TFMessage | `odom -> base_link`; `map -> odom` when `publish_map_odom`. Set `publish_tf:=false` when another node owns the TF tree (e.g. comparing ICP odometry with the chassis odometry). |
 
 ### Measured facts (2026-12-03)
 

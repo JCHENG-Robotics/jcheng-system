@@ -102,6 +102,7 @@ class VmrTelemetry : public rclcpp::Node {
         base_frame_ = declare_parameter<std::string>("base_frame", "base_link");
         map_frame_ = declare_parameter<std::string>("map_frame", "map");
         publish_points_ = declare_parameter<bool>("publish_points", true);
+        publish_tf_ = declare_parameter<bool>("publish_tf", true);
         publish_map_odom_ =
             declare_parameter<bool>("publish_map_odom", false);
         battery_hz_ = declare_parameter<double>("battery_hz", 1.0);
@@ -246,7 +247,8 @@ class VmrTelemetry : public rclcpp::Node {
             last_diag_ = steady_now;
         }
 
-        if (publish_map_odom_ && s.has_odom && s.has_location &&
+        if (publish_tf_ && publish_map_odom_ && s.has_odom &&
+            s.has_location &&
             s.location.status == 0) {
             const double odom_age_s =
                 std::chrono::duration<double>(steady_now - s.odom_rx).count();
@@ -286,7 +288,9 @@ class VmrTelemetry : public rclcpp::Node {
         tf.transform.translation.y = o.y;
         tf.transform.rotation.z = msg.pose.pose.orientation.z;
         tf.transform.rotation.w = msg.pose.pose.orientation.w;
-        tf_broadcaster_->sendTransform(tf);
+        if (publish_tf_) {
+            tf_broadcaster_->sendTransform(tf);
+        }
     }
 
     void publishPose(const VmrLocationInfo& l, const rclcpp::Time& stamp) {
@@ -441,6 +445,7 @@ class VmrTelemetry : public rclcpp::Node {
     std::string base_frame_;
     std::string map_frame_;
     bool publish_points_{true};
+    bool publish_tf_{true};
     bool publish_map_odom_{false};
     double battery_hz_{1.0};
     double diag_hz_{1.0};

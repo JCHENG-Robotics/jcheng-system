@@ -35,6 +35,9 @@ All notable changes to this project are documented here. Format based on
   gtest build everywhere. The executor is disabled by default, rejects
   non-finite/over-limit/wrong-frame commands, and stops on deadman expiry or
   shutdown. It does not validate leases; `jcheng_base` does.
+- `vmr_telemetry` gained `publish_tf` (default true). Setting it false keeps
+  the telemetry topics but lets another node own `odom -> base_link`, which is
+  required when comparing ICP odometry with the chassis odometry on one host.
 - `tests_ros/test_base_accept_path.py` (2026-12-03, opt-in via
   `JCHENG_RUN_ACCEPT_PATH=1`): injects the gateway's LeaseManager into
   `jcheng_base`, asserts an accepted envelope reaches the exec topic as a
