@@ -1,0 +1,4 @@
+load extensions from /home/ckw/venvs/orbbec/lib/python3.12/site-packages/extensions
+[12/03 14:35:55.355077][error][812297][SensorBase.cpp:418] [CV2F861000LH] Timestamp anomaly detected, frame: 76885836669, sensor: Depth
+[12/03 14:36:15.306840][error][812297][SensorBase.cpp:418] [CV2F861000LH] Timestamp anomaly detected, frame: 76905788520, sensor: Depth
+[12/03 14:36:32.061277][error][812297][SensorBase.cpp:418] [CV2F861000LH] Timestamp anomaly detected, frame: 76922542746, sensor: Depth

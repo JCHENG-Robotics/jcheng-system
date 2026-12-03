@@ -1,0 +1,3 @@
+[INFO] [1796279649.088461270] [jcheng_piper_gateway]: PiPER gateway configured: DISARMED, follower can_follower1, HTTP 127.0.0.1:8768
+[INFO] [1796279649.110313825] [jcheng_piper_gateway]: in-process servo stream enabled: target /tmp/p4_target.json holder operator (a lease held by operator starts the 20 Hz loop)
+[INFO] [1796279649.111005508] [jcheng_piper_gateway]: PiPER gateway serving on http://127.0.0.1:8768; arm and lease are required before any motion
