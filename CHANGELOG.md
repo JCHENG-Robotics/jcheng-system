@@ -6,6 +6,14 @@ All notable changes to this project are documented here. Format based on
 
 ## [Unreleased]
 
+- SERVO streaming core (2026-12-03, P5): `jcheng_system_core.servo_stream`
+  is the ROS-free 20 Hz loop core for the in-process servo path — one step per
+  tick, a target-age hold (one hold command per episode), a command delta clamp
+  against the last commanded target (0.025 rad = the executor step at 0.05 s /
+  0.5 rad/s, so the gateway STEP_LIMIT cannot be tripped), and fail-closed
+  REJECTED/STOPPED outcomes. `docs/SERVO-STREAMING.md` records the 2026-12-03
+  domain-42 data-plane map and the remaining wiring (executor sink, timer host,
+  acceptance). Tests: `tests/test_servo_stream.py` (9).
 ### Changed
 
 - Refreshed `locks/ecosystem.lock.yaml` to the Wave C/D tag commits:
