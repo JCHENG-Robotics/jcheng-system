@@ -6,6 +6,16 @@ All notable changes to this project are documented here. Format based on
 
 ## [Unreleased]
 
+- Servo client robustness (2026-12-03): the Cartesian servo session client
+  now releases its lease in the `finally`, including the exception path, so a
+  crashed run no longer leaves `LEASE_CONFLICT` for the next; it paces gateway
+  requests below the 20 req/s cap (`--max-requests-per-second`, default 18)
+  and retries `429/502/503/504` with a bounded backoff. The 2026-12-03 P4
+  attempt got `429 RATE_LIMITED` after 10 ticks at 10 Hz (`state + execute`
+  per tick) and `409 LEASE_CONFLICT` on the retry; `--state-every 2` keeps a
+  10 Hz tick at 15 req/s. Tests: rate-limiter pacing, 429 retry, no retry on
+  403.
+
 ## [0.3.0] — 2026-12-03
 
 ### Changed

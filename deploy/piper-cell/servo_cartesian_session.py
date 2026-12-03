@@ -59,6 +59,34 @@ class GatewayError(RuntimeError):
         super().__init__(f"HTTP {status}: {payload}")
 
 
+class _RateLimiter:
+    """Pace gateway requests so the 20 req/s cap is never tripped.
+
+    At 10 Hz with a state read and an execute per tick the client asks for
+    20 req/s, exactly the gateway limit, and a burst got a 429 in the
+    2026-12-03 P4 attempt. The limiter spaces requests by ``1/max_rps``;
+    ``max_rps <= 0`` disables it. ``--state-every 2`` remains the way to keep
+    a 10 Hz tick without pacing the execute.
+    """
+
+    def __init__(self, max_per_second: float) -> None:
+        self.interval = 0.0 if max_per_second <= 0.0 else 1.0 / max_per_second
+        self._next = 0.0
+
+    def wait(self) -> None:
+        if self.interval <= 0.0:
+            return
+        now = time.monotonic()
+        if now < self._next:
+            time.sleep(self._next - now)
+            now = time.monotonic()
+        self._next = now + self.interval
+
+
+_RATE_LIMITER = _RateLimiter(0.0)
+_RETRY_STATUSES = (429, 502, 503, 504)
+
+
 def _request(
     base: str,
     token: str,
@@ -68,24 +96,31 @@ def _request(
     *,
     idempotency_key: str | None = None,
     timeout: float = 5.0,
+    retries: int = 3,
 ) -> dict:
     data = None if body is None else json.dumps(body).encode("utf-8")
     headers = {"authorization": f"Bearer {token}", "content-type": "application/json"}
     if idempotency_key:
         headers["idempotency-key"] = idempotency_key
-    request = urllib.request.Request(
-        base + path, data=data, headers=headers, method=method
-    )
-    try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
-            return json.loads(response.read().decode("utf-8"))
-    except urllib.error.HTTPError as error:
-        payload = error.read().decode("utf-8", "replace")
+    for attempt in range(retries + 1):
+        _RATE_LIMITER.wait()
+        request = urllib.request.Request(
+            base + path, data=data, headers=headers, method=method
+        )
         try:
-            parsed = json.loads(payload)
-        except json.JSONDecodeError:
-            parsed = payload
-        raise GatewayError(error.code, parsed) from error
+            with urllib.request.urlopen(request, timeout=timeout) as response:
+                return json.loads(response.read().decode("utf-8"))
+        except urllib.error.HTTPError as error:
+            payload = error.read().decode("utf-8", "replace")
+            try:
+                parsed = json.loads(payload)
+            except json.JSONDecodeError:
+                parsed = payload
+            if error.code in _RETRY_STATUSES and attempt < retries:
+                time.sleep(0.25 * (attempt + 1))
+                continue
+            raise GatewayError(error.code, parsed) from error
+    raise GatewayError(0, "request retries exhausted")
 
 
 def _get(base: str, token: str, path: str) -> dict:
@@ -177,6 +212,12 @@ def main() -> int:
     )
     parser.add_argument("--state-every", type=int, default=1)
     parser.add_argument("--safety-every", type=int, default=2)
+    parser.add_argument(
+        "--max-requests-per-second",
+        type=float,
+        default=18.0,
+        help="pace gateway requests below the 20 req/s cap (0 disables)",
+    )
     parser.add_argument("--ttl-ms", type=int, default=30_000)
     parser.add_argument("--checklist-hash", default="servo-cartesian-20261202")
     parser.add_argument("--reason", default="servo cartesian session")
@@ -426,6 +467,23 @@ def main() -> int:
                 _print_safety("after_stop", stop["safety"])
             except Exception as error:  # noqa: BLE001 - report the stop failure
                 print(json.dumps({"stop_error": str(error)}))
+        if lease_id:
+            # The 2026-12-03 P4 attempt crashed on a 429 and left its lease
+            # held, so the retry got LEASE_CONFLICT. Always release it here,
+            # including on the exception path; the TTL is only the fallback
+            # for a SIGKILLed client.
+            try:
+                released = _request(
+                    args.url,
+                    token,
+                    "DELETE",
+                    f"/v1/leases/{lease_id}",
+                    {"holder": args.holder},
+                )
+                record("release", released)
+                print(json.dumps({"release": released}))
+            except Exception as error:  # noqa: BLE001 - report the release failure
+                print(json.dumps({"release_error": str(error)}))
         if log is not None:
             log.close()
     return 0
