@@ -166,14 +166,15 @@ HTTP/CLI client
 
 ## 3. 依赖
 
-- 机器人：ROS 2 Humble；本机可用 Jazzy 构建。
-- Python ≥ 3.10、`pytest`、`PyYAML`。
+- 运行基线：Ubuntu 24.04 上的 ROS 2 Jazzy（2026-12-02 起）。旧 ArmPi Ultra 的
+  Humble 容器已冻结，不再是支持目标。
+- Python ≥ 3.12、`pytest`、`PyYAML`。
 - Mock 与只读离线路径不需要硬件；vendor 路径需要机器人与单独授权。
 
 ## 4. 快速开始
 
 ```bash
-source /opt/ros/humble/setup.bash
+source /opt/ros/jazzy/setup.bash
 colcon build --base-paths ros2_ws/src
 source install/setup.bash
 
