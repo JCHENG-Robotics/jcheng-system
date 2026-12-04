@@ -1,7 +1,9 @@
 """Read-only VMR chassis telemetry launch (domain 42).
 
-Publishes odometry, map pose, battery, diagnostics, laser points and the TF
-chain. It never calls a motion API.
+Publishes odometry, map pose, battery, diagnostics and laser points. It does
+NOT publish TF by default: the mobile stack (ICP odometry + slam_toolbox) owns
+`odom -> base_link` and `map -> odom` in the chosen architecture. It never
+calls a motion API and never runs the chassis's own navigation.
 """
 
 from launch import LaunchDescription
@@ -26,7 +28,10 @@ def generate_launch_description() -> LaunchDescription:
             parameters=[{
                 'ip': ip,
                 'port': ParameterValue(port, value_type=int),
-                'publish_map_odom': True,
+                # Mobile owns the TF tree on this robot; the chassis pose is
+                # published as a topic for cross-check only.
+                'publish_tf': False,
+                'publish_map_odom': False,
             }],
         ),
     ])

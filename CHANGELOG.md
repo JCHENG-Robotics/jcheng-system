@@ -25,6 +25,11 @@ All notable changes to this project are documented here. Format based on
 - `jcheng_base` gained `base_bridge=unavailable|ros_twist` (default
   `unavailable`) and publishes the gated velocity as `TwistStamped` on
   `exec_topic` (`/jcheng/base/exec`). The node remains disabled by default.
+- Owner decision 2026-12-04: mobile owns Nav2 and the TF tree on the Ti5/VMR;
+  the chassis is the executor and its own map navigation is not used for
+  autonomous goals. `vmr_telemetry.launch.py` now defaults to
+  `publish_tf=false` and `publish_map_odom=false`; the chassis pose remains a
+  read-only cross-check topic.
 
 ### Added
 

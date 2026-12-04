@@ -7,6 +7,15 @@ The VMR chassis is reached over network RPC (`10.51.129.34:9000`), not CAN.
 The bridge is the system-layer adapter between that RPC surface and the
 ecosystem.
 
+## Navigation authority (2026-12-04)
+
+The owner chose **mobile-owned navigation**: the M10 + ICP/SLAM/Nav2 on the
+Orin plan and publish base intent; the VMR chassis is the executor. The
+chassis's own map navigation is not used for autonomous goals, and its
+localization is a read-only cross-check topic. The SG1-SG4 safety scanner
+inputs remain the chassis's low-level safety layer. Telemetry therefore does
+not publish TF; `mobile_nav.launch.py` owns `map -> odom -> base_link`.
+
 ## Authority chain
 
 ```text
@@ -40,7 +49,7 @@ ecosystem.
 | `/jcheng/chassis/battery` | `BatteryState` | 1 Hz |
 | `/jcheng/chassis/diagnostics` | `DiagnosticArray` | active chassis exceptions + localization + SDK stamp offsets |
 | `/jcheng/chassis/points` | `PointCloud2` | chassis processed laser points, base frame |
-| `/tf` | TFMessage | `odom -> base_link`; `map -> odom` when `publish_map_odom`. Set `publish_tf:=false` when another node owns the TF tree (e.g. comparing ICP odometry with the chassis odometry). |
+| `/tf` | TFMessage | **Not published by the telemetry launch**: mobile owns the TF tree. Only appears if `publish_tf`/`publish_map_odom` are enabled explicitly for a standalone comparison. |
 
 ### Measured facts (2026-12-03)
 
