@@ -42,6 +42,13 @@
 - `/joint_states`/缓存语义在真实系统中标 `commanded`；M3 使用 `truth=measured`。
 - `COMPLETED` 必须有总线确认（底盘 `open_loop` 除外）。
 - 读失败/超时：`UNKNOWN` 锁存。
+- **到位容差（settle tolerance）是参数，不是常量。**
+  `PiperTrajectoryExecutor.tolerance_deg` 默认 **0.5°**（评审值），网关用
+  `-p settle_tolerance_deg:=` 覆盖；非正值直接拒绝。它判定的是「关节是否
+  到达指令」，不是碰撞检测。
+  证据（2026-12-02/04，PiPER X）：0.5° 在 j5 慢速段误报 1.17°、扫描给 1.00°；
+  会话本地 0.8° 仍在一次下降里以 **0.84°（TCP 仅差 0.28 mm）**判 `UNKNOWN`。
+  因此现场放宽容差必须带自己的实测证据，且默认值保持 0.5 不变。
 
 ## 5. 停止
 
