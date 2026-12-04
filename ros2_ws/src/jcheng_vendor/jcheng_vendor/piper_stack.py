@@ -203,9 +203,12 @@ class PiperStack:
         clock: Clock | None = None,
         evidence_path: str | Path | None = None,
         settle_s: float = 0.5,
+        settle_tolerance_deg: float = 0.5,
         allow_deadman_opt_out: bool = False,
         require_holder: bool = True,
     ) -> "PiperStack":
+        if settle_tolerance_deg <= 0.0:
+            raise ValueError("settle_tolerance_deg must be positive")
         root = Path(root)
         clock = clock or Clock()
         profile = RobotProfile.from_file(
@@ -246,6 +249,7 @@ class PiperStack:
             bridge=hardware,
             evidence=evidence,
             settle_s=settle_s,
+            tolerance_deg=settle_tolerance_deg,
         )
         servo = PiperServoExecutor(
             profile=profile,

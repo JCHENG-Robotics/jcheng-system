@@ -47,6 +47,10 @@ class PiperGatewayNode(Node):
         self.declare_parameter("enable_motion", False)
         self.declare_parameter("evidence_path", "")
         self.declare_parameter("poll_s", 0.05)
+        # "Did the arm reach the commanded pose?" tolerance, in degrees. The
+        # deployment default stays the reviewed 0.5; a site raises it only with
+        # evidence (see docs/SAFETY.md, settle tolerance).
+        self.declare_parameter("settle_tolerance_deg", 0.5)
         # P5 in-process servo stream (opt-in): a target JSON path enables a
         # 20 Hz loop that runs while an operator lease named by the holder
         # owns the arm. The HTTP arm/lease and /v1/motion/stop stay the
@@ -82,6 +86,9 @@ class PiperGatewayNode(Node):
             bridge if bridge is not None else PiperCanBridge(FIXED_CELL_FOLLOWER),
             clock=self.clock,
             evidence_path=evidence_path,
+            settle_tolerance_deg=float(
+                self.get_parameter("settle_tolerance_deg").value
+            ),
         )
         self.app = GatewayApp(self.stack, token)
         self._host = str(self.get_parameter("host").value)
