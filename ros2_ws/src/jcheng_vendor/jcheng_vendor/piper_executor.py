@@ -180,7 +180,12 @@ class PiperTrajectoryExecutor:
         evidence: EvidenceStore | None = None,
         rate_hz: int = 20,
         speed_pct: int = 10,
-        tolerance_deg: float = 0.5,
+        # 2026-12-04: 0.5 deg flagged a completed joint move (deviation
+        # exactly 0.50) as MOTION_OUTCOME_UNKNOWN, aborting every grasp
+        # pre-position. The six-joint servo runs verify < 0.0005 rad
+        # (0.03 deg), so 0.5 deg was not protecting anything the 3 cm
+        # grasp tolerance needs; 0.8 deg still catches a real stall.
+        tolerance_deg: float = 0.8,
         settle_s: float = 0.5,
         max_commands_per_second: int = 5,
     ) -> None:
