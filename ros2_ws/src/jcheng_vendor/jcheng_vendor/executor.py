@@ -21,6 +21,7 @@ from jcheng_system_core.errors import ErrorCode, MotionRejected
 from jcheng_system_core.evidence import EvidenceStore
 from jcheng_system_core.guard import PublisherGuard
 from jcheng_system_core.hardware_authority import HardwareAuthority
+from jcheng_system_core.idempotency import IdempotencyCache
 from jcheng_system_core.models import (
     ContractVersion,
     MotionCommand,
@@ -105,7 +106,10 @@ class HardwareExecutor:
         self._active_lock = threading.Lock()
         self._active: MotionCommand | None = None
         self._stop_event = threading.Event()
-        self._idempotency: dict[str, tuple[str, MotionResult]] = {}
+        self._idempotency = IdempotencyCache()
+        self._active_payload_hash: str | None = None
+        self._active_idempotency_key: str | None = None
+        self.evidence_failures: list[dict[str, str]] = []
         self._rates: dict[str, deque[float]] = defaultdict(deque)
         self._evidence_lock = threading.Lock()
         self.last_stop_latency_ms: float | None = None
@@ -174,12 +178,39 @@ class HardwareExecutor:
             calibration_invalidated=False,
             completed_at=now,
         )
-        with self._evidence_lock:
-            result.evidence_id = self.evidence.record_motion(
-                command, report, result, operator="operator"
-            )
-        self._idempotency[command.idempotency_key] = (command.payload_hash(), result)
+        # Terminal first: evidence failure must not leave an executed request
+        # In Progress or rewrite the determined outcome.
+        payload_hash = self._active_payload_hash or command.payload_hash()
+        idempotency_key = self._active_idempotency_key or command.idempotency_key
+        self._idempotency.complete(idempotency_key, payload_hash, result)
+        self._record_motion_evidence(command, report, result)
         return result
+
+    def _record_motion_evidence(
+        self, command: MotionCommand, report: Any, result: MotionResult
+    ) -> None:
+        try:
+            with self._evidence_lock:
+                result.evidence_id = self.evidence.record_motion(
+                    command, report, result, operator="operator"
+                )
+        except Exception as exc:  # noqa: BLE001 - evidence must not mask result
+            self.evidence_failures.append(
+                {
+                    "intent_id": command.intent_id,
+                    "outcome": result.outcome,
+                    "error": str(exc),
+                }
+            )
+            try:
+                self.evidence.record_event(
+                    "evidence_write_failed",
+                    intent_id=command.intent_id,
+                    outcome=result.outcome,
+                    error=str(exc),
+                )
+            except Exception:  # noqa: BLE001 - best-effort observability
+                pass
 
     # ---- validation ----
 
@@ -203,44 +234,98 @@ class HardwareExecutor:
 
     # ---- execution ----
 
+    def _admit_locked(
+        self,
+        command: MotionCommand,
+        now: float,
+        idempotency_key: str,
+        payload_hash: str,
+    ) -> tuple[Any | None, MotionResult | None]:
+        """Admit execution while holding ``_active_lock``.
+
+        Returns ``(report, None)`` when admitted, or ``(None, result)`` when the
+        request is rejected/terminal. Rejections before any protected write
+        cancel the idempotency entry.
+        """
+        admission = self._idempotency.admit(idempotency_key, payload_hash)
+        if admission.status == "conflict":
+            return None, self._rejected(
+                command,
+                ErrorCode.IDEMPOTENCY_CONFLICT.value,
+                "idempotency key reused with a different payload",
+                now,
+            )
+        if admission.status == "terminal":
+            return None, admission.result
+        if admission.status == "in_progress":
+            return None, self._rejected(
+                command,
+                ErrorCode.MOTION_BUSY.value,
+                "idempotent request is already in progress",
+                now,
+            )
+        if admission.status == "full":
+            return None, self._rejected(
+                command,
+                ErrorCode.MOTION_BUSY.value,
+                "idempotency capacity exhausted; existing keys remain queryable, "
+                "new keys unavailable until executor restart",
+                now,
+            )
+        if self._active is not None:
+            self._idempotency.cancel(idempotency_key, payload_hash)
+            return None, self._rejected(
+                command,
+                ErrorCode.MOTION_BUSY.value,
+                "another motion is active",
+                now,
+            )
+        try:
+            self._rate_limit(command.source, now)
+        except MotionRejected as exc:
+            self._idempotency.cancel(idempotency_key, payload_hash)
+            return None, self._rejected(command, exc.code, exc.message, now)
+        try:
+            report = self.validate(command, now)
+        except Exception:
+            # Validation precedes every protected write; safe to cancel.
+            self._idempotency.cancel(idempotency_key, payload_hash)
+            raise
+        if not report.approved:
+            self._idempotency.cancel(idempotency_key, payload_hash)
+            return None, self._rejected(
+                command,
+                report.reason_code,
+                report.violations[0] if report.violations else "validation failed",
+                now,
+            )
+        try:
+            self._check_kind(command)
+        except MotionRejected as exc:
+            self._idempotency.cancel(idempotency_key, payload_hash)
+            return None, self._rejected(command, exc.code, exc.message, now)
+        try:
+            self.safety.begin_motion()
+        except MotionRejected as exc:
+            self._idempotency.cancel(idempotency_key, payload_hash)
+            return None, self._rejected(command, exc.code, exc.message, now)
+        self._active = command
+        self._active_payload_hash = payload_hash
+        self._active_idempotency_key = idempotency_key
+        self._stop_event.clear()
+        return report, None
+
     def execute(self, command: MotionCommand, now: float | None = None) -> MotionResult:
         now = self._now(now)
-        cached = self._idempotency.get(command.idempotency_key)
-        if cached is not None:
-            cached_hash, result = cached
-            if cached_hash != command.payload_hash():
-                return self._rejected(
-                    command,
-                    ErrorCode.IDEMPOTENCY_CONFLICT.value,
-                    "idempotency key reused with a different payload",
-                    now,
-                )
-            return result
+        payload_hash = command.payload_hash()
+        idempotency_key = command.idempotency_key
+        report: Any | None = None
         with self._active_lock:
-            if self._active is not None:
-                return self._rejected(command, ErrorCode.MOTION_BUSY.value, "another motion is active", now)
-            try:
-                self._rate_limit(command.source, now)
-            except MotionRejected as exc:
-                return self._rejected(command, exc.code, exc.message, now)
-            report = self.validate(command, now)
-            if not report.approved:
-                return self._rejected(
-                    command,
-                    report.reason_code,
-                    report.violations[0] if report.violations else "validation failed",
-                    now,
-                )
-            try:
-                self._check_kind(command)
-            except MotionRejected as exc:
-                return self._rejected(command, exc.code, exc.message, now)
-            try:
-                self.safety.begin_motion()
-            except MotionRejected as exc:
-                return self._rejected(command, exc.code, exc.message, now)
-            self._active = command
-            self._stop_event.clear()
+            report, rejected = self._admit_locked(
+                command, now, idempotency_key, payload_hash
+            )
+            if rejected is not None:
+                return rejected
 
         try:
             duration = float(command.duration_s or 2.0)
@@ -400,9 +485,51 @@ class HardwareExecutor:
                 bus_verified=True,
                 measured_positions=list(sample.state.positions),
             )
+        except Exception as exc:
+            if self._idempotency.in_progress(
+                idempotency_key, payload_hash
+            ):
+                self.safety.latch(ErrorCode.MOTION_OUTCOME_UNKNOWN, str(exc))
+                try:
+                    self.hardware_authority.hold_arm()
+                except Exception:  # noqa: BLE001 - best-effort stop
+                    pass
+                try:
+                    self.safety.end_motion()
+                    self._complete(
+                        command,
+                        report,
+                        self.clock.now(),
+                        outcome="UNKNOWN",
+                        code=ErrorCode.MOTION_OUTCOME_UNKNOWN.value,
+                        message=f"unhandled execution error: {exc}",
+                        bus_verified=False,
+                        measured_positions=list(self.bridge.state().positions),
+                    )
+                except Exception:
+                    # Last-resort terminal write; never leave a possibly
+                    # executed request In Progress.
+                    self._idempotency.complete(
+                        idempotency_key,
+                        payload_hash,
+                        MotionResult(
+                            intent_id=command.intent_id,
+                            outcome="UNKNOWN",
+                            reason_code=ErrorCode.MOTION_OUTCOME_UNKNOWN.value,
+                            message=f"unhandled execution error: {exc}",
+                            safety=self.safety.current_state(),
+                            measured_positions=[],
+                            bus_verified=False,
+                            calibration_invalidated=False,
+                            completed_at=self.clock.now(),
+                        ),
+                    )
+            raise
         finally:
             with self._active_lock:
                 self._active = None
+                self._active_payload_hash = None
+                self._active_idempotency_key = None
 
     def _target_joint_name(self, command: MotionCommand) -> str:
         if command.kind == "JOINT_STEP":

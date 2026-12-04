@@ -1,6 +1,6 @@
 # jcheng-system roadmap
 
-> Status: **v0.3.0-dev0** (on `jcheng-interfaces` v0.8.0) as of 2026-12-02. M4
+> Status: **v0.3.0 release candidate** (on `jcheng-interfaces` v0.8.0) as of 2026-12-03. M4
 > read-only, M5.2 core motion, M6 S13 and S17 real MoveIt, the teleop intake and
 > the test-only simulation bridge are verified on the mock/simulation. The ArmPi
 > Ultra platform is **Frozen** as of 2026-11-28 (ADR-0007), so S14 and full G8
@@ -16,10 +16,33 @@
 > intake, the domain-42 state relay and the Cartesian planner/transport MVE
 > client are implemented and mock/local-Jazzy tested but not deployed. The PiPER
 > `JOINT_STEP` executor is mock-verified and one supervised 3.0 s step completed
-> with bus verification. The R3 streaming executor is offline-only, the ROKAE
-> xCore AR5 backend is read-only, and the AR5 dual-arm profile is a description,
-> not a motion authorization. Teleop hardware and the S7/S9 residuals remain
-> unverified.
+> with bus verification. On 2026-12-02 five supervised 10 Hz SERVO sessions
+> (one to six joints, up to 0.1 rad/s) completed 11/11 (or 6/6) setpoints with
+> per-joint errors below 0.0005 rad, and one two-view fused servo run completed
+> 100/100 setpoints at a median 5.0 Hz tick, settling at 0.84 mm / 0.16 deg
+> (one run, producer below 5 Hz). On 2026-12-03 the SERVO client was hardened
+> (lease release on exit, request pacing with bounded retries, a clamp against
+> the last commanded target): the pre-fix 10 Hz run tripped `STEP_LIMIT` at tick
+> 62 (61/62), while runs 2-3 completed 300/300 setpoints on a hand-moved tray
+> with pos_err p95 8.7 / 10.7 mm. Tick p95 was 144-150 ms with the co-located
+> 10 Hz top producer and 102.2 ms without it, so the 110 ms bound holds only
+> without the co-located producer. The P5 in-process 20 Hz stream (ROS-free
+> core, in-process setpoint sink, opt-in gateway host and arm+lease helper) is
+> implemented and mock-tested; no 20 Hz hardware run exists and the P5
+> acceptance is pending. The same day added an offline historical-experience
+> regression harness, a terminal `ABORTED` for a rate-limited stream frame and
+> an operator jaw-centre offset for the grasp MVE. The 2026-12-02 wave added R4
+> generation-bound leases
+> with five classified stop kinds, stale/partial-feedback rejection in the
+> safety chain, stop-before-write ordering, stop-lifecycle guards, an optional
+> reset phrase and an out-of-envelope clamp policy for arm targets. The R3
+> streaming executor is offline-only (core, R3e3c chain intake, R3e3d measured
+> completion, R3f freshness/RT-qualification), the ROKAE xCore AR5 backend is
+> read-only with an impedance plan/sink seam and an RT backend behind
+> `JCHENG_ENABLE_ROKAE_RT`, and the AR5 dual-arm profile is a description, not a
+> motion authorization. D19 execution identity, R5 observation masks, R6 CAN
+> health and R8 refill are offline/mock primitives. Teleop hardware and the
+> S7/S9 residuals remain unverified.
 
 ## Current state
 
@@ -49,6 +72,15 @@
 | Depth-target MVE dry run | Verified, plan generation only (2026-12-01) — full seven-segment plan; no motion; the translucent tray depth payload is rejected by the size gate | `deploy/piper-cell/evidence/20261201_depth_target_dry_run/` |
 | PiPER close/lift gate | Implemented, offline (2026-12-01) — lift is refused unless the close feedback is in band | `deploy/piper-cell/evidence/20261201_close_lift_gate/` |
 | ROKAE xCore read-only backend and AR5 profile | Read-only verified (2026-12-01) — NRT joint state read on both AR5 controllers, no power or motion; `start`/`push`/`hold` disabled; AR5 dual-arm profile and URDF added | `ros2_ws/src/jcheng_rt_executor/docs/ROKAE-BACKEND.md`; `configs/robots/ar5/` |
+| PiPER SERVO sessions | Verified, five supervised 10 Hz L5 sessions (2026-12-02) — 11/11 (or 6/6) setpoints `COMPLETED`, per-joint error <0.0005 rad, stop latched with a measured-pose hold | `deploy/piper-cell/evidence/20261202_servo_minimum/` |
+| Two-view fused Cartesian servo | Partially verified, one L5 run (2026-12-02) — 100/100 setpoints, median 5.0 Hz tick, settled 0.84 mm / 0.16 deg; producer <5 Hz; no grasp or repeat | `deploy/piper-cell/evidence/20261202_servo_fused/` |
+| 10 Hz live SERVO with the command clamp | Partially verified, one L5 session (2026-12-03) — runs 2-3 completed 300/300 setpoints each with pos_err p95 8.7 / 10.7 mm on a hand-moved tray; tick p95 144-150 ms with the co-located producer, 102.2 ms without; the pre-fix run tripped `STEP_LIMIT` at 61/62 | `deploy/piper-cell/evidence/20261203_servo_10hz/` |
+| P5 in-process 20 Hz SERVO stream | Complete, offline/mock (2026-12-03) — ROS-free `ServoStream` core, in-process setpoint sink, opt-in `PiperServoStreamHost` in the gateway, arm+lease helper; no 20 Hz hardware run, acceptance pending | `tests/test_servo_stream.py` (9); `tests/test_piper_servo_host.py` (10); `docs/SERVO-STREAMING.md` |
+| Historical-experience regression harness | Complete, offline/mock (2026-12-03) — smoke/regression/full levels over the external K27 corpus; mock only, not a production gate | `scripts/historical_regression.py`; `evidence/20261203_historical_regression/` |
+| Rate-limited stream frame terminal / jaw-centre offset | Complete, offline (2026-12-03) — a rate-limited streaming frame now returns `ABORTED`; `grasp_mve.py --target-offset-cell-y` is explicit and test-covered | `tests/test_stream_rate_limit_terminal.py`; `tests/test_grasp_mve.py` |
+| Safety hardening (R4 leases, freshness, stop lifecycle) | Verified, offline/mock (2026-12-02) — generation-bound leases, five stop kinds, per-field feedback validation, stop-before-write and stop-hold guards, optional reset phrase, out-of-envelope arm-target clamp | `tests/test_generation_leases.py`; `tests/test_safety_freshness.py`; `tests/test_piper_stop_safety.py`; `docs/SAFETY.md`; hardware stop latency Unverified |
+| D19 identity, R5 masks, R6 CAN health, R8 refill | Complete, offline/mock (2026-12-02) | `tests/test_execution_identity.py`, `test_observation_mask.py`, `test_can_health.py`, `test_refill*.py`; no runtime wiring |
+| ROKAE D16/D41 impedance and RT backend | Offline/read-only, gated (2026-12-02) — profile guard, start plan/executor, sink seam, RT backend behind `JCHENG_ENABLE_ROKAE_RT`; 1 s field hold only | `docs/IMPEDANCE-PLAN.md`, `IMPEDANCE-EXECUTOR.md`, `IMPEDANCE-GUARD.md`, `ROKAE-IMPEDANCE-SINK.md`, `ROKAE-RT-BACKEND.md` |
 | R38 small-range calibration | Partially verified (2026-11-29) | j2 ±2°, j3 ∓2°, j4 ±2° tracked 1:1, settle 0.003–0.084°; extremes/velocity/gripper unmeasured; `deploy/piper-cell/evidence/20261129_r38_calibration/` |
 | PiPER domain-41 DDS runtime | Complete, offline (2026-11-29) | `tests_ros/test_piper_runtime.py` (6); no launch, unit, deploy or hardware run |
 | PiPER stop path (hold at measured pose) | Fixed offline, hardware validation pending (2026-11-29) | `deploy/piper-cell/evidence/20261129_stop_path_failure/`; mock hold/fallback/fault tests |
@@ -56,7 +88,7 @@
 | PiPER `JOINT_STEP` executor | Complete, mock-verified (2026-11-30) | `tests/test_piper_executor.py` (14), `tests_ros/test_piper_runtime.py` (6); one supervised 3.0 s step completed with bus verification on 2026-12-01 |
 | PiPER mid-motion lease-loss hold | Verified on hardware (2026-12-01, one supervised run) — holds at the measured pose, firmware stays in CAN mode | `e2e/reports/20261201_piper_lease_loss_hold/` |
 | Deployed gateway stop-fix check | Finding, open (2026-11-30) | Orin deployment copy lacked `piper_hold_pose`; redeploy/rebuild/restart before any motion; `docs/TRANSPORT-MVE-SESSION.md` |
-| R3 timed-segment streaming executor | Complete, offline/mock (2026-12-01) — ROS-free core, quintic segments, limit envelope, streaming session and arbiter slot; 12 core + 4 watchdog + 8 C++ + 11 Python cases, loopback smoke | `ros2_ws/src/jcheng_rt_executor/`; `tests_ros/test_streaming_loopback.py`; no production runtime or hardware |
+| R3 timed-segment streaming executor | Complete, offline/mock (2026-12-02) — ROS-free core, quintic segments, limit envelope, streaming session and arbiter slot; R3e3c chain-scoped `SubmitStreamingPlan`, R3e3d measured completion, R3f state-freshness/timing gates | `ros2_ws/src/jcheng_rt_executor/`; `tests/test_streaming_service.py`; `tests_ros/test_streaming_loopback.py`; no production runtime or hardware |
 | S7 stale-state injection, S9 runtime publisher | Not verified | — |
 
 ### P0 execution-model blocker — resolved on the mock (2026-11-26)
@@ -116,15 +148,16 @@ dispatch fix and C1–C5 as well.
 | M5.2 | Supervised hardware joint and gripper | Complete, core (2026-11-24) | `COMPLETED` + `bus_verified`; stop latches | `docs/M5-SCOPE.md` |
 | M6 | Replay and MoveIt plan-only | In progress — S13 21/21 and S17 real pass; S14 base and full G8 blocked by the ArmPi freeze; the R3 streaming executor is now offline/mock only | `docs/M6-SCOPE.md`; `ros2_ws/src/jcheng_rt_executor/` |
 | M7 | Integrated capability through the system API | In progress — teleop intake (L2), skill-intent intake (L2) and the test-only ArmPi/Gate-2 simulation bridge (L3) pass on the mock; deployed relay, learning node and hardware pending | A capability passes L3 and supervised L5 | `docs/TELEOP-INTAKE.md`; `docs/SKILL-INTAKE.md`; `docs/STATE-RELAY.md`; `e2e/reports/20261126_teleop_sim/` |
-| M7.1 | Fixed-cell PiPER X bring-up (P2 read-only, P3 3c gateway) | In progress — read-only run, one system-layer trajectory and one supervised single-trial pick/place pass; the tray retry failed at the seat; stop-latency is not measured; R38 partial; domain-41 runtime and streaming executor are offline/mock only | A repeatable supervised pick-and-place with seating verification and stop-latency evidence | `deploy/piper-cell/evidence/`; `deploy/piper-cell/README.md`; `docs/TRANSPORT-MVE.md` |
+| M7.1 | Fixed-cell PiPER X bring-up (P2 read-only, P3 3c gateway, SERVO) | In progress — read-only run, one system-layer trajectory, one supervised single-trial pick/place pass, five 10 Hz SERVO sessions and one fused 5 Hz run; the tray retry failed at the seat; stop-latency is not measured; R38 partial; domain-41 runtime and streaming executor are offline/mock only | A repeatable supervised pick-and-place with seating verification and stop-latency evidence | `deploy/piper-cell/evidence/`; `deploy/piper-cell/README.md`; `docs/TRANSPORT-MVE.md`; `docs/SERVO.md` |
 | M8 | System v1.0 with safety case and lockfile freeze | Planned | All gates green; no open residual | — |
 
 ## Next
 
-1. **Redeploy the gateway with the stop fix, then validate it on hardware.**
-   The 2026-11-30 Orin deployment copy still lacks `piper_hold_pose`. Redeploy,
-   rebuild and restart, then confirm hold, fallback and fault reporting in a
-   supervised session before any further motion.
+1. **Confirm the deployed gateway matches the hardened stop path.** The
+   2026-11-30 Orin copy lacked `piper_hold_pose`; later supervised sessions
+   (lease-loss hold, SERVO stop) exercised a rebuilt gateway, but a dedicated
+   stop-latency and fallback/fault session is still owed. Redeploy from current
+   main and record it before any further motion.
 2. **Repeat the pick/place with seating verification.** The 2026-12-01 single
    trial passed, but the later tray retry did not seat. Add a seating check
    (sensor or camera confirmation), re-measure the frame pose and run a
@@ -134,27 +167,32 @@ dispatch fix and C1–C5 as well.
    and the depth-target dry run are done; the next supervised step is a full
    pick/place with the confirmation phrase, stop-latency measurement and a
    verified seat. A hover is not a transport or a grasp.
-4. **Finish R38.** Small-range 1:1 tracking is measured; joint extremes,
+4. **Close the SERVO loop on hardware.** Five 10 Hz open-loop sessions, one
+   fused 5 Hz run and the 2026-12-03 10 Hz live tracking runs exist; the tick
+   p95 is 144-150 ms with the co-located top producer (102.2 ms without it) and
+   the wrist two-view residual is 21-69 mm across poses, so the wrist stays
+   advisory and top-primary stands. Run the P5 in-process 20 Hz host on hardware
+   and record the acceptance (sustained 20 Hz >= 60 s, p95 tick <= 60 ms, zero
+   STEP_LIMIT/timeout rejections, clean stop) before claiming a closed loop.
+5. **Finish R38.** Small-range 1:1 tracking is measured; joint extremes,
    velocity/acceleration at speed and gripper direction/stroke/effort remain
    unmeasured. Keep the profile simulation-only until then.
-5. **Turn the single pick/place into a repeatable path.** The first supervised
-   sequence passed; the tray retry failed at the seat and the stop latency is
-   unmeasured. Close the seating check, the frame-pose measurement and a
-   supervised repeat before widening the claim. The domain-41 DDS runtime still
-   needs a launch/unit before it can be used.
 6. **Deploy the capability-plane prerequisites.** The domain-42 state relay is
    local-Jazzy tested but not deployed; the camera relay and learning node are
    in `jcheng-perception`/`jcheng-learning`, and the learning camera-key binding
    must be decided before an end-to-end skill intent.
-7. **Review and qualify the streaming executor.** R3e3c is implemented offline
-   with a chain-scoped `SubmitStreamingPlan` intake, but the production runtime
-   and `MotionArbiter` path are unchanged and no hardware run exists. Qualify
-   the RT loop, hold/epoch fence and limits before enabling multi-joint streams.
-8. **Finish M5.2 residuals.** Run S7 stale-state injection and S9 runtime
+7. **Review and qualify the streaming executor.** R3e3c/R3e3d/R3f are
+   implemented offline, but the production runtime and `MotionArbiter` path are
+   unchanged and no hardware run exists. Qualify the RT loop, hold/epoch fence,
+   measured-completion gate and limits before enabling multi-joint streams.
+8. **Wire the offline primitives.** D19 execution identity, R5 observation
+   masks, R6 CAN health and R8 refill are unit-tested but not connected to the
+   runtime/arbiter; decide which enter the v1.0 path.
+9. **Finish M5.2 residuals.** Run S7 stale-state injection and S9 runtime
    publisher detection in a supervised session on the remaining platform.
-9. **Maintain the deployed units and images.**
-   `deploy/armpi-ultra/container/image.lock` records the 2026-11-25 image
-   digest; the PiPER gateway unit stays manual-start and disabled at boot.
+10. **Maintain the deployed units and images.**
+    `deploy/armpi-ultra/container/image.lock` records the 2026-11-25 image
+    digest; the PiPER gateway unit stays manual-start and disabled at boot.
 
 ## Out of scope
 

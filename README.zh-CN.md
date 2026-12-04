@@ -4,8 +4,8 @@
 
 JCHENG Robotics 的特权运行时与系统集成点。
 
-> 状态：**实验性** — v0.3.0-dev0（契约采用 `jcheng-interfaces` v0.8.0），
-> 截至 2026-12-02。M4 只读实机、M5.2 核心运动、M6 离线回放/真实 MoveIt
+> 状态：**实验性** — v0.3.0 候选（契约采用 `jcheng-interfaces` v0.8.0），
+> 截至 2026-12-03。M4 只读实机、M5.2 核心运动、M6 离线回放/真实 MoveIt
 > plan-only、teleop intake 与仅测试用域 43 仿真桥已在 mock/仿真上验证。固定单元
 > PiPER X 路径已有离线域 41 运行时与 HTTP 网关；网关已在 Orin 上以只读方式启动，
 > 并在受监督会话中通过系统层带动 follower。2026-12-01 一次受监督的单元次抓取/放置
@@ -19,9 +19,35 @@ JCHENG Robotics 的特权运行时与系统集成点。
 > `SkillIntent` 运行时）、域 42 状态中继与 Cartesian planner/transport MVE
 > 客户端已实现并在 mock/本地 Jazzy 测试；均未部署到真实单元。PiPER
 > `JOINT_STEP` 执行器已通过 mock 验证，且 2026-12-01 一次受监督的 3.0 s step
-> 已在实机完成并总线复核。R3 流式执行器核心、深度目标 MVE 路径与只读 ROKAE
-> xCore AR5 后端属于离线/只读增量；均不是生产运行时或运动授权。S7（状态过期注入）
-> 与 S9（运行时发布者检测）尚未在实机验证，未作出 teleop 硬件或 PiPER X L3 声明。
+> 已在实机完成并总线复核。深度目标 MVE 路径与只读 ROKAE xCore AR5 后端属于
+> 离线/只读增量。R3 流式执行器仍为离线/mock：核心、链级
+> `SubmitStreamingPlan` 接入（R3e3c）、实测完成证据（R3e3d）与 R3f 新鲜度/RT
+> 资格原语已实现，但生产运行时与 `MotionArbiter` 路径未变，也未跑过实机流。
+> 2026-12-02 的 SERVO 路径新增有界笛卡尔步进与非阻塞 PiPER 伺服执行器；五次
+> 受监督 10 Hz 会话（1 至 6 关节，最高 0.1 rad/s）与一次双视图融合运行完成
+> 100/100 设定点，tick 中位 5.0 Hz，稳定在 0.84 mm / 0.16°。该融合运行仅一次，
+> 不构成闭环或重复性声明，且生产者平均低于 5 Hz。2026-12-02 的安全加固把租约
+> 绑定到安全代次并区分五类停止，安全链拒绝过期或部分冻结的反馈，停止先于运动
+> 写入并封闭停止生命周期窗口。复位确认短语默认不再必需，超出 profile 包络的
+> 机械臂目标改为夹紧而非拒绝（夹爪限位仍生效）。2026-12-03 对 SERVO 客户端做了
+> 加固并重新做实机 10 Hz 运行：退出时释放租约，以有界重试把请求限速在网关
+> 20 req/s 上限以下，并且每个设定点对**上一次命令目标**夹紧（默认 2.5°，低于
+> 网关 0.05 rad 限值）。修复前一轮完成 61/62 个设定点后在 tick 62 触发
+> `STEP_LIMIT`；随后两轮各完成 300/300 个设定点（操作员以 42-68 mm/s 手动移动
+> 托盘），位置误差 p95 为 8.7 / 10.7 mm；关闭生产者的第 4 轮 tick p95 为
+> 102.2 ms。10 Hz 顶部相机生产者同机运行时 tick p95 为 144-150 ms，即 110 ms
+> 门限只在“客户端 + 网关”路径上满足，**同机生产者开启时不满足**。这几轮网关
+> 证据写入器没有追加记录，客户端 JSONL 是主要证据。P5 的进程内 20 Hz 循环核心
+> 与其可选网关宿主（`servo_stream_target`）已实现并通过 mock 测试（10 项宿主
+> 生命周期用例），包含 ROS-free `ServoStream`、进程内设定点 sink 与 arm+lease
+> 辅助脚本；尚无 20 Hz 实机运行，P5 验收待做。同日还加入：面向外部 K27 语料的
+> 离线历史经验回归工具（smoke/regression/full，仅 mock）、限速流帧返回终态
+> `ABORTED`、抓取 MVE 的操作员夹爪中心偏移（`--target-offset-cell-y`，默认
+> 0.0），以及带有 Wave C/D 生态锁的 0.3.0 候选；这些都不改变实机结论。
+> D19 执行身份、R5 观测掩码、
+> R6 CAN 健康/非阻塞 TX 与 R8 refill 均为离线/mock 原语，未接入运行时。S7
+> （状态过期注入）与 S9（运行时发布者检测）尚未在实机验证，停止延迟与物理停止
+> 仍未验证，未作出 teleop 硬件或 PiPER X L3 声明。
 > 本运行时不是安全认证系统。
 > 本文为英文主文档的中文对照；如有歧义，以英文版为准。
 
@@ -152,7 +178,7 @@ source /opt/ros/jazzy/setup.bash
 colcon build --base-paths ros2_ws/src
 source install/setup.bash
 
-# 439 项离线测试（核心、场景、只读、vendor、PiPER mock）
+# 624 项离线测试（核心、场景、只读、vendor、PiPER mock、SERVO、streaming）
 python3 -m pytest -q
 
 # ROS 传输测试（需要已构建的 interfaces v0.8.0 与 ROS 环境）：
@@ -237,6 +263,13 @@ pong；客户端 close 结束流；其他客户端数据被忽略。该流没有
 | 首个系统层受监督 PiPER 轨迹 | 部分验证（L5） | 2026-11-29：joint2 0→+0.02→0 rad、`COMPLETED`、`bus_verified=true`；单臂单轨迹，无抓放、停止时延、夹爪或 DDS 运行时 |
 | R38 小范围标定 | 部分验证（L5） | j2 ±2°、j3 ∓2°、j4 ±2° 1:1 跟随，稳定误差 0.003–0.084°；极限、速度/加速度与夹爪未测 |
 | PiPER `JOINT_STEP` 执行器与域 41 goal | 已验证，mock（L1） | `tests/test_piper_executor.py`（14）、`tests_ros/test_piper_runtime.py`（6）；一次真实 3.0 s step 中途中断，实机恢复待完成 |
+| PiPER SERVO（有界步进 + 非阻塞执行器） | 已验证，mock（L1）；五次受监督 L5 会话（2026-12-02） | `tests/test_servo.py`、`tests/test_piper_servo.py`；`deploy/piper-cell/evidence/20261202_servo_minimum/` |
+| 双视图融合笛卡尔伺服 | 部分验证，一次 L5 运行（2026-12-02） | 100/100 设定点，tick 中位 5.0 Hz，稳定 0.84 mm / 0.16°；生产者 <5 Hz；`deploy/piper-cell/evidence/20261202_servo_fused/` |
+| 10 Hz 实机 SERVO（命令夹紧） | 部分验证，一次 L5 会话（2026-12-03） | 两轮各 300/300 设定点，位置误差 p95 8.7 / 10.7 mm；tick p95 同机生产者为 144-150 ms，关闭后 102.2 ms；`deploy/piper-cell/evidence/20261203_servo_10hz/` |
+| P5 进程内 20 Hz SERVO 流（核心 + 网关宿主） | 已验证，离线/mock（L1） | `tests/test_servo_stream.py`（9）、`tests/test_piper_servo_host.py`（10）；无 20 Hz 实机运行；`docs/SERVO-STREAMING.md` |
+| 历史经验回归工具 | 已验证，离线/mock（L1） | `scripts/historical_regression.py`；`tests/test_historical_regression_fixture.py`；`evidence/20261203_historical_regression/`；不是生产门禁 |
+| 抓取 MVE 操作员夹爪中心偏移 | 已验证，离线（L1） | `--target-offset-cell-y` 默认 0.0；`tests/test_grasp_mve.py` |
+| 限速流帧返回终态 | 已验证，离线/mock（L1） | `tests/test_stream_rate_limit_terminal.py` |
 | PiPER 域 41 运行时与停止路径修复 | 仅离线 | `tests_ros/test_piper_runtime.py`、mock 保持/回退/故障测试；无干净的实机运行 |
 | PiPER 补充外部停止（非认证） | 仅离线 | `tests/test_piper_supplementary_stop.py`、`tests/test_piper_gateway_stack.py`、`tests/test_piper_executor.py`；`docs/PIPER-EXECUTOR.md` §6.2；无实机、无认证 |
 | S14 底盘、完整 G8 | 未验证 | 未执行 |

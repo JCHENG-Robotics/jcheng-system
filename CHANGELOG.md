@@ -6,8 +6,87 @@ All notable changes to this project are documented here. Format based on
 
 ## [Unreleased]
 
+- In-process servo stream host (2026-12-03, P5): `piper_gateway_node` can
+  host the 20 Hz loop with `servo_stream_target` (opt-in; the operator lease
+  named by `servo_stream_holder` starts it, HTTP arm/lease and
+  `/v1/motion/stop` stay the admission surface). `PiperServoStreamHost` reads
+  the target JSON seam, takes the measured state from the executor's
+  bus-verified `measured_positions`, runs `ServoStream` at 20 Hz and ends with
+  a latched stop on a lost lease, a latched safety, a refused setpoint or an
+  exhausted hold budget. `deploy/piper-cell/servo_stream_lease.py` is the
+  arm+lease helper (never sends a setpoint). Per-tick evidence JSONL via
+  `servo_stream_log`; runbook and acceptance in `docs/SERVO-STREAMING.md`.
+  Tests: `tests/test_piper_servo_host.py` (10).
+- SERVO streaming core (2026-12-03, P5): `jcheng_system_core.servo_stream`
+  is the ROS-free 20 Hz loop core for the in-process servo path — one step per
+  tick, a target-age hold (one hold command per episode), a command delta clamp
+  against the last commanded target (0.025 rad = the executor step at 0.05 s /
+  0.5 rad/s, so the gateway STEP_LIMIT cannot be tripped), and fail-closed
+  REJECTED/STOPPED outcomes. `docs/SERVO-STREAMING.md` records the 2026-12-03
+  domain-42 data-plane map and the remaining wiring (executor sink, timer host,
+  acceptance). Tests: `tests/test_servo_stream.py` (9).
+- Historical-experience regression harness (2026-12-03): `scripts/historical_regression.py`
+  and `docs/HISTORICAL-REGRESSION.md` add smoke/regression/full levels over the
+  immutable external K27 motion corpus. It runs through the ROS-free
+  `MockStack`/`MockStreamingBridge` only, keeps the 0.08 rad start-distance
+  rule, records episode ids and a manifest SHA-256 instead of raw data, and is
+  **not** a production gate. Evidence: `evidence/20261203_historical_regression/`;
+  CI fixture `tests/test_historical_regression_fixture.py`.
+- Operator jaw-centre offset for the grasp MVE (2026-12-03):
+  `deploy/piper-cell/grasp_mve.py --target-offset-cell-y` (default 0.0) exposes
+  the cell-y offset the 2026-12-02 session applied by hand to centre the jaws.
+  Default 0.0 preserves the old behaviour. Tests: `tests/test_grasp_mve.py`.
+  `docs/PIPER-MAINLINE-STATUS.md` records the mainline evidence and the open
+  blockers (no motion authorization).
+- `jcheng_vmr_bridge` (2026-12-03): VMR AMR telemetry node (odom, map pose,
+  battery, diagnostics, laser points, `map->odom->base_link` TF) and a gated
+  twist executor. The SDK nodes are opt-in via `-DJCHENG_ENABLE_VMR=ON` plus
+  `VMR_SDK_ROOT`; the pure C++ `vmr_twist_guard` (bounds + deadman) and its
+  gtest build everywhere. The executor is disabled by default, rejects
+  non-finite/over-limit/wrong-frame commands, and stops on deadman expiry or
+  shutdown. It does not validate leases; `jcheng_base` does.
+- `vmr_telemetry` gained `publish_tf` (default true). Setting it false keeps
+  the telemetry topics but lets another node own `odom -> base_link`, which is
+  required when comparing ICP odometry with the chassis odometry on one host.
+- `tests_ros/test_base_accept_path.py` (2026-12-03, opt-in via
+  `JCHENG_RUN_ACCEPT_PATH=1`): injects the gateway's LeaseManager into
+  `jcheng_base`, asserts an accepted envelope reaches the exec topic as a
+  bounded twist, a stop yields a zero twist, and a released lease cannot.
+### Fixed
+
+- A rate-limited stream frame is terminal (2026-12-03): a `MotionRejected`
+  raised by the per-source rate limiter in the streaming path now completes the
+  active motion as `ABORTED` and clears it, instead of returning a soft
+  `REJECTED` that left the motion alive and let `finish()` report `COMPLETED`
+  after a command gap. Tests: `tests/test_stream_rate_limit_terminal.py`.
+- `jcheng_base` logged accepted and rejected intents from a single source line
+  with two severities; rclpy raises `Logger severity cannot be changed between
+  calls`. Split into separate call sites. Found by the accept-path probe.
 ### Changed
 
+- Refreshed `locks/ecosystem.lock.yaml` to the Wave C/D tag commits:
+  applications 0.2.0, studio 0.11.0 and teleop 0.4.0. `tools/verify_lock.py`
+  reports `LOCK OK`; interfaces stays at `v0.8.0` / `bbaf1edc...`.
+- Servo client step clamp (2026-12-03): each setpoint is now clamped against
+  the last *commanded* target (`--max-command-delta-deg`, default 2.5 deg,
+  below the gateway 0.05 rad STEP_LIMIT) instead of trusting the measured
+  state alone, and the next tick's `current` comes from the bus-verified
+  `measured_positions` of the execute response (`--state-every` now defaults
+  to 10, a periodic /v1/state resync). The 2026-12-03 P4 run completed 61/62
+  setpoints, then tripped `REJECTED STEP_LIMIT 0.064 rad > 0.050` at tick 62
+  when the moving target first saturated the 2 deg step: the state read lagged
+  the previous command by ~1.8 deg, so the new target landed 3.64 deg from the
+  last command. Tests: clamp bounds, no-op small steps, free first tick,
+  bus-verified state reuse.
+- Servo client robustness (2026-12-03): the Cartesian servo session client
+  now releases its lease in the `finally`, including the exception path, so a
+  crashed run no longer leaves `LEASE_CONFLICT` for the next; it paces gateway
+  requests below the 20 req/s cap (`--max-requests-per-second`, default 18)
+  and retries `429/502/503/504` with a bounded backoff. The 2026-12-03 P4
+  attempt got `429 RATE_LIMITED` after 10 ticks at 10 Hz (`state + execute`
+  per tick) and `409 LEASE_CONFLICT` on the retry; `--state-every 2` keeps a
+  10 Hz tick at 15 req/s. Tests: rate-limiter pacing, 429 retry, no retry on
+  403.
 - Ecosystem baseline `2026.12.3` (2026-12-02): the toolchain moves from
   Humble/Ubuntu 22.04/Python 3.10 to Jazzy/Ubuntu 24.04/Python 3.12, and all
   system CI jobs build in `ros:jazzy-ros-base`. The frozen ArmPi Ultra robot
@@ -31,28 +110,34 @@ All notable changes to this project are documented here. Format based on
   `publish_tf=false` and `publish_map_odom=false`; the chassis pose remains a
   read-only cross-check topic.
 
+## [0.3.0] — 2026-12-03
+
+### Changed
+
+- Regenerated `locks/ecosystem.lock.yaml` for the 2026-12-03 baseline: the
+  `jcheng-applications`, `jcheng-studio` and `jcheng-teleop` commits now point at
+  `origin/main` instead of older ancestors. `tools/verify_lock.py` reports
+  `LOCK OK`; no contract hash, toolchain or runtime behaviour changed.
+  (REVR-01 B-03.)
+
 ### Added
 
-- `jcheng_vmr_bridge` (2026-12-03): VMR AMR telemetry node (odom, map pose,
-  battery, diagnostics, laser points, `map->odom->base_link` TF) and a gated
-  twist executor. The SDK nodes are opt-in via `-DJCHENG_ENABLE_VMR=ON` plus
-  `VMR_SDK_ROOT`; the pure C++ `vmr_twist_guard` (bounds + deadman) and its
-  gtest build everywhere. The executor is disabled by default, rejects
-  non-finite/over-limit/wrong-frame commands, and stops on deadman expiry or
-  shutdown. It does not validate leases; `jcheng_base` does.
-- `vmr_telemetry` gained `publish_tf` (default true). Setting it false keeps
-  the telemetry topics but lets another node own `odom -> base_link`, which is
-  required when comparing ICP odometry with the chassis odometry on one host.
-- `tests_ros/test_base_accept_path.py` (2026-12-03, opt-in via
-  `JCHENG_RUN_ACCEPT_PATH=1`): injects the gateway's LeaseManager into
-  `jcheng_base`, asserts an accepted envelope reaches the exec topic as a
-  bounded twist, a stop yields a zero twist, and a released lease cannot.
-
-### Fixed
-
-- `jcheng_base` logged accepted and rejected intents from a single source line
-  with two severities; rclpy raises `Logger severity cannot be changed between
-  calls`. Split into separate call sites. Found by the accept-path probe.
+- Two-view Cartesian servo client and its first fused hardware run
+  (2026-12-02): `deploy/piper-cell/servo_cartesian_session.py` is the
+  operator-side session client for the supervised fused-target servo runs. It
+  reads one `servo_target.v1` cell-frame target and the live measured state,
+  runs the ROS-free `jcheng_system_core.servo.compute_step` control law and
+  posts bounded `SERVO` pose setpoints through the loopback gateway. `--live`
+  re-reads the target file every tick so a perception producer can refine it
+  while the arm moves; a rejected control-law step, a non-`COMPLETED` setpoint
+  or a latched safety stops the stream and requests the software stop. The
+  first fused run completed 100/100 setpoints at a median 0.1998 s tick
+  (5.0 Hz), settling at 0.84 mm / 0.16 deg with the two-view weights top 0.30
+  / wrist 0.70; a second probe hit `STEP_LIMIT` (0.052 rad) at 2.0 deg/tick,
+  so the next session uses 1.8 deg/tick. One run, not a repeatability claim;
+  the producer's average update rate stayed below 5 Hz. Evidence:
+  `deploy/piper-cell/evidence/20261202_servo_fused/`. The perception side is
+  PR #50 (squash `7108efe`).
 
 - R8d refill loopback (2026-12-02): `tests/test_refill_loopback.py`
   drives `RefillState` with the learning envelope dict shape and checks the
@@ -215,6 +300,40 @@ All notable changes to this project are documented here. Format based on
   Evidence/docs: `docs/SERVO.md`.
 
 ### Fixed
+
+- PiPER safety freshness and stop lifecycle (2026-12-02): the safety chain now
+  derives freshness from per-field feedback receipt times (joints 1–6 + status)
+  rather than from receipt or heartbeat time, validates every required
+  timestamp individually (missing/NaN/±Inf/negative/future samples are not
+  fresh) and returns independent snapshots to consumers, so a silent or
+  partially frozen bus latches `STATE_STALE` (SYS-001/TD-0001). Stop records
+  its request before the hold and gates execute/write admission
+  (SYS-002/TD-0002); stop-hold guards cover reset/arm, `_aborted`/`_unknown`
+  and the terminal result/evidence path, so reset cannot clear a stop while
+  the measured hold runs. A stop outcome is window-aware, a non-`COMPLETED`
+  stage fails the MVE run, and an out-of-envelope measured pose still receives
+  a measured-pose hold. Offline tests only; `physical_stop=unverified` and stop
+  latency remain open.
+- Bounded idempotency admission (2026-12-02): duplicate or replayed execute
+  requests can no longer start a second execution or overwrite a terminal
+  result; keys are bound at admission, terminal/evidence failure paths keep the
+  terminal state, and the streaming lifecycle shares the same
+  admission/fallback guard. Offline tests; no contract change.
+- Sim-bridge annotation resolution (2026-12-02): the runtime resolves
+  `MotionCommand` at module import so the test-only simulation bridge no longer
+  fails on a postponed annotation. No behaviour change.
+
+### Changed
+
+- Optional reset phrase and out-of-envelope arm targets (2026-12-02, owner
+  decisions): `SafetyLimits.require_reset_confirm_phrase` defaults to `false`,
+  and `/v1/safety/reset` accepts a missing phrase; the arm confirmation and
+  checklist remain. Arm trajectory/`JOINT_STEP`/`HOME`/`SERVO` targets outside
+  the profile envelope are clamped instead of rejected (`JOINT_LIMIT` remains
+  for the gripper); non-finite values still fail with `INVALID_COMMAND`. The
+  0.08 rad measured-start window, step/velocity/duration and workspace/table
+  bounds are unchanged. Tests, the S8 conformance scenario and the replay
+  fixture follow the new policy; no hardware access.
 
 - AR5 profile right J7 soft limit (2026-12-02): corrected from ±0.84 to
   ±0.85 rad to match the ti5robot `hardware.conf` field patch of 2026-11-10
