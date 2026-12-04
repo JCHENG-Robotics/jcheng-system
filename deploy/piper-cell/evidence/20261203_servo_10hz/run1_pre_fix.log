@@ -1,0 +1,76 @@
+{"tag": "before", "state": "DISARMED", "stop_latched": false, "violations": ["reset by jericho: P4 retry: teach exited, clear ctrl_mode latch"], "violation_codes": []}
+{"tag": "armed", "state": "ARMED_IDLE", "stop_latched": false, "violations": ["reset by jericho: P4 retry: teach exited, clear ctrl_mode latch"], "violation_codes": []}
+{"lease_id": "lease-77e9f726c78e", "deadman_ms": 300}
+{"tick": 1, "pos_err_mm": 77.40830128006633, "rot_err_deg": 10.1652496644506, "joint_step_deg": 1.6422115733128897, "converged": false}
+{"tick": 2, "pos_err_mm": 77.21712846325131, "rot_err_deg": 10.884505445034401, "joint_step_deg": 1.5365208538571982, "converged": false}
+{"tick": 3, "pos_err_mm": 73.589001994701, "rot_err_deg": 9.74854517328153, "joint_step_deg": 1.688951774528189, "converged": false}
+{"tick": 4, "pos_err_mm": 72.34876430680488, "rot_err_deg": 9.640942419977282, "joint_step_deg": 1.6100662049886085, "converged": false}
+{"tick": 5, "pos_err_mm": 61.017027286624995, "rot_err_deg": 7.663532921856505, "joint_step_deg": 1.6699696784746676, "converged": false}
+{"tick": 6, "pos_err_mm": 63.13915320802169, "rot_err_deg": 8.160685419844357, "joint_step_deg": 1.8689769849202322, "converged": false}
+{"tick": 7, "pos_err_mm": 54.47893728798157, "rot_err_deg": 6.609513817191079, "joint_step_deg": 1.8760220650312172, "converged": false}
+{"tick": 8, "pos_err_mm": 55.3905613559082, "rot_err_deg": 6.983755918101383, "joint_step_deg": 1.9189393055902682, "converged": false}
+{"tick": 9, "pos_err_mm": 42.52638455045294, "rot_err_deg": 5.1272727849147035, "joint_step_deg": 1.8336418484190253, "converged": false}
+{"tick": 10, "pos_err_mm": 43.59783037034035, "rot_err_deg": 4.81622525562456, "joint_step_deg": 1.978756763592443, "converged": false}
+{"tick": 11, "pos_err_mm": 34.862949443527896, "rot_err_deg": 3.1974941939462727, "joint_step_deg": 1.4959201741765331, "converged": false}
+{"tick": 12, "pos_err_mm": 35.364022809261286, "rot_err_deg": 2.8543380063654937, "joint_step_deg": 1.54536801620577, "converged": false}
+{"tick": 13, "pos_err_mm": 27.682881860222153, "rot_err_deg": 2.3905373505250913, "joint_step_deg": 1.4932086085179737, "converged": false}
+{"tick": 14, "pos_err_mm": 26.283889941606226, "rot_err_deg": 1.6612258987339228, "joint_step_deg": 1.5718881740796151, "converged": false}
+{"tick": 15, "pos_err_mm": 21.91849893570843, "rot_err_deg": 1.7999246440628385, "joint_step_deg": 1.4102266291225178, "converged": false}
+{"tick": 16, "pos_err_mm": 20.40891450256441, "rot_err_deg": 0.8815033925986259, "joint_step_deg": 1.4878068395086272, "converged": false}
+{"tick": 17, "pos_err_mm": 14.140628006408749, "rot_err_deg": 0.039452975133715665, "joint_step_deg": 1.6489161649967006, "converged": false}
+{"tick": 18, "pos_err_mm": 14.091344972591559, "rot_err_deg": 0.3247399308648152, "joint_step_deg": 1.5496299365949608, "converged": false}
+{"tick": 19, "pos_err_mm": 8.829800978621382, "rot_err_deg": 0.6054208784230249, "joint_step_deg": 1.5568106336014906, "converged": false}
+{"tick": 20, "pos_err_mm": 6.922869457101722, "rot_err_deg": 0.0, "joint_step_deg": 1.7140199477443459, "converged": false}
+{"tick": 21, "pos_err_mm": 0.0, "rot_err_deg": 0.0, "joint_step_deg": 1.0113979037299634, "converged": true}
+{"tick": 22, "pos_err_mm": 0.0, "rot_err_deg": 0.0, "joint_step_deg": 1.8683696227054287, "converged": true}
+{"tick": 23, "pos_err_mm": 0.0, "rot_err_deg": 0.0, "joint_step_deg": 1.308147378892354, "converged": true}
+{"tick": 24, "pos_err_mm": 0.0, "rot_err_deg": 0.0, "joint_step_deg": 1.308147378892354, "converged": true}
+{"tick": 25, "pos_err_mm": 6.519331168091518, "rot_err_deg": 0.0, "joint_step_deg": 1.9286005131218313, "converged": false}
+{"tick": 26, "pos_err_mm": 0.0, "rot_err_deg": 0.0, "joint_step_deg": 1.1093142431584004, "converged": true}
+{"tick": 27, "pos_err_mm": 0.0, "rot_err_deg": 0.0, "joint_step_deg": 1.062699132395215, "converged": true}
+{"tick": 28, "pos_err_mm": 5.290650671683023, "rot_err_deg": 0.8754460162745832, "joint_step_deg": 1.6318951740174719, "converged": false}
+{"tick": 29, "pos_err_mm": 4.060432506081905, "rot_err_deg": 0.6917027332928991, "joint_step_deg": 1.406521857152831, "converged": false}
+{"tick": 30, "pos_err_mm": 0.0, "rot_err_deg": 0.0, "joint_step_deg": 1.964101911378631, "converged": true}
+{"tick": 31, "pos_err_mm": 0.0, "rot_err_deg": 0.7826589875672224, "joint_step_deg": 1.4379595799354818, "converged": true}
+{"tick": 32, "pos_err_mm": 0.0, "rot_err_deg": 0.0, "joint_step_deg": 1.7750245565140603, "converged": true}
+{"tick": 33, "pos_err_mm": 0.0, "rot_err_deg": 0.0, "joint_step_deg": 0.991590761341248, "converged": true}
+{"tick": 34, "pos_err_mm": 0.9266268291578706, "rot_err_deg": 0.5692137017728037, "joint_step_deg": 0.0, "converged": true}
+{"tick": 35, "pos_err_mm": 0.0, "rot_err_deg": 0.0, "joint_step_deg": 0.8603238917440009, "converged": true}
+{"tick": 36, "pos_err_mm": 0.0, "rot_err_deg": 0.0, "joint_step_deg": 0.6607121827002217, "converged": true}
+{"tick": 37, "pos_err_mm": 0.0, "rot_err_deg": 0.0, "joint_step_deg": 0.9750014179700941, "converged": true}
+{"tick": 38, "pos_err_mm": 0.0, "rot_err_deg": 0.0, "joint_step_deg": 0.9750014179700941, "converged": true}
+{"tick": 39, "pos_err_mm": 0.7370847796457412, "rot_err_deg": 0.1603582591818997, "joint_step_deg": 0.0, "converged": true}
+{"tick": 40, "pos_err_mm": 0.7370847796457412, "rot_err_deg": 0.1603582591818997, "joint_step_deg": 0.0, "converged": true}
+{"tick": 41, "pos_err_mm": 0.8258845106497457, "rot_err_deg": 0.1836833390475389, "joint_step_deg": 0.0, "converged": true}
+{"tick": 42, "pos_err_mm": 5.035840351956361, "rot_err_deg": 0.9210683760349397, "joint_step_deg": 1.5123393415657667, "converged": false}
+{"tick": 43, "pos_err_mm": 3.2319404682491126, "rot_err_deg": 2.23502024355605, "joint_step_deg": 1.527044136568372, "converged": false}
+{"tick": 44, "pos_err_mm": 4.325072120006789, "rot_err_deg": 0.3176717743747292, "joint_step_deg": 1.4776843763351246, "converged": false}
+{"tick": 45, "pos_err_mm": 0.0, "rot_err_deg": 0.0, "joint_step_deg": 1.9869835251893602, "converged": true}
+{"tick": 46, "pos_err_mm": 0.0, "rot_err_deg": 0.0, "joint_step_deg": 1.9869835251893602, "converged": true}
+{"tick": 47, "pos_err_mm": 1.3442126487521353, "rot_err_deg": 0.6708871843378457, "joint_step_deg": 0.0, "converged": true}
+{"tick": 48, "pos_err_mm": 1.3442126487521353, "rot_err_deg": 0.6708871843378457, "joint_step_deg": 0.0, "converged": true}
+{"tick": 49, "pos_err_mm": 1.216066782387337, "rot_err_deg": 0.6607417568953015, "joint_step_deg": 0.0, "converged": true}
+{"tick": 50, "pos_err_mm": 0.0, "rot_err_deg": 1.9319429071697516, "joint_step_deg": 1.7325333952844633, "converged": false}
+{"tick": 51, "pos_err_mm": 0.0, "rot_err_deg": 1.9302387762263111, "joint_step_deg": 1.7341498371285127, "converged": false}
+{"tick": 52, "pos_err_mm": 0.0, "rot_err_deg": 1.9302387762263111, "joint_step_deg": 1.7341498371285127, "converged": false}
+{"tick": 53, "pos_err_mm": 29.39708956255657, "rot_err_deg": 0.0, "joint_step_deg": 1.555208392505549, "converged": false}
+{"tick": 54, "pos_err_mm": 29.39708956255657, "rot_err_deg": 0.0, "joint_step_deg": 1.555208392505549, "converged": false}
+{"tick": 55, "pos_err_mm": 24.01962064532127, "rot_err_deg": 0.0, "joint_step_deg": 1.8144075500085097, "converged": false}
+{"tick": 56, "pos_err_mm": 24.01962064532127, "rot_err_deg": 0.0, "joint_step_deg": 1.8144075500085097, "converged": false}
+{"tick": 57, "pos_err_mm": 16.409487787018374, "rot_err_deg": 0.0, "joint_step_deg": 1.6633795414302261, "converged": false}
+{"tick": 58, "pos_err_mm": 16.409487787018374, "rot_err_deg": 0.0, "joint_step_deg": 1.6633795414302261, "converged": false}
+{"tick": 59, "pos_err_mm": 9.909360986328293, "rot_err_deg": 0.0, "joint_step_deg": 1.6199829745713354, "converged": false}
+{"tick": 60, "pos_err_mm": 9.909360986328293, "rot_err_deg": 0.0, "joint_step_deg": 1.6199829745713354, "converged": false}
+{"tick": 61, "pos_err_mm": 1.8300985209211975, "rot_err_deg": 0.0, "joint_step_deg": 1.7597265539308642, "converged": true}
+{"tick": 62, "pos_err_mm": 16.52797625268756, "rot_err_deg": 0.0, "joint_step_deg": 1.8816619127952, "converged": false}
+{"session_error": "setpoint 62 rejected: REJECTED STEP_LIMIT servo step 0.064 rad exceeds the 0.050 rad tick"}
+{"stop": {"accepted": true, "safety": {"header": {"stamp": "2026-12-03T04:00:43.711840+00:00", "frame_id": "base_link"}, "seq": 951184, "state": "STOP_LATCHED", "stop_latched": true, "violation_codes": ["SAFETY_STOP_LATCHED"], "violations": ["reset by jericho: P4 retry: teach exited, clear ctrl_mode latch", "software stop by operator: servo cartesian session"], "config_hash": "sha256:e36f6e5035c1d5b69b415476f10283cc62489027321fd836f472e39c4c068367", "profile_hash": "sha256:58d81c1ca03bd9e3996c830daa3fc2f06811cb66111cd2906129960539e688b0", "last_valid_state_at": "2026-12-03T04:00:43.711840+00:00"}, "message": "measured pose hold sent", "requested_at": "2026-12-03T04:00:43.396325+00:00", "confirmation": "request_accepted", "physical_stop": "unverified"}}
+{"tag": "after_stop", "state": "STOP_LATCHED", "stop_latched": true, "violations": ["reset by jericho: P4 retry: teach exited, clear ctrl_mode latch", "software stop by operator: servo cartesian session"], "violation_codes": ["SAFETY_STOP_LATCHED"]}
+{"release": {"released": true}}
+Traceback (most recent call last):
+  File "/home/ckw/jcheng-system-servo-20261202/deploy/piper-cell/servo_cartesian_session.py", line 493, in <module>
+    raise SystemExit(main())
+                     ^^^^^^
+  File "/home/ckw/jcheng-system-servo-20261202/deploy/piper-cell/servo_cartesian_session.py", line 426, in main
+    raise RuntimeError(
+RuntimeError: setpoint 62 rejected: REJECTED STEP_LIMIT servo step 0.064 rad exceeds the 0.050 rad tick

@@ -359,7 +359,6 @@ def _close_travel_ok(travel_mm, good_min_mm, good_max_mm):
         return False
     return good_min_mm <= travel_mm <= good_max_mm
 
-
 def _arm_move(client, ctx, args, label, rotation, goal_cell, *, steps,
               velocity, table_clearance):
     registry = ctx["registry"]
@@ -430,8 +429,14 @@ def stage_arm(client, ctx, args):
     return 0
 
 
+def _pick_target(args):
+    """Pick centre in cell metres, with the optional operator jaw offset."""
+    return (float(args.box_x),
+            float(args.box_y) + float(args.target_offset_cell_y))
+
+
 def stage_pick(client, ctx, args):
-    box = (args.box_x, args.box_y)
+    box = _pick_target(args)
     rotation = _rotation_cell_tcp(
         math.radians(args.box_yaw_deg), ctx.get("cell_from_base"))
     pre = (box[0], box[1], args.pre_z)
@@ -486,6 +491,80 @@ def stage_pick(client, ctx, args):
     return 0
 
 
+_SESSION_START_DEG = None
+
+
+def _return_home(client, ctx, args):
+    """Send one joint trajectory back to the session start (or --home-joints)."""
+    global _SESSION_START_DEG
+    if args.home_joints:
+        target = [float(v) for v in args.home_joints.split(",")]
+    elif _SESSION_START_DEG is not None:
+        target = list(_SESSION_START_DEG)
+    else:
+        print("home-after-seat: no start pose and no --home-joints; skipping",
+              flush=True)
+        return None
+    if len(target) != 6:
+        print("home-after-seat: --home-joints needs six angles; skipping",
+              flush=True)
+        return None
+    state = client.state()
+    start = _state_joints(state, ctx["profile"])
+    delta = max(abs(math.radians(t) - s) for t, s in zip(target, start))
+    duration = min(29.0, max(8.0, delta / 0.25))
+    points = [
+        {"positions": [float(v) for v in start],
+         "velocities": [0.0] * 6, "time_from_start": 0.0},
+        {"positions": [math.radians(v) for v in target],
+         "velocities": [0.0] * 6, "time_from_start": float(duration)},
+    ]
+    lease = _lease(client, args.holder, ctx["contract"], "arm")
+    try:
+        command = _command(
+            ctx["contract"], lease["lease_id"], args.holder,
+            "JOINT_TRAJECTORY", "moveit",
+            trajectory={"joint_names": state["joint_names"], "points": points})
+        print("home: target {} duration {:.2f}s".format(
+            [round(v, 1) for v in target], duration), flush=True)
+        if not _validate(client, command, ctx, "home"):
+            return None
+        return _execute(client, command, "home", ctx,
+                        motion_s=round(duration, 3))
+    finally:
+        client.release_lease(lease["lease_id"], args.holder)
+
+
+def _soft_seat(client, ctx, args, rotation):
+    """Descend to the seat in small steps, retreating on contact.
+
+    This is contact-aware compliance, not torque control: the executor's
+    joint-deviation abort turns a blocked step into a non-COMPLETED outcome,
+    which stops the descent before the jaws open. A missing force channel on
+    this platform rules out true impedance control.
+    """
+    z0 = float(args.pre_insert_z)
+    z1 = float(args.place_z)
+    steps = max(1, int(args.soft_steps))
+    retreat = (args.place_x, args.place_y, z0)
+    for index in range(1, steps + 1):
+        z = z0 + (z1 - z0) * index / steps
+        goal = (args.place_x, args.place_y, z)
+        label = "soft-seat {}/{} z={:.4f}".format(index, steps, z)
+        moved = _arm_move(client, ctx, args, label, rotation, goal,
+                          steps=3, velocity=float(args.soft_velocity),
+                          table_clearance=0.004)
+        if moved is None:
+            print("soft-seat: contact/abort at step {} (z={:.4f}); "
+                  "retreating to z={:.4f} without releasing".format(
+                      index, z, z0), flush=True)
+            _arm_move(client, ctx, args, "soft-retreat", rotation, retreat,
+                      steps=4, velocity=0.03, table_clearance=0.005)
+            return False
+    print("soft-seat: reached z={:.4f} without contact".format(z1), flush=True)
+    return True
+
+
 def stage_place(client, ctx, args):
     """Move over the frame, lower near the rim, optionally seat and release."""
     rotation = _rotation_cell_tcp(
@@ -506,21 +585,41 @@ def stage_place(client, ctx, args):
             return 1
         if args.phase == "pre-insert":
             return 0
-    seat = (args.place_x, args.place_y, args.place_z)
-    moved = _arm_move(client, ctx, args, "seat", rotation, seat,
-                      steps=5, velocity=0.015, table_clearance=0.004)
-    if moved is None:
-        return 1
+    if args.soft_seat:
+        if not _soft_seat(client, ctx, args, rotation):
+            return 1
+    else:
+        seat = (args.place_x, args.place_y, args.place_z)
+        moved = _arm_move(client, ctx, args, "seat", rotation, seat,
+                          steps=5, velocity=0.015, table_clearance=0.004)
+        if moved is None:
+            return 1
     if _open_gripper(client, ctx, args) is None:
         return 1
     retreat = (args.place_x, args.place_y, args.pre_z)
     moved = _arm_move(client, ctx, args, "retreat", rotation, retreat,
                       steps=6, velocity=0.05, table_clearance=0.005)
-    return 0 if moved is not None else 1
+    if moved is None:
+        return 1
+    if args.home_after_seat:
+        clear = (args.place_x, args.place_y, 0.20)
+        _arm_move(client, ctx, args, "home-clear", rotation, clear,
+                  steps=8, velocity=0.06, table_clearance=0.02)
+        if _return_home(client, ctx, args) is None:
+            print("home-after-seat: home move did not complete", flush=True)
+            return 1
+    return 0
 
 
 def stage_run(client, ctx, args):
     """Run recover -> pick -> place as one supervised session."""
+    global _SESSION_START_DEG
+    if getattr(args, "home_after_seat", False) and _SESSION_START_DEG is None:
+        state = client.state()
+        _SESSION_START_DEG = [math.degrees(v)
+                              for v in _state_joints(state, ctx["profile"])]
+        print("session start joints_deg: {}".format(
+            [round(v, 2) for v in _SESSION_START_DEG]), flush=True)
     for stage in (stage_recover, stage_pick, stage_place):
         code = stage(client, ctx, args)
         if code != 0:
@@ -670,12 +769,27 @@ def main(argv=None):
     parser.add_argument("--pre-z", type=float, default=0.10)
     parser.add_argument("--grasp-z", type=float, default=0.007)
     parser.add_argument("--pre-insert-z", type=float, default=0.019)
+    parser.add_argument("--soft-seat", action="store_true",
+                        help="descend to seat in small steps and retreat on "
+                             "contact instead of one blind seat move")
+    parser.add_argument("--soft-steps", type=int, default=4,
+                        help="number of soft-seat descent steps")
+    parser.add_argument("--soft-velocity", type=float, default=0.008,
+                        help="soft-seat descent velocity (m/s)")
+    parser.add_argument("--home-after-seat", action="store_true",
+                        help="after a successful seat, lift clear then return "
+                             "to the session start pose")
+    parser.add_argument("--home-joints", default="",
+                        help='"j1,...,j6" degrees; default: the pose measured '
+                             "at --stage run entry")
     parser.add_argument("--phase", choices=("hover", "pre-insert", "seat"),
                         default="seat")
     parser.add_argument("--skip-hover", action="store_true")
     parser.add_argument("--skip-pre-insert", action="store_true")
     parser.add_argument("--open-rad", type=float, default=0.0995)
     parser.add_argument("--close-duration", type=float, default=1.2)
+    parser.add_argument("--target-offset-cell-y", type=float, default=0.0,
+                        help="operator jaw-centre offset in cell y (m), e.g. 0.030")
     parser.add_argument("--close-good-min", type=float, default=57.0,
                         help="minimum 0x2A8 close travel (mm) for a valid "
                              "grasp; the pick refuses to lift outside the band")

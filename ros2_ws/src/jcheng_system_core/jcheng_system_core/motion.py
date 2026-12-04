@@ -13,6 +13,7 @@ from .config import RobotProfile
 from .errors import BusReadFailed, ErrorCode, MotionRejected
 from .evidence import EvidenceStore
 from .guard import PublisherGuard
+from .idempotency import IdempotencyCache
 from .mock_hardware import MockHardwareBridge
 from .models import (
     ContractVersion,
@@ -33,6 +34,8 @@ class ActiveMotion:
     report: ValidationReport
     started_at: float
     terminal: MotionResult | None = None
+    payload_hash: str = ""
+    idempotency_key: str = ""
     streaming: StreamingSession | None = None
     # Why the active session was asked to hold. Kept so a streaming ABORTED
     # terminal reports the real reason (generation stale vs revoked) instead of
@@ -64,7 +67,8 @@ class MotionArbiter:
         self.max_commands_per_second = max(1, int(max_commands_per_second))
         self._lock = threading.RLock()
         self._active: ActiveMotion | None = None
-        self._idempotency: dict[str, tuple[str, MotionResult]] = {}
+        self._idempotency = IdempotencyCache()
+        self.evidence_failures: list[dict[str, str]] = []
         self._rates: dict[str, deque[float]] = defaultdict(deque)
 
     # ---- helpers ----
@@ -80,6 +84,12 @@ class MotionArbiter:
     def _now(self, now: float | None) -> float:
         return self.clock.now() if now is None else now
 
+    def _state_positions(self, now: float) -> list[float]:
+        try:
+            return list(self.hardware.state(now).positions)
+        except Exception:  # noqa: BLE001 - terminal evidence must still complete
+            return []
+
     def _rate_limit(self, source: str, now: float) -> None:
         window = self._rates[source]
         while window and now - window[0] > 1.0:
@@ -87,6 +97,77 @@ class MotionArbiter:
         if len(window) >= self.max_commands_per_second:
             raise MotionRejected(ErrorCode.RATE_LIMITED, "command rate limit exceeded")
         window.append(now)
+
+    def _admit_locked(
+        self,
+        command: MotionCommand,
+        now: float,
+        idempotency_key: str,
+        payload_hash: str,
+    ) -> tuple[ValidationReport | None, MotionResult | None]:
+        """Admit a new motion while holding ``_lock``.
+
+        Returns ``(report, None)`` when admitted, or ``(None, result)`` when the
+        request is rejected/terminal. Every rejection before a protected write
+        cancels the idempotency entry.
+        """
+        admission = self._idempotency.admit(idempotency_key, payload_hash)
+        if admission.status == "conflict":
+            return None, self._rejected(
+                command,
+                ErrorCode.IDEMPOTENCY_CONFLICT.value,
+                "idempotency key reused with a different payload",
+                now,
+            )
+        if admission.status == "terminal":
+            return None, admission.result
+        if admission.status == "in_progress":
+            return None, self._rejected(
+                command,
+                ErrorCode.MOTION_BUSY.value,
+                "idempotent request is already in progress",
+                now,
+            )
+        if admission.status == "full":
+            return None, self._rejected(
+                command,
+                ErrorCode.MOTION_BUSY.value,
+                "idempotency capacity exhausted; existing keys remain queryable, "
+                "new keys unavailable until executor restart",
+                now,
+            )
+        if self._active is not None:
+            self._idempotency.cancel(idempotency_key, payload_hash)
+            return None, self._rejected(
+                command,
+                ErrorCode.MOTION_BUSY.value,
+                "another motion is active",
+                now,
+            )
+        try:
+            self._rate_limit(command.source, now)
+        except MotionRejected as exc:
+            self._idempotency.cancel(idempotency_key, payload_hash)
+            return None, self._rejected(command, exc.code, exc.message, now)
+        try:
+            report = self.validate(command, now)
+        except Exception:
+            self._idempotency.cancel(idempotency_key, payload_hash)
+            raise
+        if not report.approved:
+            self._idempotency.cancel(idempotency_key, payload_hash)
+            return None, self._rejected(
+                command,
+                report.reason_code,
+                report.violations[0] if report.violations else "validation failed",
+                now,
+            )
+        try:
+            self.safety.begin_motion()
+        except MotionRejected as exc:
+            self._idempotency.cancel(idempotency_key, payload_hash)
+            return None, self._rejected(command, exc.code, exc.message, now)
+        return report, None
 
     def _rejected(self, command: MotionCommand, code: str, message: str, now: float) -> MotionResult:
         state = self.hardware.state(now)
@@ -130,15 +211,39 @@ class MotionArbiter:
                 calibration_invalidated=calibration_invalidated,
                 completed_at=now,
             )
+            active.terminal = result
+            self._idempotency.complete(
+                active.idempotency_key or active.command.idempotency_key,
+                active.payload_hash or active.command.payload_hash(),
+                result,
+            )
+        self._record_motion_evidence(active, result)
+        return result
+
+    def _record_motion_evidence(
+        self, active: ActiveMotion, result: MotionResult
+    ) -> None:
+        try:
             result.evidence_id = self.evidence.record_motion(
                 active.command, active.report, result
             )
-            self._idempotency[active.command.idempotency_key] = (
-                active.command.payload_hash(),
-                result,
+        except Exception as exc:  # noqa: BLE001 - evidence must not mask result
+            self.evidence_failures.append(
+                {
+                    "intent_id": active.command.intent_id,
+                    "outcome": result.outcome,
+                    "error": str(exc),
+                }
             )
-            active.terminal = result
-            return result
+            try:
+                self.evidence.record_event(
+                    "evidence_write_failed",
+                    intent_id=active.command.intent_id,
+                    outcome=result.outcome,
+                    error=str(exc),
+                )
+            except Exception:  # noqa: BLE001 - best-effort observability
+                pass
 
     def _clear_active(self, active: ActiveMotion) -> None:
         with self._lock:
@@ -246,27 +351,15 @@ class MotionArbiter:
         command is not published) or runs its hold after the command write.
         """
         now = self._now(now)
+        payload_hash = command.payload_hash()
+        idempotency_key = command.idempotency_key
         with self._lock:
-            cached = self._idempotency.get(command.idempotency_key)
-            if cached is not None:
-                cached_hash, result = cached
-                if cached_hash != command.payload_hash():
-                    return self._rejected(command, ErrorCode.IDEMPOTENCY_CONFLICT.value, "idempotency key reused with a different payload", now)
-                return result
-            if self._active is not None:
-                return self._rejected(command, ErrorCode.MOTION_BUSY.value, "another motion is active", now)
-            try:
-                self._rate_limit(command.source, now)
-            except MotionRejected as exc:
-                return self._rejected(command, exc.code, exc.message, now)
-            report = self.validate(command, now)
-            if not report.approved:
-                return self._rejected(command, report.reason_code, report.violations[0] if report.violations else "validation failed", now)
-            try:
-                self.safety.begin_motion()
-            except MotionRejected as exc:
-                return self._rejected(command, exc.code, exc.message, now)
-            active = ActiveMotion(command=command, report=report, started_at=now)
+            report, rejected = self._admit_locked(
+                command, now, idempotency_key, payload_hash
+            )
+            if rejected is not None:
+                return rejected
+            active = ActiveMotion(command=command, report=report, started_at=now, payload_hash=payload_hash, idempotency_key=idempotency_key)
             self._active = active
             if self.safety.stop_latched:
                 result = self._complete_once(
@@ -277,7 +370,7 @@ class MotionArbiter:
                     message="stop latched before publish",
                     bus_verified=False,
                     calibration_invalidated=False,
-                    measured_positions=self.hardware.state(now).positions,
+                    measured_positions=self._state_positions(now),
                 )
                 self._clear_active(active)
                 return result
@@ -293,8 +386,44 @@ class MotionArbiter:
                     message=str(exc),
                     bus_verified=False,
                     calibration_invalidated=False,
-                    measured_positions=self.hardware.state(now).positions,
+                    measured_positions=self._state_positions(now),
                 )
+                self._clear_active(active)
+                return result
+            except Exception as exc:
+                # The publish may have reached the device; keep a terminal
+                # UNKNOWN, never cancel back to Absent.
+                self.safety.latch(ErrorCode.MOTION_OUTCOME_UNKNOWN, str(exc))
+                try:
+                    positions = list(self._state_positions(now))
+                except Exception:
+                    positions = []
+                try:
+                    result = self._complete_once(
+                        active,
+                        now,
+                        outcome="UNKNOWN",
+                        code=ErrorCode.MOTION_OUTCOME_UNKNOWN.value,
+                        message=f"unhandled publish error: {exc}",
+                        bus_verified=False,
+                        calibration_invalidated=False,
+                        measured_positions=positions,
+                    )
+                except Exception:
+                    result = MotionResult(
+                        intent_id=command.intent_id,
+                        outcome="UNKNOWN",
+                        reason_code=ErrorCode.MOTION_OUTCOME_UNKNOWN.value,
+                        message=f"unhandled publish error: {exc}",
+                        safety=self.safety.current_state(),
+                        measured_positions=positions,
+                        bus_verified=False,
+                        calibration_invalidated=False,
+                        completed_at=now,
+                    )
+                    self._idempotency.complete(
+                        idempotency_key, payload_hash, result
+                    )
                 self._clear_active(active)
                 return result
         return None
@@ -314,46 +443,21 @@ class MotionArbiter:
         hardware publish happens on this path.
         """
         now = self._now(now)
+        payload_hash = command.payload_hash()
+        idempotency_key = command.idempotency_key
         with self._lock:
-            cached = self._idempotency.get(command.idempotency_key)
-            if cached is not None:
-                cached_hash, result = cached
-                if cached_hash != command.payload_hash():
-                    return self._rejected(
-                        command,
-                        ErrorCode.IDEMPOTENCY_CONFLICT.value,
-                        "idempotency key reused with a different payload",
-                        now,
-                    )
-                return result
-            if self._active is not None:
-                return self._rejected(
-                    command,
-                    ErrorCode.MOTION_BUSY.value,
-                    "another motion is active",
-                    now,
-                )
-            try:
-                self._rate_limit(command.source, now)
-            except MotionRejected as exc:
-                return self._rejected(command, exc.code, exc.message, now)
-            report = self.validate(command, now)
-            if not report.approved:
-                return self._rejected(
-                    command,
-                    report.reason_code,
-                    report.violations[0] if report.violations else "validation failed",
-                    now,
-                )
-            try:
-                self.safety.begin_motion()
-            except MotionRejected as exc:
-                return self._rejected(command, exc.code, exc.message, now)
+            report, rejected = self._admit_locked(
+                command, now, idempotency_key, payload_hash
+            )
+            if rejected is not None:
+                return rejected
 
             active = ActiveMotion(
                 command=command,
                 report=report,
                 started_at=now,
+                payload_hash=payload_hash,
+                idempotency_key=idempotency_key,
                 streaming=session,
             )
             self._active = active
@@ -366,7 +470,7 @@ class MotionArbiter:
                     message="stop latched before streaming plan",
                     bus_verified=False,
                     calibration_invalidated=False,
-                    measured_positions=self.hardware.state(now).positions,
+                    measured_positions=self._state_positions(now),
                 )
                 self._clear_active(active)
                 return result
@@ -382,7 +486,7 @@ class MotionArbiter:
                     message=str(exc),
                     bus_verified=False,
                     calibration_invalidated=False,
-                    measured_positions=self.hardware.state(now).positions,
+                    measured_positions=self._state_positions(now),
                 )
                 self._clear_active(active)
                 return result
@@ -411,7 +515,21 @@ class MotionArbiter:
             try:
                 self._rate_limit(command.source, now)
             except MotionRejected as exc:
-                return self._rejected(command, exc.code, exc.message, now)
+                # A dropped frame is terminal for the stream. Returning a soft
+                # REJECTED here would leave the active motion alive and let
+                # finish() report COMPLETED after a gap in the command sequence.
+                result = self._complete_once(
+                    active,
+                    now,
+                    outcome="ABORTED",
+                    code=exc.code,
+                    message=exc.message,
+                    bus_verified=False,
+                    calibration_invalidated=False,
+                    measured_positions=self._state_positions(now),
+                )
+                self._clear_active(active)
+                return result
             report = self.validate(command, now)
             if not report.approved:
                 message = (
@@ -431,7 +549,7 @@ class MotionArbiter:
                     message=message,
                     bus_verified=False,
                     calibration_invalidated=False,
-                    measured_positions=self.hardware.state(now).positions,
+                    measured_positions=self._state_positions(now),
                 )
                 self._clear_active(active)
                 return result
@@ -444,7 +562,7 @@ class MotionArbiter:
                     message="stop latched during stream",
                     bus_verified=False,
                     calibration_invalidated=False,
-                    measured_positions=self.hardware.state(now).positions,
+                    measured_positions=self._state_positions(now),
                 )
                 self._clear_active(active)
                 return result
@@ -460,7 +578,7 @@ class MotionArbiter:
                     message=str(exc),
                     bus_verified=False,
                     calibration_invalidated=False,
-                    measured_positions=self.hardware.state(now).positions,
+                    measured_positions=self._state_positions(now),
                 )
                 self._clear_active(active)
                 return result
@@ -488,7 +606,7 @@ class MotionArbiter:
                     message="stop latched during base pulse",
                     bus_verified=False,
                     calibration_invalidated=False,
-                    measured_positions=self.hardware.state(now).positions,
+                    measured_positions=self._state_positions(now),
                 )
             else:
                 self.safety.end_motion()
@@ -500,7 +618,7 @@ class MotionArbiter:
                     message="base pulse completed (open loop)",
                     bus_verified=False,
                     calibration_invalidated=True,
-                    measured_positions=self.hardware.state(now).positions,
+                    measured_positions=self._state_positions(now),
                 )
             self._clear_active(active)
             return result
@@ -516,7 +634,7 @@ class MotionArbiter:
                 message=str(exc),
                 bus_verified=False,
                 calibration_invalidated=False,
-                measured_positions=self.hardware.state(now).positions,
+                measured_positions=self._state_positions(now),
             )
             self._clear_active(active)
             return result
@@ -577,39 +695,132 @@ class MotionArbiter:
 
     # ---- lifecycle ----
 
+    def _drain_terminal_streaming(
+        self, active: ActiveMotion, now: float
+    ) -> None:
+        """Release a terminal streaming active once the session is terminal.
+
+        The idempotency terminal only records the logical outcome. If the
+        session is still stopping (hold requested, ack pending) or still has no
+        terminal, the active motion stays in place so a new request cannot be
+        admitted while the physical executor may still be moving.
+        """
+        session = active.streaming
+        if session is None:
+            return
+        try:
+            outcome = session.terminal
+            if outcome is None:
+                if not session.stopping:
+                    return
+                outcome = session.poll()
+        except Exception:  # noqa: BLE001 - keep active for the next tick
+            return
+        if outcome is not None:
+            self._complete_streaming(active, outcome, now)
+
+    def _fail_active(
+        self, active: ActiveMotion, now: float, exc: Exception
+    ) -> MotionResult:
+        """Terminalize an active motion after an unexpected lifecycle error."""
+        try:
+            self.safety.latch(ErrorCode.MOTION_OUTCOME_UNKNOWN, str(exc))
+        except Exception:  # noqa: BLE001 - best-effort safety observation
+            pass
+        try:
+            return self._complete_once(
+                active,
+                now,
+                outcome="UNKNOWN",
+                code=ErrorCode.MOTION_OUTCOME_UNKNOWN.value,
+                message=f"unhandled lifecycle error: {exc}",
+                bus_verified=False,
+                calibration_invalidated=False,
+                measured_positions=self._state_positions(now),
+            )
+        except Exception:
+            result = MotionResult(
+                intent_id=active.command.intent_id,
+                outcome="UNKNOWN",
+                reason_code=ErrorCode.MOTION_OUTCOME_UNKNOWN.value,
+                message=f"unhandled lifecycle error: {exc}",
+                safety=self.safety.current_state(),
+                measured_positions=[],
+                bus_verified=False,
+                calibration_invalidated=False,
+                completed_at=now,
+            )
+            self._idempotency.complete(
+                active.idempotency_key or active.command.idempotency_key,
+                active.payload_hash or active.command.payload_hash(),
+                result,
+            )
+            active.terminal = result
+            return result
+
+    def _tick_streaming(
+        self, active: ActiveMotion, now: float
+    ) -> list[MotionResult]:
+        session = active.streaming
+        assert session is not None
+        try:
+            outcome = session.poll()
+        except Exception as exc:
+            self._fail_active(active, now, exc)
+            # Keep using the approved streaming hold path: the cache terminal
+            # must not skip the physical stop request.
+            try:
+                if not session.stopping:
+                    session.hold("SAFETY")
+            except Exception:  # noqa: BLE001 - operator stop remains available
+                pass
+            raise
+        if outcome is not None:
+            return [self._complete_streaming(active, outcome, now)]
+        if self.safety.stop_latched:
+            # A latched stop is the primary reason; it also invalidated the
+            # lease generation, but the operator-facing cause is the stop.
+            if not session.stopping:
+                session.hold("SAFETY")
+            return []
+        lease = self.authority.check(
+            active.command.lease_id,
+            self.scope_for_kind(active.command.kind),
+            now,
+            holder=active.command.holder or None,
+        )
+        if not lease.ok:
+            message = lease.message or "lease expired or revoked"
+            self.safety.latch(lease.code, message)
+            active.abort_code = lease.code
+            if not session.stopping:
+                session.hold("LEASE")
+        return []
+
     def tick(self, now: float | None = None) -> list[MotionResult]:
         now = self._now(now)
         self.authority.expire(now)
-        self.hardware.tick(now)
+        try:
+            self.hardware.tick(now)
+        except Exception as exc:
+            with self._lock:
+                active = self._active
+                if active is not None and active.terminal is None:
+                    self._fail_active(active, now, exc)
+            raise
         self.safety.tick(now)
         with self._lock:
             active = self._active
-            if active is None or active.terminal is not None:
+            if active is None:
+                return []
+            if active.terminal is not None:
+                # A terminal cache/safety result does not prove the physical
+                # executor stopped. A streaming active is only released after
+                # the session reaches its own terminal (hold ack or timeout).
+                self._drain_terminal_streaming(active, now)
                 return []
         if active.streaming is not None:
-            outcome = active.streaming.poll()
-            if outcome is not None:
-                return [self._complete_streaming(active, outcome, now)]
-            if self.safety.stop_latched:
-                # A latched stop is the primary reason; it also invalidated the
-                # lease generation, but the operator-facing cause is the stop.
-                if not active.streaming.stopping:
-                    active.streaming.hold("SAFETY")
-                return []
-            lease = self.authority.check(
-                active.command.lease_id,
-                self.scope_for_kind(active.command.kind),
-                now,
-                holder=active.command.holder or None,
-            )
-            if not lease.ok:
-                message = lease.message or "lease expired or revoked"
-                self.safety.latch(lease.code, message)
-                active.abort_code = lease.code
-                if not active.streaming.stopping:
-                    active.streaming.hold("LEASE")
-                return []
-            return []
+            return self._tick_streaming(active, now)
         lease = self.authority.check(
             active.command.lease_id,
             self.scope_for_kind(active.command.kind),
@@ -630,7 +841,7 @@ class MotionArbiter:
                     message=message,
                     bus_verified=False,
                     calibration_invalidated=False,
-                    measured_positions=self.hardware.state(now).positions,
+                    measured_positions=self._state_positions(now),
                 )
             ]
         if self.safety.stop_latched:
@@ -645,7 +856,7 @@ class MotionArbiter:
                     message="safety stop latched during motion",
                     bus_verified=False,
                     calibration_invalidated=False,
-                    measured_positions=self.hardware.state(now).positions,
+                    measured_positions=self._state_positions(now),
                 )
             ]
         return []
@@ -695,7 +906,7 @@ class MotionArbiter:
                         message="motion aborted by software stop",
                         bus_verified=False,
                         calibration_invalidated=False,
-                        measured_positions=self.hardware.state(now).positions,
+                        measured_positions=self._state_positions(now),
                     )
                     aborted = terminal.outcome == "ABORTED"
         return StopResult(

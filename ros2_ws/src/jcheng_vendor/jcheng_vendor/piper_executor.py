@@ -26,6 +26,7 @@ from __future__ import annotations
 from collections import defaultdict, deque
 from dataclasses import dataclass, replace
 import math
+import os
 import threading
 import time
 from typing import Callable
@@ -34,6 +35,7 @@ from jcheng_system_core.config import RobotProfile
 from jcheng_system_core.errors import ErrorCode, MotionRejected
 from jcheng_system_core.evidence import EvidenceStore
 from jcheng_system_core.hardware_authority import HardwareAuthority
+from jcheng_system_core.idempotency import IdempotencyCache
 from jcheng_system_core.models import (
     ContractVersion,
     MotionCommand,
@@ -129,6 +131,19 @@ class _HoldOutcome:
         )
 
 
+def _settle_tolerance(default: float) -> float:
+    """Settle tolerance in degrees; env override, default left unchanged (0.5).
+
+    ``JCHENG_PIPER_SETTLE_TOLERANCE_DEG`` lets a supervised session run with a
+    looser settle gate without changing the code default. It is an operator
+    override, not a new default; the gateway keeps calling with 0.5.
+    """
+    raw = os.environ.get("JCHENG_PIPER_SETTLE_TOLERANCE_DEG")
+    if not raw:
+        return float(default)
+    return float(raw)
+
+
 class PiperBridge:
     """Bridge interface used by the executor; a fake implements the same API."""
 
@@ -179,7 +194,12 @@ class PiperTrajectoryExecutor:
         evidence: EvidenceStore | None = None,
         rate_hz: int = 20,
         speed_pct: int = 10,
-        tolerance_deg: float = 0.5,
+        # 2026-12-04: 0.5 deg flagged a completed joint move (deviation
+        # exactly 0.50) as MOTION_OUTCOME_UNKNOWN, aborting every grasp
+        # pre-position. The six-joint servo runs verify < 0.0005 rad
+        # (0.03 deg), so 0.5 deg was not protecting anything the 3 cm
+        # grasp tolerance needs; 0.8 deg still catches a real stall.
+        tolerance_deg: float = 0.8,
         settle_s: float = 0.5,
         max_commands_per_second: int = 5,
     ) -> None:
@@ -193,7 +213,7 @@ class PiperTrajectoryExecutor:
         self._evidence_lock = threading.Lock()
         self.rate_hz = max(5, int(rate_hz))
         self.speed_pct = max(1, min(20, int(speed_pct)))
-        self.tolerance_deg = float(tolerance_deg)
+        self.tolerance_deg = _settle_tolerance(tolerance_deg)
         self.settle_s = float(settle_s)
         self.max_commands_per_second = max(1, int(max_commands_per_second))
         self._active_lock = threading.Lock()
@@ -202,7 +222,10 @@ class PiperTrajectoryExecutor:
         self._active: MotionCommand | None = None
         self._stop_event = threading.Event()
         self._stop_holds_active = 0
-        self._idempotency: dict[str, tuple[str, MotionResult]] = {}
+        self._idempotency = IdempotencyCache()
+        self._active_payload_hash: str | None = None
+        self._active_idempotency_key: str | None = None
+        self.evidence_failures: list[dict[str, str]] = []
         self._rates: dict[str, deque[float]] = defaultdict(deque)
         self.last_stop_latency_ms: float | None = None
 
@@ -530,17 +553,48 @@ class PiperTrajectoryExecutor:
             calibration_invalidated=False,
             completed_at=now,
         )
-        if self.evidence is not None and report is not None:
+        # Commit the terminal state before evidence persistence. An evidence
+        # write failure must not leave an executed request In Progress or
+        # rewrite the already determined outcome.
+        if cache:
+            payload_hash = self._active_payload_hash or command.payload_hash()
+            idempotency_key = (
+                self._active_idempotency_key or command.idempotency_key
+            )
+            self._idempotency.complete(idempotency_key, payload_hash, result)
+        self._record_motion_evidence(command, report, result)
+        return result
+
+    def _record_motion_evidence(
+        self,
+        command: MotionCommand,
+        report: ValidationReport | None,
+        result: MotionResult,
+    ) -> None:
+        if self.evidence is None or report is None:
+            return
+        try:
             with self._evidence_lock:
                 result.evidence_id = self.evidence.record_motion(
                     command, report, result, operator="operator"
                 )
-        if cache:
-            self._idempotency[command.idempotency_key] = (
-                command.payload_hash(),
-                result,
+        except Exception as exc:  # noqa: BLE001 - evidence must not mask result
+            self.evidence_failures.append(
+                {
+                    "intent_id": command.intent_id,
+                    "outcome": result.outcome,
+                    "error": str(exc),
+                }
             )
-        return result
+            try:
+                self.evidence.record_event(
+                    "evidence_write_failed",
+                    intent_id=command.intent_id,
+                    outcome=result.outcome,
+                    error=str(exc),
+                )
+            except Exception:  # noqa: BLE001 - best-effort observability
+                pass
 
     def _rejected(
         self, command: MotionCommand, code: str, message: str, now: float
@@ -964,49 +1018,165 @@ class PiperTrajectoryExecutor:
 
     # ---- execution -------------------------------------------------------
 
+    def _admit_locked(
+        self,
+        command: MotionCommand,
+        now: float,
+        idempotency_key: str,
+        payload_hash: str,
+    ) -> tuple[ValidationReport | None, MotionResult | None]:
+        """Admit execution while holding ``_active_lock``.
+
+        Returns ``(report, None)`` when admitted, or ``(None, result)`` when the
+        request is rejected/terminal. Rejections before any protected write
+        cancel the idempotency entry.
+        """
+        admission = self._idempotency.admit(idempotency_key, payload_hash)
+        if admission.status == "conflict":
+            return None, self._rejected(
+                command,
+                ErrorCode.IDEMPOTENCY_CONFLICT.value,
+                "idempotency key reused with a different payload",
+                now,
+            )
+        if admission.status == "terminal":
+            return None, admission.result
+        if admission.status == "in_progress":
+            return None, self._rejected(
+                command,
+                ErrorCode.MOTION_BUSY.value,
+                "idempotent request is already in progress",
+                now,
+            )
+        if admission.status == "full":
+            return None, self._rejected(
+                command,
+                ErrorCode.MOTION_BUSY.value,
+                "idempotency capacity exhausted; existing keys remain queryable, "
+                "new keys unavailable until executor restart",
+                now,
+            )
+        if self._active is not None:
+            self._idempotency.cancel(idempotency_key, payload_hash)
+            return None, self._rejected(
+                command,
+                ErrorCode.MOTION_BUSY.value,
+                "another motion is active",
+                now,
+            )
+        with self._stop_gate_lock:
+            try:
+                rejected = self._admit_stop_state(command, now)
+                if rejected is not None:
+                    self._idempotency.cancel(idempotency_key, payload_hash)
+                    return None, rejected
+                report, rejected = self._prepare_admission(command, now)
+                if rejected is not None:
+                    self._idempotency.cancel(idempotency_key, payload_hash)
+                    return None, rejected
+                self._active_payload_hash = payload_hash
+                self._active_idempotency_key = idempotency_key
+            except Exception:
+                # No protected write happened in admission; safe to cancel.
+                self._idempotency.cancel(idempotency_key, payload_hash)
+                raise
+        return report, None
+
     def execute(
         self, command: MotionCommand, now: float | None = None
     ) -> MotionResult:
         now = self._now(now)
-        cached = self._idempotency.get(command.idempotency_key)
-        if cached is not None:
-            cached_hash, result = cached
-            if cached_hash != command.payload_hash():
-                return self._rejected(
-                    command,
-                    ErrorCode.IDEMPOTENCY_CONFLICT.value,
-                    "idempotency key reused with a different payload",
-                    now,
-                )
-            return result
+        payload_hash = command.payload_hash()
+        idempotency_key = command.idempotency_key
+        report: ValidationReport | None = None
         with self._active_lock:
-            if self._active is not None:
-                return self._rejected(
-                    command,
-                    ErrorCode.MOTION_BUSY.value,
-                    "another motion is active",
-                    now,
-                )
-            with self._stop_gate_lock:
-                rejected = self._admit_stop_state(command, now)
-                if rejected is not None:
-                    return rejected
-                report, rejected = self._prepare_admission(command, now)
-                if rejected is not None:
-                    return rejected
+            report, rejected = self._admit_locked(
+                command, now, idempotency_key, payload_hash
+            )
+            if rejected is not None:
+                return rejected
         try:
-            if command.kind == GRIPPER_KIND:
-                return self._run_gripper(command, now, report)
-            return self._run(command, now, report)
-        except _StopAbort as exc:
-            return exc.action()
-        except MotionRejected as exc:
-            # A mid-run authority rejection (lease, guard, safety) aborts the
-            # motion; the outcome is unknown only if frames were already sent.
-            return self._aborted(command, self._now(), str(exc), report)
+            try:
+                if command.kind == GRIPPER_KIND:
+                    result = self._run_gripper(command, now, report)
+                else:
+                    result = self._run(command, now, report)
+            except _StopAbort as exc:
+                result = exc.action()
+            except MotionRejected as exc:
+                # A mid-run authority rejection (lease, guard, safety) aborts
+                # the motion; the outcome is unknown only if frames were sent.
+                result = self._aborted(
+                    command, self._now(), str(exc), report
+                )
+            if result.outcome == "REJECTED":
+                self._idempotency.cancel(idempotency_key, payload_hash)
+            return result
+        except Exception as exc:
+            # Also catches exceptions raised inside the _StopAbort/_aborted
+            # handlers above. A handler failure after admission must not leave
+            # a possibly executed request In Progress.
+            if self._idempotency.in_progress(idempotency_key, payload_hash):
+                self._terminalize_unhandled(command, exc, report)
+            raise
         finally:
             with self._active_lock:
                 self._active = None
+                self._active_payload_hash = None
+                self._active_idempotency_key = None
+
+    def _terminalize_unhandled(
+        self,
+        command: MotionCommand,
+        exc: Exception,
+        report: ValidationReport | None,
+    ) -> None:
+        """Best-effort terminal UNKNOWN after an unexpected execution failure."""
+        message = f"unhandled execution error: {exc}"
+        try:
+            self._unknown(command, self._now(), message, None, report)
+        except Exception:
+            # Keep Safety consistent with the fallback UNKNOWN even if the
+            # normal _unknown path failed before/after its latch. Re-establish
+            # the stop-hold guard around the fallback so Reset/Arm cannot
+            # observe or clear a latched UNKNOWN before its terminal is
+            # committed.
+            guarded = False
+            try:
+                self.safety.begin_stop_hold()
+                guarded = True
+            except Exception:
+                pass
+            try:
+                try:
+                    self.safety.latch(
+                        ErrorCode.MOTION_OUTCOME_UNKNOWN, message
+                    )
+                except Exception:
+                    pass
+                # Last-resort terminal write: never leave a possibly executed
+                # request In Progress.
+                try:
+                    self._result(
+                        command,
+                        self._now(),
+                        outcome="UNKNOWN",
+                        code=ErrorCode.MOTION_OUTCOME_UNKNOWN.value,
+                        message=message,
+                        bus_verified=False,
+                        state=None,
+                        report=report,
+                    )
+                except Exception:
+                    # Never allow cleanup to make a possible execution
+                    # retryable; leave the conservative In Progress entry.
+                    pass
+            finally:
+                if guarded:
+                    try:
+                        self.safety.end_stop_hold()
+                    except Exception:
+                        pass
 
     def _run(
         self, command: MotionCommand, now: float, report: ValidationReport

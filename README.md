@@ -4,8 +4,8 @@
 
 The privileged runtime and system integration point for JCHENG Robotics.
 
-> Status: **Experimental** — v0.3.0-dev0 (on `jcheng-interfaces` v0.8.0) as of
-> 2026-12-02. M4 read-only hardware, M5.2 core motion, M6 offline
+> Status: **Experimental** — v0.3.0 release candidate (on `jcheng-interfaces` v0.8.0) as of
+> 2026-12-03. M4 read-only hardware, M5.2 core motion, M6 offline
 > replay/real MoveIt plan-only, the teleop intake and the test-only domain-43
 > simulation bridge are verified on the mock/simulation. The fixed-cell PiPER X
 > path has an offline domain-41 runtime and HTTP gateway; the gateway was
@@ -26,12 +26,50 @@ The privileged runtime and system integration point for JCHENG Robotics.
 > planner/transport MVE client are implemented and mock/local-Jazzy tested;
 > none is deployed on a real cell. The PiPER `JOINT_STEP` executor is
 > mock-verified and one supervised 3.0 s step completed with bus verification
-> on 2026-12-01. The R3 streaming
-> executor core, the depth-target MVE path and the read-only ROKAE xCore AR5
-> backend are offline/read-only additions; none is a production runtime or
-> motion authorization. S7 (stale-state injection) and S9 (runtime publisher
-> detection) are not verified on hardware, and no teleop hardware or PiPER X L3
-> claim is made. The runtime is not safety-certified.
+> on 2026-12-01. The depth-target MVE path and the read-only ROKAE xCore AR5
+> backend are offline/read-only additions. The R3 streaming executor is
+> offline/mock only: the core, the chain-scoped `SubmitStreamingPlan` intake
+> (R3e3c), measured-completion evidence (R3e3d) and the R3f freshness and
+> RT-qualification primitives exist, but the production runtime and
+> `MotionArbiter` path are unchanged and no hardware stream has run. The
+> 2026-12-02 SERVO path adds a bounded Cartesian step and a non-blocking PiPER
+> servo executor; five supervised 10 Hz sessions (one to six joints, up to
+> 0.1 rad/s) and one fused two-view run completed 100/100 setpoints at a
+> median 5.0 Hz tick, settling at 0.84 mm / 0.16 deg. That is one fused run,
+> not a closed-loop or repeatability claim, and the producer averaged below
+> 5 Hz. Safety hardening on 2026-12-02 binds every lease to the safety
+> generation with five classified stop kinds, rejects stale or partially
+> frozen feedback in the safety chain, orders stop against motion writes and
+> closes the stop-lifecycle transition windows. The reset confirmation phrase
+> is optional by default, and arm targets outside the profile envelope are
+> clamped rather than rejected (gripper limits still apply). On 2026-12-03 the
+> SERVO client was hardened and re-run live at 10 Hz: it releases its lease on
+> exit, paces requests below the 20 req/s gateway cap with bounded retries for
+> 429/502/503/504, and clamps each setpoint against the last *commanded* target
+> (default 2.5 deg, below the 0.05 rad gateway limit). The pre-fix run completed
+> 61/62 setpoints and then tripped `STEP_LIMIT` at tick 62; runs 2 and 3 then
+> completed 300/300 each while the operator moved the tray at 42-68 mm/s, with
+> position-error p95 8.7 / 10.7 mm, and run 4 (producer off) held a tick p95 of
+> 102.2 ms. With the 10 Hz top producer co-located on the Orin the tick p95 is
+> 144-150 ms, so the 110 ms bound is met by the client + gateway path alone and
+> **not** with the co-located producer. The gateway evidence writer did not
+> append during these runs; the client JSONL is the primary record. The P5
+> in-process 20 Hz loop core and its opt-in gateway host (`servo_stream_target`)
+> are implemented and mock-tested (10 host lifecycle cases), including a
+> ROS-free `ServoStream`, an in-process setpoint sink and an arm+lease helper;
+> no 20 Hz hardware run exists and the P5 acceptance is pending. Also on
+> 2026-12-03: an offline historical-experience regression harness over the
+> external K27 corpus (smoke/regression/full, mock only), a terminal `ABORTED`
+> result for a rate-limited streaming frame, the operator jaw-centre offset for
+> the grasp MVE (`--target-offset-cell-y`, default 0.0) and the 0.3.0 release
+> candidate with the Wave C/D ecosystem lock; none changes the hardware claims.
+> D19 execution
+> identity, R5 observation masks, R6 CAN health/non-blocking TX and the R8
+> refill state are offline/mock primitives with no runtime wiring. S7
+> (stale-state injection) and S9 (runtime publisher detection) are not
+> verified on hardware, stop latency and the physical stop remain unverified,
+> and no teleop hardware or PiPER X L3 claim is made. The runtime is not
+> safety-certified.
 > English canonical; the Chinese README is a translation.
 
 ## 1. Deliverables
@@ -158,6 +196,13 @@ operator over an SSH tunnel
 - The gateway process is on domain 41 and joins no capability/vendor motion
   graph; the HTTP server is loopback-only. The `piper_web`/`piper-capture`
   process is a second CAN writer and must be stopped before an armed session.
+- The 2026-12-03 P5 host is opt-in: with `servo_stream_target` set and an
+  operator lease held by `servo_stream_holder`, `piper_gateway_node` runs the
+  20 Hz `ServoStream` in-process, takes the measured state from the executor's
+  bus-verified `measured_positions` and stops (latched) on a lost lease, a
+  latched safety, a refused setpoint or an exhausted hold budget. HTTP
+  arm/lease and `/v1/motion/stop` remain the only admission surface; the host
+  never arms or leases. No 20 Hz hardware run has been made.
 
 ### 2.4 Capability-plane skill intent (mock)
 
@@ -209,7 +254,7 @@ source /opt/ros/jazzy/setup.bash
 colcon build --base-paths ros2_ws/src
 source install/setup.bash
 
-# 439 offline tests (core, scenarios, read-only, vendor, PiPER mock)
+# 624 offline tests (core, scenarios, read-only, vendor, PiPER mock, SERVO, streaming)
 python3 -m pytest -q
 
 # ROS transport tests (needs a built interfaces v0.8.0 + ROS install):
@@ -318,6 +363,17 @@ has no lease, motion, event or write path.
 | PiPER `JOINT_STEP` executor and domain-41 goal | Verified, mock (L1) | `tests/test_piper_executor.py` (14), `tests_ros/test_piper_runtime.py` (6); one real 3.0 s step aborted mid-motion, physical recovery pending |
 | PiPER domain-41 runtime and stop-path fix | Offline only | `tests_ros/test_piper_runtime.py`, mock hold/fallback/fault tests; no clean hardware run |
 | PiPER supplementary external stop (non-certified) | Offline only | `tests/test_piper_supplementary_stop.py`, `tests/test_piper_gateway_stack.py`, `tests/test_piper_executor.py`; `docs/PIPER-EXECUTOR.md` §6.2; no hardware, no certification |
+| R3 timed-segment streaming executor, chain intake, measured completion and R3f primitives | Verified, offline/mock (L1–L2) | `ros2_ws/src/jcheng_rt_executor/`; `tests/test_streaming_session.py`; `tests_ros/test_streaming_loopback.py`; no production runtime or hardware |
+| PiPER SERVO (bounded step + non-blocking executor) | Verified, mock (L1); five supervised L5 sessions (2026-12-02) | `tests/test_servo.py`; `tests/test_piper_servo.py`; `deploy/piper-cell/evidence/20261202_servo_minimum/`; no fused target in these five |
+| Two-view fused Cartesian servo | Partially verified, one L5 run (2026-12-02) | 100/100 setpoints, median 5.0 Hz, settled 0.84 mm / 0.16 deg; producer <5 Hz; `deploy/piper-cell/evidence/20261202_servo_fused/` |
+| 10 Hz live SERVO with the command clamp | Partially verified, one L5 session (2026-12-03) | 300/300 setpoints on two runs, pos_err p95 8.7 / 10.7 mm; tick p95 144-150 ms with the co-located producer, 102.2 ms without; `deploy/piper-cell/evidence/20261203_servo_10hz/` |
+| P5 in-process 20 Hz SERVO stream (core + gateway host) | Verified, offline/mock (L1) | `tests/test_servo_stream.py` (9), `tests/test_piper_servo_host.py` (10); no 20 Hz hardware run; `docs/SERVO-STREAMING.md` |
+| Historical-experience regression harness | Verified, offline/mock (L1) | `scripts/historical_regression.py`; `tests/test_historical_regression_fixture.py`; `evidence/20261203_historical_regression/`; not a production gate |
+| Operator jaw-centre offset for the grasp MVE | Verified, offline (L1) | `--target-offset-cell-y` default 0.0; `tests/test_grasp_mve.py` |
+| Rate-limited streaming frame is terminal | Verified, offline/mock (L1) | `tests/test_stream_rate_limit_terminal.py` |
+| R4 generation-bound leases and classified stops | Verified, offline/mock (L1) | `tests/test_generation_leases.py`; `tests/test_safety.py`; `docs/SAFETY.md`; contract v0.8.0; no hardware |
+| PiPER safety freshness and stop lifecycle | Verified, offline/mock (L1) | per-field feedback receipt validation, stop-before-write ordering, stop-hold guards; `tests/test_safety_freshness.py`, `tests/test_piper_stop_safety.py`; hardware stop latency Unverified |
+| D19 identity, R5 observation masks, R6 CAN health, R8 refill | Verified, offline/mock (L1) | `tests/test_execution_identity.py`, `test_observation_mask.py`, `test_can_health.py`, `test_refill*.py`; no runtime wiring |
 | S14 base, full G8 | Unverified | Not run |
 | S7 stale-state injection, S9 runtime publisher | Unverified | Not run on hardware |
 
