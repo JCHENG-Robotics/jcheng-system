@@ -743,3 +743,14 @@ def test_gripper_validate_accepts_the_new_kind() -> None:
     gripper_lease = _gripper_lease(executor, contract)
     report = executor.validate(_gripper_command(profile, contract, gripper_lease))
     assert report.approved, report.violations
+
+
+def test_settle_tolerance_default_and_env_override(monkeypatch) -> None:
+    from jcheng_vendor.piper_executor import _settle_tolerance
+
+    monkeypatch.delenv("JCHENG_PIPER_SETTLE_TOLERANCE_DEG", raising=False)
+    assert _settle_tolerance(0.5) == 0.5          # default unchanged
+    monkeypatch.setenv("JCHENG_PIPER_SETTLE_TOLERANCE_DEG", "0.8")
+    assert _settle_tolerance(0.5) == 0.8          # operator override
+    monkeypatch.delenv("JCHENG_PIPER_SETTLE_TOLERANCE_DEG")
+    assert _settle_tolerance(0.5) == 0.5

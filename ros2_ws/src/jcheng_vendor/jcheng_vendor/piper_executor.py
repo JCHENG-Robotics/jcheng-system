@@ -26,6 +26,7 @@ from __future__ import annotations
 from collections import defaultdict, deque
 from dataclasses import dataclass, replace
 import math
+import os
 import threading
 import time
 from typing import Callable
@@ -130,6 +131,19 @@ class _HoldOutcome:
         )
 
 
+def _settle_tolerance(default: float) -> float:
+    """Settle tolerance in degrees; env override, default left unchanged (0.5).
+
+    ``JCHENG_PIPER_SETTLE_TOLERANCE_DEG`` lets a supervised session run with a
+    looser settle gate without changing the code default. It is an operator
+    override, not a new default; the gateway keeps calling with 0.5.
+    """
+    raw = os.environ.get("JCHENG_PIPER_SETTLE_TOLERANCE_DEG")
+    if not raw:
+        return float(default)
+    return float(raw)
+
+
 class PiperBridge:
     """Bridge interface used by the executor; a fake implements the same API."""
 
@@ -194,7 +208,7 @@ class PiperTrajectoryExecutor:
         self._evidence_lock = threading.Lock()
         self.rate_hz = max(5, int(rate_hz))
         self.speed_pct = max(1, min(20, int(speed_pct)))
-        self.tolerance_deg = float(tolerance_deg)
+        self.tolerance_deg = _settle_tolerance(tolerance_deg)
         self.settle_s = float(settle_s)
         self.max_commands_per_second = max(1, int(max_commands_per_second))
         self._active_lock = threading.Lock()
