@@ -7,11 +7,32 @@ All notable changes to this project are documented here. Format based on
 ## [Unreleased]
 
 - Settle tolerance parameterised (2026-12-04): `PiperStack.build(...)` and the gateway
-  accept `settle_tolerance_deg` (default unchanged at the reviewed **0.5**), forwarded to
-  `PiperTrajectoryExecutor`; non-positive values are rejected. Needed because a slow
-  descent aborted at a j5 deviation of 1.17 deg with 0.5, and a session-local 0.8 still
-  aborted at 0.84 deg while the TCP was 0.28 mm from target. `docs/SAFETY.md` §4 records
-  the rule: raising it on site needs its own measured evidence.
+  accept `settle_tolerance_deg` (reviewed default **0.5**, forwarded to
+  `PiperTrajectoryExecutor`; non-positive values are rejected). The executor class
+  default is **0.8** after the abort relaxation below, and
+  `JCHENG_PIPER_SETTLE_TOLERANCE_DEG` overrides either for a supervised session.
+  Needed because a slow descent aborted at a j5 deviation of 1.17 deg with 0.5, and a
+  session-local 0.8 still aborted at 0.84 deg while the TCP was 0.28 mm from target.
+  `docs/SAFETY.md` §4 records the rule: raising it on site needs its own measured
+  evidence.
+
+- Joint-deviation abort relaxed 0.5 → 0.8 deg (2026-12-04): a grasp
+  pre-position that reached its final target (max position error 0.01 mm) read
+  exactly 0.50 deg and was reported `MOTION_OUTCOME_UNKNOWN`, so every pick
+  aborted before the jaws could close. The six-joint servo sessions verify
+  <0.0005 rad (0.03 deg), so 0.5 deg was not protecting the 3 cm grasp
+  tolerance; 0.8 deg still catches a real stall. One supervised Orin session
+  completed recover (8 s step), a 56.3 mm close (gate 56.0-59.5 mm) and a
+  `COMPLETED` lift. No evidence bundle or repeat.
+
+- Contact-aware soft seat and home-after-seat (2026-12-04):
+  `grasp_mve.py --soft-seat` descends toward the seat in `--soft-steps` small
+  `JOINT_TRAJECTORY` moves and retreats without releasing the gripper when a
+  step is not `COMPLETED` (the executor's deviation abort is read as contact).
+  This is contact-aware compliance, not torque control. `--home-after-seat`
+  lifts to z=0.20 after the retreat and sends one trajectory back to the pose
+  measured at `--stage run` entry (or `--home-joints`), duration <= 29 s. Code
+  only; no unit test or hardware run.
 
 - In-process servo stream host (2026-12-03, P5): `piper_gateway_node` can
   host the 20 Hz loop with `servo_stream_target` (opt-in; the operator lease
