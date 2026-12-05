@@ -204,6 +204,7 @@ class PiperStack:
         evidence_path: str | Path | None = None,
         settle_s: float = 0.5,
         settle_tolerance_deg: float = 0.5,
+        contact_max_deg: float = 0.0,
         allow_deadman_opt_out: bool = False,
         require_holder: bool = True,
     ) -> "PiperStack":
@@ -250,6 +251,7 @@ class PiperStack:
             evidence=evidence,
             settle_s=settle_s,
             tolerance_deg=settle_tolerance_deg,
+            contact_max_deg=contact_max_deg,
         )
         servo = PiperServoExecutor(
             profile=profile,

@@ -174,6 +174,7 @@ def _setup(
     bridge: FakePiperBridge | None = None,
     tolerance_deg: float = 1.0,
     settle_s: float = 0.2,
+    contact_max_deg: float = 0.0,
 ):
     profile = RobotProfile.from_file(ROOT / "configs" / "robots" / "piper_x" / "profile.yaml")
     contract = load_contract(ROOT / "configs" / "contract.yaml")
@@ -223,6 +224,7 @@ def _setup(
         rate_hz=50,
         tolerance_deg=tolerance_deg,
         settle_s=settle_s,
+        contact_max_deg=contact_max_deg,
     )
     return profile, contract, executor, bridge, lease
 
@@ -315,6 +317,47 @@ def test_joint_deviation_latches_unknown() -> None:
     assert result.reason_code == "MOTION_OUTCOME_UNKNOWN"
     assert bridge.quick_stops == 0
     assert bridge.hold_poses >= 1
+    assert executor.safety.current_state().stop_latched is True
+
+
+def test_contact_tolerant_deviation_reports_blocked_without_latch() -> None:
+    # A blocked contact-tolerant step is a known pose, not an unknown outcome:
+    # the insert descent must be able to retreat and retry without a latch.
+    profile, contract, executor, bridge, lease = _setup(
+        ignore_targets=True, contact_max_deg=6.0
+    )
+    command = _command(profile, contract, lease, duration_s=0.2,
+                       target_rad=0.1)
+    command.contact_tolerant = True
+    result = executor.execute(command)
+    assert result.outcome == "BLOCKED", result
+    assert result.reason_code == "MOTION_BLOCKED"
+    assert result.bus_verified is True
+    assert result.measured_positions
+    assert executor.safety.current_state().stop_latched is False
+    assert bridge.quick_stops == 0
+
+
+def test_blocked_without_a_measured_state_still_latches() -> None:
+    # Fail closed: "contact" needs a fresh bus read. Without one the outcome is
+    # UNKNOWN with the latch, even for a contact-tolerant command.
+    profile, contract, executor, bridge, lease = _setup(contact_max_deg=6.0)
+    command = _command(profile, contract, lease)
+    command.contact_tolerant = True
+    result = executor._blocked(command, executor.clock.now(), "contact", None)
+    assert result.outcome == "UNKNOWN", result
+    assert executor.safety.current_state().stop_latched is True
+
+
+def test_contact_tolerant_without_a_window_still_latches() -> None:
+    # The contact window is opt-in per deployment: with 0 (disabled) the
+    # previous behaviour is unchanged even for a contact-tolerant command.
+    profile, contract, executor, bridge, lease = _setup(ignore_targets=True)
+    command = _command(profile, contract, lease, duration_s=0.2,
+                       target_rad=0.1)
+    command.contact_tolerant = True
+    result = executor.execute(command)
+    assert result.outcome == "UNKNOWN", result
     assert executor.safety.current_state().stop_latched is True
 
 

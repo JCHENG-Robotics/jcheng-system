@@ -202,6 +202,7 @@ class PiperTrajectoryExecutor:
         tolerance_deg: float = 0.8,
         settle_s: float = 0.5,
         max_commands_per_second: int = 5,
+        contact_max_deg: float = 0.0,
     ) -> None:
         self.profile = profile
         self.contract = contract
@@ -215,6 +216,10 @@ class PiperTrajectoryExecutor:
         self.speed_pct = max(1, min(20, int(speed_pct)))
         self.tolerance_deg = _settle_tolerance(tolerance_deg)
         self.settle_s = float(settle_s)
+        # Contact window for contact-tolerant probe moves (0 disables it).
+        # A blocked descent inside this window is reported as BLOCKED with the
+        # measured pose; it is contact, not an unknown outcome, so no latch.
+        self.contact_max_deg = max(0.0, float(contact_max_deg))
         self.max_commands_per_second = max(1, int(max_commands_per_second))
         self._active_lock = threading.Lock()
         self._stop_gate_lock = threading.Lock()
@@ -528,6 +533,55 @@ class PiperTrajectoryExecutor:
         return int(round(math.degrees(float(value)) * 1000.0))
 
     # ---- results ---------------------------------------------------------
+
+    # ---- UNKNOWN classification (2026-12-05) -------------------------------
+    # A failing move is not one thing. Classify by whether the arm's pose is
+    # *known* from a fresh bus read, because that decides the latch:
+    #
+    #   known pose, deviation inside the contact window, contact_tolerant
+    #       -> BLOCKED, no latch   (_blocked: contact with a fixture)
+    #   known pose, any other deviation / ctrl_mode fault / rejected write
+    #       -> UNKNOWN + latch     (_unknown: the arm may be somewhere else)
+    #   unknown pose (bus read failed, stale state, unhandled error, lease lost)
+    #       -> UNKNOWN + latch     (_unknown: nothing proves where it is)
+    #
+    # The rule: never latch on evidence that shows where the arm is; never
+    # continue on evidence that cannot.
+    def _blocked(
+        self,
+        command: MotionCommand,
+        now: float,
+        message: str,
+        state: PiperChannelState | None,
+        report: ValidationReport | None = None,
+    ) -> MotionResult:
+        """A contact-tolerant move that could not reach its target.
+
+        The bus read succeeded, so the arm is at a known measured pose: this is
+        contact with an obstacle, not an unknown outcome. Hold at the measured
+        pose and leave the stop latch alone; the operator-side caller decides
+        whether to retreat, shift and retry. Fail closed: without a measured
+        state this is an ordinary UNKNOWN and it latches.
+        """
+        if state is None:
+            return self._unknown(command, now, message, None, report)
+        try:
+            self._write_target(
+                command, self._joint_mdeg(state), report, state
+            )
+        except Exception:  # noqa: BLE001 - the hold is best effort
+            pass
+        self.safety.end_motion()
+        return self._result(
+            command,
+            now,
+            outcome="BLOCKED",
+            code="MOTION_BLOCKED",
+            message=message,
+            bus_verified=True,
+            state=state,
+            report=report,
+        )
 
     def _result(
         self,
@@ -1242,6 +1296,19 @@ class PiperTrajectoryExecutor:
                     for value, goal in zip(measured, target_now)
                 )
                 if deviation > self.tolerance_deg:
+                    if (
+                        command.contact_tolerant
+                        and deviation <= self.contact_max_deg
+                    ):
+                        return self._blocked(
+                            command,
+                            self._now(),
+                            f"contact: joint deviation {deviation:.2f} deg "
+                            f"inside the {self.contact_max_deg:.1f} deg "
+                            "contact window",
+                            state,
+                            report,
+                        )
                     return self._unknown(
                         command,
                         self._now(),
@@ -1277,6 +1344,18 @@ class PiperTrajectoryExecutor:
                 for measured, goal in zip(self._joint_mdeg(state), previous)
             )
         if deviation > self.tolerance_deg:
+            if (
+                command.contact_tolerant
+                and deviation <= self.contact_max_deg
+            ):
+                return self._blocked(
+                    command,
+                    self._now(),
+                    f"contact: final settle deviation {deviation:.2f} deg "
+                    f"inside the {self.contact_max_deg:.1f} deg contact window",
+                    state,
+                    report,
+                )
             return self._unknown(
                 command,
                 self._now(),

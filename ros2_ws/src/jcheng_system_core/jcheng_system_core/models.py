@@ -207,6 +207,12 @@ class MotionCommand:
     # Optional holder assertion. When present, the hardware authority requires
     # it to match the lease holder; legacy HTTP commands omit it.
     holder: str = ""
+    # Optional contact tolerance for a short probing move (2026-12-05). When
+    # true, the executor treats a blocked descent as a known contact (outcome
+    # BLOCKED, no stop latch) instead of MOTION_OUTCOME_UNKNOWN, provided the
+    # final deviation is inside the gateway's contact window. Only the insert
+    # descent sets it; every other command keeps the latch-on-deviation rule.
+    contact_tolerant: bool = False
 
     @classmethod
     def from_dict(cls, value: dict[str, Any]) -> "MotionCommand":
@@ -242,6 +248,7 @@ class MotionCommand:
             require_measured_state=bool(value.get("require_measured_state", True)),
             expected_profile_hash=str(value.get("expected_profile_hash", "")),
             holder=str(value.get("holder", "")),
+            contact_tolerant=bool(value.get("contact_tolerant", False)),
         )
 
     def to_dict(self, include_idempotency_key: bool = True) -> dict[str, Any]:
@@ -280,6 +287,8 @@ class MotionCommand:
             data["base_pulse"] = self.base_pulse.to_dict()
         if self.gripper is not None:
             data["gripper"] = self.gripper.to_dict()
+        if self.contact_tolerant:
+            data["contact_tolerant"] = True
         return data
 
     def payload_hash(self) -> str:
