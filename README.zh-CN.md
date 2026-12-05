@@ -5,7 +5,7 @@
 JCHENG Robotics 的特权运行时与系统集成点。
 
 > 状态：**实验性** — v0.3.0 候选（契约采用 `jcheng-interfaces` v0.8.0），
-> 截至 2026-12-03。M4 只读实机、M5.2 核心运动、M6 离线回放/真实 MoveIt
+> 截至 2026-12-06。M4 只读实机、M5.2 核心运动、M6 离线回放/真实 MoveIt
 > plan-only、teleop intake 与仅测试用域 43 仿真桥已在 mock/仿真上验证。固定单元
 > PiPER X 路径已有离线域 41 运行时与 HTTP 网关；网关已在 Orin 上以只读方式启动，
 > 并在受监督会话中通过系统层带动 follower。2026-12-01 一次受监督的单元次抓取/放置
@@ -44,6 +44,20 @@ JCHENG Robotics 的特权运行时与系统集成点。
 > 离线历史经验回归工具（smoke/regression/full，仅 mock）、限速流帧返回终态
 > `ABORTED`、抓取 MVE 的操作员夹爪中心偏移（`--target-offset-cell-y`，默认
 > 0.0），以及带有 Wave C/D 生态锁的 0.3.0 候选；这些都不改变实机结论。
+> 2026-12-04 把关节偏差中止门限从 0.5° 放宽到 0.8°：一次已到达目标的抓取预位
+>（最大位置误差 0.01 mm）实测偏差恰为 0.50°，被判 `MOTION_OUTCOME_UNKNOWN`，
+> 导致每次抓取在夹爪闭合前中止。0.8° 仍能捕获真实堵转；随后一次 Orin 受监督
+> 会话完成 recover（8 s 步）、56.3 mm 闭合行程（门限 56.0-59.5 mm）与
+> `COMPLETED` 抬升（仅一次，无独立证据包）。到位容差现为参数
+> `settle_tolerance_deg`：`PiperStack` 与网关默认评审值 0.5°，执行器类默认
+> 0.8°，受监督会话可用 `JCHENG_PIPER_SETTLE_TOLERANCE_DEG` 覆盖。抓取 MVE
+> 新增接触感知的 `--soft-seat` 与 `--home-after-seat`（仅离线：把非 `COMPLETED`
+> 的下降步视为接触，不是力矩控制；没有单元测试或实机运行）。2026-12-03/04 新增
+> VMR 底盘桥：只读遥测（odom、地图位姿、电池、诊断、激光点）已在 Orin 实机验证，
+> 带门控的 twist 执行器已构建但默认禁用，从未启用或下发。2026-12-04 负责人决定：
+> 导航与 TF 由移动端（M10 + ICP/SLAM/Nav2）负责，VMR 底盘只作执行器。生态基线为
+> Jazzy/Ubuntu 24.04/Python 3.12，`jcheng-mobile` 0.2.0 作为锁定模块接入
+>（只发底盘意图；系统租约、deadman、限位与停止锁存仍然决定）。
 > D19 执行身份、R5 观测掩码、
 > R6 CAN 健康/非阻塞 TX 与 R8 refill 均为离线/mock 原语，未接入运行时。S7
 > （状态过期注入）与 S9（运行时发布者检测）尚未在实机验证，停止延迟与物理停止
@@ -67,6 +81,7 @@ JCHENG Robotics 的特权运行时与系统集成点。
 | `jcheng_runtime` | M5.1 ROS 传输：租约/安全/校验服务、`ExecuteMotion` action、停止锁存（Mock） |
 | `jcheng_vendor` | M5.2 受监督 ArmPi 硬件运行时（单关节/夹爪、`/servo_controller`、总线复核）；PiPER X CAN 协议、follower 桥、轨迹执行器、HTTP/DDS 网关表面 |
 | `jcheng_moveit` | M6 S17 plan-only goal 构建/校验；不执行 MoveIt |
+| `jcheng_vmr_bridge` | VMR AMR 底盘：只读遥测 + 可选（`JCHENG_ENABLE_VMR`）门控 twist 执行器，默认禁用；纯 C++ 限幅/deadman 守卫在每次构建中测试 |
 | `jcheng_bringup` | `mock_stack` + `readonly` + `motion_mock` + `motion_vendor` launch |
 
 ### 1.1 部署镜像与配置
@@ -178,7 +193,7 @@ source /opt/ros/jazzy/setup.bash
 colcon build --base-paths ros2_ws/src
 source install/setup.bash
 
-# 624 项离线测试（核心、场景、只读、vendor、PiPER mock、SERVO、streaming）
+# 634 项离线测试（核心、场景、只读、vendor、PiPER mock、SERVO、streaming）
 python3 -m pytest -q
 
 # ROS 传输测试（需要已构建的 interfaces v0.8.0 与 ROS 环境）：
@@ -269,6 +284,11 @@ pong；客户端 close 结束流；其他客户端数据被忽略。该流没有
 | P5 进程内 20 Hz SERVO 流（核心 + 网关宿主） | 已验证，离线/mock（L1） | `tests/test_servo_stream.py`（9）、`tests/test_piper_servo_host.py`（10）；无 20 Hz 实机运行；`docs/SERVO-STREAMING.md` |
 | 历史经验回归工具 | 已验证，离线/mock（L1） | `scripts/historical_regression.py`；`tests/test_historical_regression_fixture.py`；`evidence/20261203_historical_regression/`；不是生产门禁 |
 | 抓取 MVE 操作员夹爪中心偏移 | 已验证，离线（L1） | `--target-offset-cell-y` 默认 0.0；`tests/test_grasp_mve.py` |
+| VMR 只读遥测 | 已验证，只读（L5，2026-12-03） | Orin 上 topic 正常；两项持续底盘异常；`docs/VMR-BRIDGE.md`；无运动 |
+| VMR 门控 twist 执行器与底盘桥 | 已构建，从未启用（L1–L2） | `vmr_twist_guard` x86 与 Orin 各 6/6；4 项 `tests_ros/test_base_bridge.py`；可选 accept-path 探针；无 SDK 运动 |
+| 关节偏差中止 0.8° | 一次 Orin 受监督会话（L5，2026-12-04） | recover 8 s、闭合 56.3 mm（门限 56.0-59.5）、抬升 `COMPLETED`；提交 #152；无证据包 |
+| 参数化到位容差 | 已验证，离线（L1） | `settle_tolerance_deg` 在 stack/网关；`JCHENG_PIPER_SETTLE_TOLERANCE_DEG` 覆盖；`tests/test_piper_gateway_stack.py`、`tests/test_piper_executor.py` |
+| 接触感知软坐入 / 坐入后回位 | 已实现，仅离线；实机未验证 | `deploy/piper-cell/grasp_mve.py --soft-seat/--home-after-seat`；无单元测试或实机运行 |
 | 限速流帧返回终态 | 已验证，离线/mock（L1） | `tests/test_stream_rate_limit_terminal.py` |
 | PiPER 域 41 运行时与停止路径修复 | 仅离线 | `tests_ros/test_piper_runtime.py`、mock 保持/回退/故障测试；无干净的实机运行 |
 | PiPER 补充外部停止（非认证） | 仅离线 | `tests/test_piper_supplementary_stop.py`、`tests/test_piper_gateway_stack.py`、`tests/test_piper_executor.py`；`docs/PIPER-EXECUTOR.md` §6.2；无实机、无认证 |

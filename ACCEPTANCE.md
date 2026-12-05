@@ -1,6 +1,6 @@
 # Acceptance report — jcheng-system
 
-> Status: **inconclusive** as of 2026-12-03 for the v0.3.0 evidence set (on
+> Status: **inconclusive** as of 2026-12-06 for the v0.3.0 evidence set (on
 > `jcheng-interfaces` v0.8.0).
 > Operator: JerichoCheng. Reviewer: pending.
 > Scope: M3 mock stack, M4 read-only integration, M5.1 mock transport,
@@ -22,7 +22,11 @@
 > session with the command clamp, the P5 in-process 20 Hz stream core and
 > gateway host, the offline historical-experience regression harness, the
 > terminal rate-limited stream frame and the operator jaw-centre offset
-> (offline/mock unless the L5 session is named).
+> (offline/mock unless the L5 session is named). The 2026-12-04/05 additions are
+> the 0.5→0.8 deg joint-deviation abort with one supervised Orin session, the
+> parameterised settle tolerance, the offline contact-aware soft seat and
+> home-after-seat, and the VMR chassis bridge (read-only telemetry verified;
+> twist executor built but never enabled).
 > The completed gates pass; S14/G8 execution, S7/S9, teleop hardware,
 > multi-joint trajectory execution, a repeatable supervised pick/place, stop
 > latency, the PiPER domain-41 runtime, the 20 Hz in-process stream on hardware
@@ -49,7 +53,7 @@
 | M3 pytest | L1 | pass — 16 tests | CI `m3-mock` |
 | Gateway WebSocket `/v1/ws/state` | L2 | pass — 6 tests (mock + read-only gateways, auth, upgrade, ping) | `tests/test_gateway_ws.py` |
 | M4 offline pytest | L1 | pass — 28 tests (27 pass, 1 conditional skip) | CI `m4-readonly` |
-| Full offline pytest suite | L1 | pass — 624 tests (local run 2026-12-03) | `tests/`; `python3 -m pytest -q` |
+| Full offline pytest suite | L1 | pass — 634 tests (local run 2026-12-06) | `tests/`; `python3 -m pytest -q` |
 | ROS transport pytest suite | L1–L2 | pass — 28 passed, 2 skipped (local Jazzy, 2026-11-30; interfaces v0.5.0 built) | `tests_ros/`; `python3 -m pytest -q tests_ros` |
 | M4 read-only probe | L2 | pass — `writes=0`, measured samples > 0 | `e2e/reports/m4-readonly.json` |
 | M4 hardware read-only | L5 | pass — 30 min, 1799/1799 `measured`, `writes=0` | `jcheng-manipulation/docs/ecosystem/evidence/m4-readonly-20261123/` |
@@ -78,7 +82,7 @@
 | PiPER `JOINT_STEP` executor and domain-41 goal | L1 | pass, mock — 14 executor tests + 6 tests_ros (step COMPLETED, validate, STEP_LIMIT, START_STATE, unknown joint, unsupported kind) | `tests/test_piper_executor.py`; `tests_ros/test_piper_runtime.py` |
 | PiPER supervised pick/place MVE | L5 | pass — one trial: grasp, transport, seat, release; all motions `COMPLETED` with bus verification; no repeatability or accuracy claim | `deploy/piper-cell/evidence/20261201_pick_place/` |
 | PiPER tray pick/place retry | L5 | **failed at place** — pick and lift completed, but the tray did not seat or align; no further attempt; the seating is open-loop | `deploy/piper-cell/evidence/20261201_tray_retry_pick_place/` |
-| Measured place-slot target | L5 | partial — seated-tray slot `(0.19908, 0.00044)` m, yaw `0.973°`, rim 4.8 mm; +6.9 mm x / +14.1 mm y from the old default; one seated image | `deploy/piper-cell/targets/place_slot_20261201.json`; `jcheng-perception/evidence/slot_target_20261201/` |
+| Measured place-slot target | L5 | partial — seated-tray slot `(0.19908, 0.00044)` m, yaw `0.973°`, rim 4.8 mm; +6.9 mm x / +14.1 mm y from the old default; perception's 2026-12-04 midline-anchored re-fit moves it to `(0.19905, 0.00248)` m (yaw unchanged); one seated image | `deploy/piper-cell/targets/place_slot_20261201.json`; `jcheng-perception/evidence/slot_target_20261201/` |
 | Transport hover repeatability | L5 | pass — 10/10 hovers `COMPLETED`; bus-FK ε p95 0.690 mm; ε + camera η-repeat p95 0.72 mm; not a grasp | `deploy/piper-cell/evidence/20261201_transport_repeat10/` |
 | Depth-target MVE dry run | L3 | pass, plan only — full seven-segment plan; no `/v1/motion/*` command; the translucent tray depth payload is rejected | `deploy/piper-cell/evidence/20261201_depth_target_dry_run/` |
 | PiPER close/lift gate | L1 | pass, offline — lift is refused unless the close feedback is in the accepted band | `deploy/piper-cell/evidence/20261201_close_lift_gate/`; `tests/test_piper_executor.py` |
@@ -95,6 +99,11 @@
 | P5 in-process 20 Hz SERVO stream | L1 | pass, mock — ROS-free `ServoStream` core (9), setpoint sink, opt-in gateway host (10 lifecycle cases), arm+lease helper; no 20 Hz hardware run, acceptance pending | `tests/test_servo_stream.py`; `tests/test_piper_servo_host.py`; `docs/SERVO-STREAMING.md` |
 | Historical-experience regression harness | L1 | pass, offline/mock — smoke/regression/full levels; external K27 corpus, no DDS/device/vendor stack; not a production gate | `scripts/historical_regression.py`; `evidence/20261203_historical_regression/` |
 | Rate-limited stream frame terminal, jaw-centre offset | L1 | pass, offline — a rate-limited streaming frame completes `ABORTED`; `--target-offset-cell-y` default 0.0 with test | `tests/test_stream_rate_limit_terminal.py`; `tests/test_grasp_mve.py` |
+| VMR telemetry (read-only) | L5 | pass, read-only — odom/pose/battery/diagnostics/points live on the Orin; two active chassis exceptions; no TF by default; no motion | `docs/VMR-BRIDGE.md`; `ros2_ws/src/jcheng_vmr_bridge/` |
+| VMR gated twist executor and base bridge | L1–L2 | built, never enabled — guard 6/6 on x86 and Orin; 4 bridge tests; opt-in accept-path probe; executor `enabled=false`, no SDK/twist call | `ros2_ws/src/jcheng_vmr_bridge/`; `tests_ros/test_base_bridge.py`; `docs/VMR-BRIDGE.md` |
+| Joint-deviation abort 0.8 deg | L5 | partial, one supervised session — recover 8 s, close 56.3 mm (gate 56.0-59.5), lift `COMPLETED`; no evidence bundle or repeat | commit #152; no evidence directory |
+| Parameterised settle tolerance | L1 | pass, offline — stack/gateway default 0.5, executor class default 0.8, non-positive rejected, env override covered | `tests/test_piper_gateway_stack.py`; `tests/test_piper_executor.py`; `docs/SAFETY.md` |
+| Contact-aware soft seat / home-after-seat | L1 (code only) | **not validated** — `--soft-seat`/`--home-after-seat` implemented; no unit test, no hardware run, no torque control | `deploy/piper-cell/grasp_mve.py` |
 | Deployed gateway stop-fix check | L0 | **finding, open** — the 2026-11-30 Orin deployment copy printed 0 for `def piper_hold_pose`; redeploy/rebuild/restart required before arming | `docs/TRANSPORT-MVE-SESSION.md` |
 
 ## 3. Verified claims
@@ -456,6 +465,42 @@ HTTP client and **offline/mock only** for the in-process 20 Hz host.
 - The system acceptance stays `inconclusive` for hardware: the physical stop,
   stop latency, the 20 Hz in-process stream and every D19/R5/R6/R8 runtime
   wiring remain **Unverified**.
+
+## 5.5 Post-acceptance note — 0.8 deg abort, settle parameter and VMR bridge (2026-12-04/05)
+
+This wave is **one supervised hardware session** for the joint-deviation abort
+and **offline/mock or read-only** for everything else.
+
+- The executor's joint-deviation abort moved from 0.5 to 0.8 deg. A grasp
+  pre-position that reached its final target (max position error 0.01 mm) read
+  exactly 0.50 deg and was reported `MOTION_OUTCOME_UNKNOWN`, aborting every
+  pick. With 0.8 deg a supervised Orin session completed recover (8 s step), a
+  56.3 mm close travel (gate 56.0-59.5 mm) and a `COMPLETED` lift. The session
+  did not commit an evidence directory; it is one session, not a repeat.
+- The tolerance is a parameter, not a constant. `PiperStack.build()` and the
+  gateway take `settle_tolerance_deg` (reviewed default **0.5**; non-positive
+  rejected); the `PiperTrajectoryExecutor` class default is **0.8**;
+  `JCHENG_PIPER_SETTLE_TOLERANCE_DEG` is a supervised-session override. Raising
+  it on site needs its own measured evidence (`docs/SAFETY.md`).
+- The grasp MVE gained `--soft-seat` (small joint moves toward the seat,
+  retreat without releasing if a step is not `COMPLETED`, read as contact) and
+  `--home-after-seat` (lift to z=0.20, then one `JOINT_TRAJECTORY` back to the
+  measured session-start pose or `--home-joints`, duration <= 29 s). This is
+  contact-aware compliance, **not** torque control; it is implemented in code
+  with no new unit test and no hardware run.
+- `jcheng_vmr_bridge` adds read-only VMR telemetry (verified live on the Orin:
+  odom, map pose, battery, diagnostics, laser points; SDK stamps ~39 s behind
+  the host, so the bridge stamps at receipt) and a gated twist executor. The
+  executor is disabled by default, adds bounds/frame/300 ms deadman, and never
+  made a speed or twist call. The pure guard passes 6/6 on x86 and on the Orin.
+  An opt-in domain-42 accept-path probe validates a 0.05 m/s twist and a zero
+  stop with the in-process lease manager; the executor is not started.
+- Owner decision 2026-12-04: mobile owns Nav2 and the TF tree; the chassis is
+  the executor and its own map navigation is not used for autonomous goals.
+  `vmr_telemetry.launch.py` defaults to no TF.
+- The system acceptance stays `inconclusive` for hardware: the enabled VMR
+  executor, a soft-seat repeat, the 20 Hz in-process stream, stop latency and
+  every D19/R5/R6/R8 runtime wiring remain **Unverified**.
 
 ## 6. Sign-off
 
