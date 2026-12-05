@@ -45,6 +45,20 @@ All notable changes to this project are documented here. Format based on
   Default 0.0 preserves the old behaviour. Tests: `tests/test_grasp_mve.py`.
   `docs/PIPER-MAINLINE-STATUS.md` records the mainline evidence and the open
   blockers (no motion authorization).
+- `jcheng_vmr_bridge` (2026-12-03): VMR AMR telemetry node (odom, map pose,
+  battery, diagnostics, laser points, `map->odom->base_link` TF) and a gated
+  twist executor. The SDK nodes are opt-in via `-DJCHENG_ENABLE_VMR=ON` plus
+  `VMR_SDK_ROOT`; the pure C++ `vmr_twist_guard` (bounds + deadman) and its
+  gtest build everywhere. The executor is disabled by default, rejects
+  non-finite/over-limit/wrong-frame commands, and stops on deadman expiry or
+  shutdown. It does not validate leases; `jcheng_base` does.
+- `vmr_telemetry` gained `publish_tf` (default true). Setting it false keeps
+  the telemetry topics but lets another node own `odom -> base_link`, which is
+  required when comparing ICP odometry with the chassis odometry on one host.
+- `tests_ros/test_base_accept_path.py` (2026-12-03, opt-in via
+  `JCHENG_RUN_ACCEPT_PATH=1`): injects the gateway's LeaseManager into
+  `jcheng_base`, asserts an accepted envelope reaches the exec topic as a
+  bounded twist, a stop yields a zero twist, and a released lease cannot.
 ### Fixed
 
 - A rate-limited stream frame is terminal (2026-12-03): a `MotionRejected`
@@ -52,6 +66,9 @@ All notable changes to this project are documented here. Format based on
   active motion as `ABORTED` and clears it, instead of returning a soft
   `REJECTED` that left the motion alive and let `finish()` report `COMPLETED`
   after a command gap. Tests: `tests/test_stream_rate_limit_terminal.py`.
+- `jcheng_base` logged accepted and rejected intents from a single source line
+  with two severities; rclpy raises `Logger severity cannot be changed between
+  calls`. Split into separate call sites. Found by the accept-path probe.
 ### Changed
 
 - Refreshed `locks/ecosystem.lock.yaml` to the Wave C/D tag commits:
@@ -86,6 +103,19 @@ All notable changes to this project are documented here. Format based on
   intent only; the system lease, deadman, limits and stop latch still decide.
 - `scripts/humble_ci.sh` is renamed to `scripts/ros2_ci.sh` and now runs the
   same gates in `ros:jazzy-ros-base`.
+- `HardwareAuthority` gained a `twist` base output mode next to `duty`
+  (2026-12-03): it validates the intent's `linear_x/linear_y/angular_z`
+  against `max_base_linear_mps`/`max_base_angular_rps` (tightened by
+  `duty_limit`) and calls `bridge.publish_base_twist`. `zero_base` sends a
+  zero twist in that mode. Duty mode is unchanged.
+- `jcheng_base` gained `base_bridge=unavailable|ros_twist` (default
+  `unavailable`) and publishes the gated velocity as `TwistStamped` on
+  `exec_topic` (`/jcheng/base/exec`). The node remains disabled by default.
+- Owner decision 2026-12-04: mobile owns Nav2 and the TF tree on the Ti5/VMR;
+  the chassis is the executor and its own map navigation is not used for
+  autonomous goals. `vmr_telemetry.launch.py` now defaults to
+  `publish_tf=false` and `publish_map_odom=false`; the chassis pose remains a
+  read-only cross-check topic.
 
 ## [0.3.0] — 2026-12-03
 

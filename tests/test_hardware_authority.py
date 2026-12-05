@@ -35,6 +35,7 @@ class RecordingBridge(MockHardwareBridge):
         self.arm_writes: list[tuple[str, float, float]] = []
         self.gripper_writes: list[tuple[float, float]] = []
         self.motor_writes: list[list[float]] = []
+        self.twist_writes: list[tuple[float, float, float]] = []
 
     def send_step(self, joint_name: str, target_rad: float, duration_s: float) -> int:
         self.arm_writes.append((joint_name, float(target_rad), float(duration_s)))
@@ -57,6 +58,13 @@ class RecordingBridge(MockHardwareBridge):
         self.motor_writes.append([float(value) for value in duty])
         super().publish_motor_speeds(duty, now)
 
+    def publish_base_twist(
+        self, linear_x: float, linear_y: float, angular_z: float
+    ) -> None:
+        self.twist_writes.append(
+            (float(linear_x), float(linear_y), float(angular_z))
+        )
+
 
 def _profile() -> RobotProfile:
     return RobotProfile.from_file(
@@ -76,6 +84,9 @@ def _setup(
     deadman_ms: int | None = None,
     holder: str = "operator",
     require_holder: bool = True,
+    base_output_mode: str = "duty",
+    max_base_linear_mps: float = 0.10,
+    max_base_angular_rps: float = 0.30,
 ):
     profile = _profile()
     contract = _contract()
@@ -119,6 +130,9 @@ def _setup(
         guard=PublisherGuard(),
         max_base_duty=0.10,
         base_writes_enabled=base_writes_enabled,
+        base_output_mode=base_output_mode,
+        max_base_linear_mps=max_base_linear_mps,
+        max_base_angular_rps=max_base_angular_rps,
     )
     return clock, bridge, safety, authority, lease, hardware, contract.version
 
@@ -368,3 +382,95 @@ def test_missing_bridge_fails_closed() -> None:
     with pytest.raises(MotionRejected) as exc:
         hardware.validate_arm(_command(contract.version, lease.lease_id))
     assert exc.value.code == ErrorCode.HARDWARE_UNAVAILABLE.value
+
+
+def _twist_intent(
+    contract: ContractVersion,
+    lease_id: str,
+    *,
+    vx: float = 0.05,
+    vy: float = -0.03,
+    wz: float = 0.2,
+    duty_limit: float = 1.0,
+    seq: int = 1,
+) -> BaseIntent:
+    return BaseIntent(
+        contract=contract,
+        lease_id=lease_id,
+        holder="operator",
+        command_id=f"twist-{seq}",
+        seq=seq,
+        linear_x=vx,
+        linear_y=vy,
+        angular_z=wz,
+        duty_limit=duty_limit,
+        source="test",
+    )
+
+
+def _non_zero_duty_command() -> BaseCommand:
+    return BaseCommand(duty=(0.05, 0.05, 0.05, 0.05))
+
+
+def test_twist_mode_publishes_the_intent_velocity_not_duty() -> None:
+    _, bridge, _, _, lease, hardware, contract = _setup(
+        base_output_mode="twist"
+    )
+    hardware.submit_base(
+        _twist_intent(contract, lease.lease_id), _non_zero_duty_command()
+    )
+    assert bridge.twist_writes == [(0.05, -0.03, 0.2)]
+    assert bridge.motor_writes == []
+
+
+def test_twist_mode_rejects_velocity_over_the_limit() -> None:
+    _, bridge, _, _, lease, hardware, contract = _setup(
+        base_output_mode="twist"
+    )
+    with pytest.raises(MotionRejected) as exc:
+        hardware.submit_base(
+            _twist_intent(contract, lease.lease_id, vx=0.5),
+            _non_zero_duty_command(),
+        )
+    assert exc.value.code == ErrorCode.VELOCITY_LIMIT.value
+    assert bridge.twist_writes == []
+
+
+def test_twist_mode_duty_limit_only_tightens_the_bound() -> None:
+    _, bridge, _, _, lease, hardware, contract = _setup(
+        base_output_mode="twist"
+    )
+    with pytest.raises(MotionRejected) as exc:
+        hardware.submit_base(
+            _twist_intent(
+                contract, lease.lease_id, vx=0.06, wz=0.1, duty_limit=0.5
+            ),
+            _non_zero_duty_command(),
+        )
+    assert exc.value.code == ErrorCode.VELOCITY_LIMIT.value
+    assert bridge.twist_writes == []
+
+    intent = _twist_intent(
+        contract, lease.lease_id, vx=0.04, wz=0.1, duty_limit=0.5, seq=2
+    )
+    hardware.submit_base(intent, _non_zero_duty_command())
+    assert bridge.twist_writes == [(0.04, -0.03, 0.1)]
+
+
+def test_twist_mode_zero_base_sends_a_zero_twist() -> None:
+    _, bridge, _, _, _lease, hardware, _contract = _setup(
+        base_output_mode="twist"
+    )
+    assert hardware.zero_base() is True
+    assert bridge.twist_writes == [(0.0, 0.0, 0.0)]
+    assert bridge.motor_writes == []
+
+
+def test_duty_mode_still_publishes_motor_duty() -> None:
+    _, bridge, _, _, lease, hardware, contract = _setup()
+    hardware.submit_base(
+        _twist_intent(contract, lease.lease_id),
+        BaseCommand(duty=(0.01, 0.02, 0.03, 0.04)),
+    )
+    assert bridge.motor_writes == [[0.01, 0.02, 0.03, 0.04]]
+    assert bridge.twist_writes == []

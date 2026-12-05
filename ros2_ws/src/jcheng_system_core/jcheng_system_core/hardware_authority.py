@@ -60,6 +60,9 @@ class HardwareAuthority:
         guard: PublisherGuard | None = None,
         max_base_duty: float = 0.10,
         base_writes_enabled: bool = False,
+        base_output_mode: str = "duty",
+        max_base_linear_mps: float = 0.10,
+        max_base_angular_rps: float = 0.30,
     ) -> None:
         self.contract = contract
         self.authority = authority
@@ -69,6 +72,15 @@ class HardwareAuthority:
         self.guard = guard or PublisherGuard()
         self.max_base_duty = float(max_base_duty)
         self.base_writes_enabled = bool(base_writes_enabled)
+        if base_output_mode not in ("duty", "twist"):
+            raise ValueError("base_output_mode must be 'duty' or 'twist'")
+        if max_base_linear_mps <= 0:
+            raise ValueError("max_base_linear_mps must be positive")
+        if max_base_angular_rps <= 0:
+            raise ValueError("max_base_angular_rps must be positive")
+        self.base_output_mode = base_output_mode
+        self.max_base_linear_mps = float(max_base_linear_mps)
+        self.max_base_angular_rps = float(max_base_angular_rps)
         self._lock = threading.RLock()
         self._last_base_duty = [0.0] * BASE_DUTY_CHANNELS
         self.last_stop_latency_ms: float | None = None
@@ -404,6 +416,29 @@ class HardwareAuthority:
                 intent.lease_id, "base", now, holder=intent.holder, touch=True
             )
             self._require_base_lease(lease)
+            if self.base_output_mode == "twist":
+                self._check_base_twist(intent)
+                publish_twist = getattr(self.bridge, "publish_base_twist", None)
+                if not callable(publish_twist):
+                    raise MotionRejected(
+                        ErrorCode.HARDWARE_UNAVAILABLE,
+                        "bridge has no publish_base_twist output",
+                    )
+                try:
+                    publish_twist(
+                        intent.linear_x, intent.linear_y, intent.angular_z
+                    )
+                except MotionRejected:
+                    raise
+                except Exception as exc:  # noqa: BLE001 - bridge boundary
+                    self.safety.latch(
+                        ErrorCode.SAFETY_FAULT, f"base write failed: {exc}"
+                    )
+                    raise MotionRejected(
+                        ErrorCode.HARDWARE_UNAVAILABLE,
+                        f"base write failed: {exc}",
+                    ) from exc
+                return
             duty = [float(value) for value in command.duty]
             self._check_base_duty(duty)
             publish = getattr(self.bridge, "publish_motor_speeds", None)
@@ -424,6 +459,31 @@ class HardwareAuthority:
                     ErrorCode.HARDWARE_UNAVAILABLE, f"base write failed: {exc}"
                 ) from exc
             self._last_base_duty = list(duty)
+
+    def _check_base_twist(self, intent: BaseIntent) -> None:
+        """Bound a velocity base by the configured linear/angular limits.
+
+        ``duty_limit`` scales the limits so a caller can still ask for a
+        tighter bound; it never raises them.
+        """
+
+        scale = float(intent.duty_limit)
+        linear_limit = self.max_base_linear_mps * scale
+        angular_limit = self.max_base_angular_rps * scale
+        for name, value, limit in (
+            ("linear_x", intent.linear_x, linear_limit),
+            ("linear_y", intent.linear_y, linear_limit),
+            ("angular_z", intent.angular_z, angular_limit),
+        ):
+            if not math.isfinite(value):
+                raise MotionRejected(
+                    ErrorCode.INVALID_COMMAND, f"base {name} must be finite"
+                )
+            if abs(value) > limit + 1e-9:
+                raise MotionRejected(
+                    ErrorCode.VELOCITY_LIMIT,
+                    f"base {name} {value:.3f} exceeds limit {limit:.3f}",
+                )
 
     def _require_base_lease(self, lease: LeaseCheck) -> None:
         if not lease.ok:
@@ -468,6 +528,15 @@ class HardwareAuthority:
 
         zeros = [0.0] * BASE_DUTY_CHANNELS
         with self._lock:
+            if self.base_output_mode == "twist":
+                publish_twist = getattr(self.bridge, "publish_base_twist", None)
+                if callable(publish_twist):
+                    try:
+                        publish_twist(0.0, 0.0, 0.0)
+                        self.last_stop_outputs["base_zero"] = True
+                        return True
+                    except Exception:  # noqa: BLE001 - stop path must continue
+                        pass
             publish = getattr(self.bridge, "publish_motor_speeds", None)
             if callable(publish):
                 try:
