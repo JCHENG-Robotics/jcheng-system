@@ -6,6 +6,13 @@ All notable changes to this project are documented here. Format based on
 
 ## [Unreleased]
 
+- Settle tolerance parameterised (2026-12-04): `PiperStack.build(...)` and the gateway
+  accept `settle_tolerance_deg` (default unchanged at the reviewed **0.5**), forwarded to
+  `PiperTrajectoryExecutor`; non-positive values are rejected. Needed because a slow
+  descent aborted at a j5 deviation of 1.17 deg with 0.5, and a session-local 0.8 still
+  aborted at 0.84 deg while the TCP was 0.28 mm from target. `docs/SAFETY.md` §4 records
+  the rule: raising it on site needs its own measured evidence.
+
 - In-process servo stream host (2026-12-03, P5): `piper_gateway_node` can
   host the 20 Hz loop with `servo_stream_target` (opt-in; the operator lease
   named by `servo_stream_holder` starts it, HTTP arm/lease and

@@ -230,3 +230,39 @@ def test_gripper_over_http_reaches_the_gateway_hardware() -> None:
     assert status == 200, payload
     assert payload["outcome"] == "COMPLETED", payload
     assert bridge.gripper_sent == [(0, 1000, 0x01, 0x00)]
+
+
+def test_settle_tolerance_defaults_to_the_reviewed_half_degree() -> None:
+    profile = RobotProfile.from_file(
+        ROOT / "configs" / "robots" / "piper_x" / "profile.yaml"
+    )
+    stack = PiperStack.build(ROOT, FakePiperBridge(profile))
+    assert stack.arbiter.trajectory.tolerance_deg == pytest.approx(0.5)
+
+
+def test_settle_tolerance_is_configurable_for_a_site() -> None:
+    """A site may raise the 'did we arrive' tolerance with its own evidence.
+
+    2026-12-04: with 0.5 the executor aborted a slow descent on a j5 reading of
+    1.17 deg; the Orin ran a session-local 0.8 and still aborted at 0.84 deg
+    while the TCP was 0.28 mm from target. The value must therefore be a
+    parameter, not a constant, but the reviewed default stays 0.5.
+    """
+    profile = RobotProfile.from_file(
+        ROOT / "configs" / "robots" / "piper_x" / "profile.yaml"
+    )
+    stack = PiperStack.build(
+        ROOT, FakePiperBridge(profile), settle_tolerance_deg=1.0
+    )
+    assert stack.arbiter.trajectory.tolerance_deg == pytest.approx(1.0)
+
+
+@pytest.mark.parametrize("value", [0.0, -0.1])
+def test_settle_tolerance_rejects_non_positive(value: float) -> None:
+    profile = RobotProfile.from_file(
+        ROOT / "configs" / "robots" / "piper_x" / "profile.yaml"
+    )
+    with pytest.raises(ValueError):
+        PiperStack.build(
+            ROOT, FakePiperBridge(profile), settle_tolerance_deg=value
+        )
