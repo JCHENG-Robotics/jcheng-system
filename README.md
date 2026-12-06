@@ -416,6 +416,7 @@ has no lease, motion, event or write path.
 | Rate-limited streaming frame is terminal | Verified, offline/mock (L1) | `tests/test_stream_rate_limit_terminal.py` |
 | R4 generation-bound leases and classified stops | Verified, offline/mock (L1) | `tests/test_generation_leases.py`; `tests/test_safety.py`; `docs/SAFETY.md`; contract v0.8.0; no hardware |
 | PiPER safety freshness and stop lifecycle | Verified, offline/mock (L1) | per-field feedback receipt validation, stop-before-write ordering, stop-hold guards; `tests/test_safety_freshness.py`, `tests/test_piper_stop_safety.py`; hardware stop latency Unverified |
+| RSH Generation-1 hardening | Implemented, offline/mock (L1); **PR pending review, not merged** | fail-closed reset, measured-state trust, DDS `enable_motion`, shutdown revoke, durable ledger; `tests/test_rsh0*.py`, `scripts/rsh_safety_regression.py`; `docs/RSH-20261206-G1-REPORT.md`; real-robot safety Unverified |
 | D19 identity, R5 observation masks, R6 CAN health, R8 refill | Verified, offline/mock (L1) | `tests/test_execution_identity.py`, `test_observation_mask.py`, `test_can_health.py`, `test_refill*.py`; no runtime wiring |
 | S14 base, full G8 | Unverified | Not run |
 | S7 stale-state injection, S9 runtime publisher | Unverified | Not run on hardware |

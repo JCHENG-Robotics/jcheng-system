@@ -55,6 +55,7 @@ from jcheng_system_core.timebase import Clock
 from jcheng_system_core.vendor_gate import (
     DDS_ACTION_TOPIC,
     PRIVILEGED_DDS_SERVICES,
+    apply_enable_motion,
     evaluate_dds_execute_gate,
 )
 
@@ -69,6 +70,9 @@ class VendorRuntimeNode(Node):
         self.declare_parameter("evidence_path", "")
         self.declare_parameter("bus_service", "/ros_robot_controller/bus_servo/get_state")
         self.declare_parameter("command_topic", "/servo_controller")
+        # RSH-03: the privileged DDS surface needs an explicit per-run opt-in,
+        # matching the HTTP gateways. The environment gate alone is not enough.
+        self.declare_parameter("enable_motion", False)
         # Secure defaults; both opt-outs are deliberate deployment/test flags.
         self.declare_parameter("allow_deadman_opt_out", False)
         self.declare_parameter("require_holder", True)
@@ -144,7 +148,10 @@ class VendorRuntimeNode(Node):
         # ExecuteMotion) shares one startup gate. HTTP /v1/motion/* remains
         # the only external entry; denial leaves the code paths intact but
         # unadvertised.
-        self.dds_execute_gate = evaluate_dds_execute_gate(topic=DDS_ACTION_TOPIC)
+        self.dds_execute_gate = apply_enable_motion(
+            evaluate_dds_execute_gate(topic=DDS_ACTION_TOPIC),
+            bool(self.get_parameter("enable_motion").value),
+        )
 
         self._create_privileged_service(
             AcquireLease,

@@ -66,10 +66,17 @@ class PiperGatewayHardware:
         self.publishers = set(getattr(bridge, "publishers", {"jcheng_hardware"}))
         self._last_state: PiperChannelState | None = None
         self._bus_failed = False
+        # RSH-01: health is unknown until this process has read the bus once.
+        self._bus_verified = False
 
     @property
     def bus_failed(self) -> bool:
         return self._bus_failed
+
+    def bus_health(self) -> str:
+        if self._bus_failed:
+            return "unhealthy"
+        return "healthy" if self._bus_verified else "unknown"
 
     # -- bridge protocol ---------------------------------------------------
 
@@ -100,6 +107,7 @@ class PiperGatewayHardware:
             self._bus_failed = True
             raise
         self._bus_failed = False
+        self._bus_verified = True
         self._last_state = state
         return state
 

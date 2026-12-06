@@ -8,6 +8,7 @@ import uuid
 
 from .authority import LeaseManager
 from .config import ContractConfig, RobotProfile, load_contract
+from .durable_ledger import DurableCommandLedger
 from .evidence import EvidenceStore
 from .guard import PublisherGuard
 from .mock_hardware import MockHardwareBridge
@@ -41,6 +42,7 @@ class MockStack:
         robot: str = "armpi_ultra",
         allow_deadman_opt_out: bool = False,
         require_holder: bool = True,
+        ledger_path: str | Path | None = None,
     ) -> "MockStack":
         root = Path(root)
         clock = clock or Clock()
@@ -64,6 +66,9 @@ class MockStack:
         hardware = hardware or MockHardwareBridge(profile, clock)
         guard = PublisherGuard()
         evidence = EvidenceStore(clock, evidence_path)
+        ledger = (
+            DurableCommandLedger(ledger_path) if ledger_path is not None else None
+        )
         arbiter = MotionArbiter(
             profile=profile,
             contract=contract.version,
@@ -73,6 +78,7 @@ class MockStack:
             hardware=hardware,
             guard=guard,
             evidence=evidence,
+            ledger=ledger,
         )
         return cls(
             profile=profile,
