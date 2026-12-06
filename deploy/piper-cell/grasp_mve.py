@@ -555,8 +555,9 @@ def stage_tcp(client, ctx, args):
     state = client.state()
     joints = _state_joints(state, ctx["profile"])
     tcp_base = tcp_pose_base(ctx["chain"], joints, ctx["tool"])
-    base_from_cell = np.linalg.inv(ctx["cell_from_base"])
-    tcp_cell = base_from_cell @ tcp_base
+    # the registry transform maps base -> cell (despite its name); the planner
+    # uses its inverse to turn a cell goal into a base goal
+    tcp_cell = ctx["cell_from_base"] @ tcp_base
     print(json.dumps({
         "joints_deg": [round(math.degrees(v), 2) for v in joints],
         "tcp_cell": [round(float(v), 5) for v in tcp_cell[:3, 3]],
