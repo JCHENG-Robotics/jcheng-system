@@ -51,6 +51,11 @@ class PiperGatewayNode(Node):
         # deployment default stays the reviewed 0.5; a site raises it only with
         # evidence (see docs/SAFETY.md, settle tolerance).
         self.declare_parameter("settle_tolerance_deg", 0.5)
+        # Contact-tolerant probe window, in degrees (0 disables it). A move
+        # marked contact_tolerant that is blocked inside this window reports
+        # outcome BLOCKED with the measured pose instead of latching
+        # MOTION_OUTCOME_UNKNOWN; the insert descent is the only caller.
+        self.declare_parameter("contact_max_deg", 0.0)
         # P5 in-process servo stream (opt-in): a target JSON path enables a
         # 20 Hz loop that runs while an operator lease named by the holder
         # owns the arm. The HTTP arm/lease and /v1/motion/stop stay the
@@ -88,6 +93,9 @@ class PiperGatewayNode(Node):
             evidence_path=evidence_path,
             settle_tolerance_deg=float(
                 self.get_parameter("settle_tolerance_deg").value
+            ),
+            contact_max_deg=float(
+                self.get_parameter("contact_max_deg").value
             ),
         )
         self.app = GatewayApp(self.stack, token)

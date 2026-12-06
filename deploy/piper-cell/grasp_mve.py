@@ -230,7 +230,7 @@ def _validate(client, command, ctx=None, label=""):
     return bool(report.get("approved"))
 
 
-def _execute(client, command, label, ctx=None, **fields):
+def _execute(client, command, label, ctx=None, allow_blocked=False, **fields):
     started = time.perf_counter()
     result = client.execute(command)
     _record(ctx, "execute", label, (time.perf_counter() - started) * 1e3,
@@ -238,6 +238,8 @@ def _execute(client, command, label, ctx=None, **fields):
     print("  {}: outcome={} code={} message={}".format(
         label, result.get("outcome"), result.get("reason_code"),
         result.get("message", "")), flush=True)
+    if result.get("outcome") == "BLOCKED" and allow_blocked:
+        return result
     if result.get("outcome") != "COMPLETED":
         return None
     return result
@@ -360,7 +362,8 @@ def _close_travel_ok(travel_mm, good_min_mm, good_max_mm):
     return good_min_mm <= travel_mm <= good_max_mm
 
 def _arm_move(client, ctx, args, label, rotation, goal_cell, *, steps,
-              velocity, table_clearance):
+              velocity, table_clearance, contact_tolerant=False,
+              allow_blocked=False):
     registry = ctx["registry"]
     profile = ctx["profile"]
     chain = ctx["chain"]
@@ -390,10 +393,12 @@ def _arm_move(client, ctx, args, label, rotation, goal_cell, *, steps,
             max_velocity_rad_s=velocity,
             expected_profile_hash=ctx["profile_hash"],
             source="grasp-mve",
+            contact_tolerant=contact_tolerant,
         )
         if not _validate(client, command, ctx, label):
             return None
         return _execute(client, command, label, ctx,
+                        allow_blocked=allow_blocked,
                         motion_s=round(plan.duration_s, 3))
     finally:
         client.release_lease(lease["lease_id"], args.holder)
@@ -536,33 +541,69 @@ def _return_home(client, ctx, args):
 
 
 def _soft_seat(client, ctx, args, rotation):
-    """Descend to the seat in small steps, retreating on contact.
+    """Contact-aware insertion: step down, and on contact shift and retry.
 
-    This is contact-aware compliance, not torque control: the executor's
-    joint-deviation abort turns a blocked step into a non-COMPLETED outcome,
-    which stops the descent before the jaws open. A missing force channel on
-    this platform rules out true impedance control.
+    This is contact-aware compliance, not torque control. Each step is a
+    contact-tolerant command: the executor reports BLOCKED with the measured
+    pose instead of latching MOTION_OUTCOME_UNKNOWN, so the loop can retreat
+    1 mm, shift by the spiral step and try again. Success is the full descent
+    to place_z without contact; five contacts leave the tray held and report
+    INSERT_BLOCKED. A missing force channel on this platform rules out true
+    impedance control.
     """
     z0 = float(args.pre_insert_z)
     z1 = float(args.place_z)
     steps = max(1, int(args.soft_steps))
-    retreat = (args.place_x, args.place_y, z0)
-    for index in range(1, steps + 1):
-        z = z0 + (z1 - z0) * index / steps
-        goal = (args.place_x, args.place_y, z)
-        label = "soft-seat {}/{} z={:.4f}".format(index, steps, z)
-        moved = _arm_move(client, ctx, args, label, rotation, goal,
-                          steps=3, velocity=float(args.soft_velocity),
-                          table_clearance=0.004)
-        if moved is None:
-            print("soft-seat: contact/abort at step {} (z={:.4f}); "
-                  "retreating to z={:.4f} without releasing".format(
-                      index, z, z0), flush=True)
-            _arm_move(client, ctx, args, "soft-retreat", rotation, retreat,
-                      steps=4, velocity=0.03, table_clearance=0.005)
-            return False
-    print("soft-seat: reached z={:.4f} without contact".format(z1), flush=True)
-    return True
+    delta = (z0 - z1) / steps
+    retreat_m = 0.001
+    offsets = [(0.0, 0.0)]
+    step_mm = max(0.5, float(args.spiral_step_mm))
+    max_mm = max(step_mm, float(args.spiral_max_mm))
+    ring = step_mm
+    while ring <= max_mm + 1e-9:
+        offsets.extend([
+            (ring, 0.0), (-ring, 0.0), (0.0, ring), (0.0, -ring),
+            (ring, ring), (-ring, -ring), (ring, -ring), (-ring, ring),
+        ])
+        ring += step_mm
+    contacts = 0
+    for ox, oy in offsets:
+        if contacts >= 5:
+            break
+        x = float(args.place_x) + ox / 1000.0
+        y = float(args.place_y) + oy / 1000.0
+        z = z0
+        entered = True
+        while z > z1 + 1e-9:
+            z = max(z1, z - delta)
+            label = "insert dx={:+.0f} dy={:+.0f} z={:.4f}".format(ox, oy, z)
+            result = _arm_move(
+                client, ctx, args, label, rotation, (x, y, z), steps=3,
+                velocity=float(args.soft_velocity), table_clearance=0.004,
+                contact_tolerant=True, allow_blocked=True)
+            if result is None:
+                print("insert: hard failure at dx={:+.0f} dy={:+.0f} "
+                      "z={:.4f}; not releasing".format(ox, oy, z), flush=True)
+                return False
+            if result.get("outcome") == "BLOCKED":
+                contacts += 1
+                print("insert: contact {} at z={:.4f} (dx={:+.0f} "
+                      "dy={:+.0f} mm); retreating {:.1f} mm and shifting"
+                      .format(contacts, z, ox, oy, retreat_m * 1e3),
+                      flush=True)
+                _arm_move(client, ctx, args, "insert retreat", rotation,
+                          (x, y, min(z0, z + retreat_m)), steps=3,
+                          velocity=0.03, table_clearance=0.005,
+                          contact_tolerant=True, allow_blocked=True)
+                entered = False
+                break
+        if entered:
+            print("insert: reached z={:.4f} without contact at dx={:+.0f} "
+                  "dy={:+.0f} mm".format(z1, ox, oy), flush=True)
+            return True
+    print("insert: INSERT_BLOCKED after {} contact(s); the tray stays held"
+          .format(contacts), flush=True)
+    return False
 
 
 def stage_place(client, ctx, args):

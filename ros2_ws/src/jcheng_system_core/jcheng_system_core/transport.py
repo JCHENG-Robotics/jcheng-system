@@ -403,6 +403,7 @@ def build_command(
     expected_profile_hash: str = "",
     source: str = "transport-mve",
     intent_id: str | None = None,
+    contact_tolerant: bool = False,
 ) -> MotionCommand:
     """Build the contract ``JOINT_TRAJECTORY`` command for the gateway."""
     if not lease_id.strip():
@@ -431,6 +432,8 @@ def build_command(
         payload["max_acceleration_rad_s2"] = float(max_acceleration_rad_s2)
     if expected_profile_hash:
         payload["expected_profile_hash"] = expected_profile_hash
+    if contact_tolerant:
+        payload["contact_tolerant"] = True
     return MotionCommand.from_dict(payload)
 
 
