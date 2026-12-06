@@ -646,6 +646,22 @@ def stage_place(client, ctx, args):
             return 1
         if args.phase == "pre-insert":
             return 0
+    if args.phase == "descend":
+        z = float(args.place_descend_z
+                  if args.place_descend_z is not None else args.place_z)
+        result = _arm_move(client, ctx, args,
+                           "descend z={:.4f}".format(z), rotation,
+                           (place_x, place_y, z), steps=4,
+                           velocity=float(args.soft_velocity),
+                           table_clearance=0.004,
+                           contact_tolerant=True, allow_blocked=True)
+        if result is None:
+            return 1
+        if result.get("outcome") == "BLOCKED":
+            print("descend: BLOCKED at z={:.4f}; staying put".format(z),
+                  flush=True)
+            return 2
+        return 0
     if args.soft_seat:
         if not _soft_seat(client, ctx, args, rotation):
             return 1
@@ -852,8 +868,11 @@ def main(argv=None):
     parser.add_argument("--home-joints", default="",
                         help='"j1,...,j6" degrees; default: the pose measured '
                              "at --stage run entry")
-    parser.add_argument("--phase", choices=("hover", "pre-insert", "seat"),
+    parser.add_argument("--phase",
+                        choices=("hover", "pre-insert", "descend", "seat"),
                         default="seat")
+    parser.add_argument("--place-descend-z", type=float, default=None,
+                        help="target z for --phase descend (no release)")
     parser.add_argument("--skip-hover", action="store_true")
     parser.add_argument("--skip-pre-insert", action="store_true")
     parser.add_argument("--open-rad", type=float, default=0.0995)
