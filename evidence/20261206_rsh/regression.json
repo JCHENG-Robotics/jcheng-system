@@ -1,0 +1,214 @@
+{
+  "checks": [
+    {
+      "detail": "",
+      "invariant": "RSH-INV-001",
+      "passed": true
+    },
+    {
+      "detail": "STATE_STALE",
+      "invariant": "RSH-INV-002",
+      "passed": true
+    },
+    {
+      "detail": "NO_LEASE",
+      "invariant": "RSH-INV-003",
+      "passed": true
+    },
+    {
+      "detail": "",
+      "invariant": "RSH-INV-004",
+      "passed": true
+    },
+    {
+      "detail": "",
+      "invariant": "RSH-INV-008",
+      "passed": true
+    },
+    {
+      "detail": "",
+      "invariant": "RSH-INV-005",
+      "passed": true
+    },
+    {
+      "detail": "MOTION_OUTCOME_UNKNOWN",
+      "invariant": "RSH-INV-006",
+      "passed": true
+    },
+    {
+      "detail": "",
+      "invariant": "RSH-INV-014",
+      "passed": true
+    },
+    {
+      "detail": "CONTRACT_HASH_MISMATCH",
+      "invariant": "RSH-INV-007",
+      "passed": true
+    },
+    {
+      "detail": "mock",
+      "invariant": "RSH-INV-009",
+      "passed": true
+    },
+    {
+      "detail": "",
+      "invariant": "RSH-INV-010",
+      "passed": true
+    },
+    {
+      "detail": "",
+      "invariant": "RSH-INV-011",
+      "passed": true
+    },
+    {
+      "detail": "covered by tests/test_rsh04_safe_shutdown.py::test_shutdown_failure_*",
+      "invariant": "RSH-INV-012",
+      "passed": true
+    },
+    {
+      "detail": "",
+      "invariant": "RSH-INV-013",
+      "passed": true
+    },
+    {
+      "detail": "",
+      "invariant": "RSH-INV-015",
+      "passed": true
+    },
+    {
+      "detail": "1000/1000 completed",
+      "invariant": "STRESS-CYCLES",
+      "passed": true
+    },
+    {
+      "detail": "100/100 restarts refused replay",
+      "invariant": "STRESS-RESTART",
+      "passed": true
+    },
+    {
+      "detail": "1 dispatch for 100 concurrent duplicates",
+      "invariant": "STRESS-CONCURRENCY",
+      "passed": true
+    }
+  ],
+  "hardware_access": false,
+  "invariants": [
+    {
+      "evidence_level": "offline-unit",
+      "implementation": "jcheng_system_core.bus_health / SafetySupervisor.reset",
+      "invariant_id": "RSH-INV-001",
+      "requirement": "Unknown or unhealthy bus health must not clear a stop latch.",
+      "verification": "tests/test_rsh01_reset_fail_closed.py"
+    },
+    {
+      "evidence_level": "offline-unit",
+      "implementation": "SafetySupervisor.validate",
+      "invariant_id": "RSH-INV-002",
+      "requirement": "A client flag cannot skip the trusted measured-state requirement.",
+      "verification": "tests/test_rsh02_measured_state_trust.py"
+    },
+    {
+      "evidence_level": "offline-unit",
+      "implementation": "LeaseManager + HardwareAuthority + vendor_gate",
+      "invariant_id": "RSH-INV-003",
+      "requirement": "All motion passes a unified authorization gate.",
+      "verification": "tests/test_rsh03_motion_authorization.py"
+    },
+    {
+      "evidence_level": "offline-unit",
+      "implementation": "MotionArbiter.shutdown / GatewayServer.stop",
+      "invariant_id": "RSH-INV-004",
+      "requirement": "Shutdown must revoke motion authority.",
+      "verification": "tests/test_rsh04_safe_shutdown.py"
+    },
+    {
+      "evidence_level": "offline-interface",
+      "implementation": "SafetySupervisor + HardwareSafetyGate",
+      "invariant_id": "RSH-INV-005",
+      "requirement": "Unknown hardware safety feedback must not authorize motion.",
+      "verification": "tests/test_rsh05_hardware_safety.py"
+    },
+    {
+      "evidence_level": "offline-unit+restart",
+      "implementation": "DurableCommandLedger + MotionArbiter._admit_locked",
+      "invariant_id": "RSH-INV-006",
+      "requirement": "An unknown command outcome must not trigger blind re-execution.",
+      "verification": "tests/test_rsh06_durable_ledger.py"
+    },
+    {
+      "evidence_level": "offline-unit",
+      "implementation": "ContractVersion.mismatch + applications contract_in_range",
+      "invariant_id": "RSH-INV-007",
+      "requirement": "An incompatible or unknown safety contract must not authorize motion.",
+      "verification": "tests/test_rsh07_contract_identity.py"
+    },
+    {
+      "evidence_level": "offline-unit",
+      "implementation": "SafetySupervisor generation + MockStack.build",
+      "invariant_id": "RSH-INV-008",
+      "requirement": "A process restart must not restore an old motion authorization.",
+      "verification": "tests/test_rsh04_safe_shutdown.py"
+    },
+    {
+      "evidence_level": "offline-unit",
+      "implementation": "MockStack / runtime backend selection",
+      "invariant_id": "RSH-INV-009",
+      "requirement": "An offline backend must not silently switch to hardware.",
+      "verification": "tests/test_rsh_safety_regression.py"
+    },
+    {
+      "evidence_level": "offline-unit",
+      "implementation": "SafetySupervisor latch + generation",
+      "invariant_id": "RSH-INV-010",
+      "requirement": "Releasing an E-stop must not automatically resume motion.",
+      "verification": "tests/test_rsh_safety_regression.py"
+    },
+    {
+      "evidence_level": "offline-unit",
+      "implementation": "SafetySupervisor.reset -> DISARMED + generation bump",
+      "invariant_id": "RSH-INV-011",
+      "requirement": "Reset must not implicitly authorize motion.",
+      "verification": "tests/test_rsh01_reset_fail_closed.py"
+    },
+    {
+      "evidence_level": "offline-unit",
+      "implementation": "GatewayServer.stop failure reporting",
+      "invariant_id": "RSH-INV-012",
+      "requirement": "A stop failure must never be reported as a safe stop.",
+      "verification": "tests/test_rsh04_safe_shutdown.py"
+    },
+    {
+      "evidence_level": "offline-unit",
+      "implementation": "vendor_gate.apply_enable_motion",
+      "invariant_id": "RSH-INV-013",
+      "requirement": "A DDS operator opt-in is required in addition to the environment gate.",
+      "verification": "tests/test_rsh03_motion_authorization.py"
+    },
+    {
+      "evidence_level": "offline-unit+restart",
+      "implementation": "DurableCommandLedger",
+      "invariant_id": "RSH-INV-014",
+      "requirement": "A restart must not forget a terminal command identity.",
+      "verification": "tests/test_rsh06_durable_ledger.py"
+    },
+    {
+      "evidence_level": "offline-interface",
+      "implementation": "SafetyFeedback.to_dict / stop reporting",
+      "invariant_id": "RSH-INV-015",
+      "requirement": "Software E-stop is not proof of a physical stop.",
+      "verification": "tests/test_rsh05_hardware_safety.py"
+    }
+  ],
+  "offline_only": true,
+  "stress": {
+    "concurrent_dispatches": 1,
+    "concurrent_requests": 100,
+    "cycles": 1000,
+    "cycles_completed": 1000,
+    "restarts": 100,
+    "restarts_safe": 100,
+    "unauthorized_dispatches": 0
+  },
+  "task": "RSH-20261206-G1",
+  "violations": 0
+}

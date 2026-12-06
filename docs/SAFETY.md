@@ -131,3 +131,25 @@
 | S12 总线读失败/UNKNOWN | pass |
 | S14 底盘脉冲/标定失效 | pass |
 | S16 profile 哈希 | pass |
+
+## 11. RSH Generation-1 加固（2026-12-06）
+
+RSH-20261206-G1 在离线范围内收紧了以下不变量，证据见
+[`RSH-20261206-G1-REPORT.md`](RSH-20261206-G1-REPORT.md)：
+
+- **reset 失败关闭**：任何锁存复位都需要正向总线健康确认；`None`/未知/失败
+  一律拒绝（RSH-INV-001）。
+- **measured-state 信任边界**：客户端不能再通过
+  `require_measured_state=false` 跳过实测校验；除底盘开环脉冲外一律要求
+  `truth=measured`（RSH-INV-002）。
+- **DDS 授权**：厂商 DDS 节点除环境门禁外，必须显式 `enable_motion:=true`
+  （RSH-INV-013）。
+- **shutdown**：网关关闭会停止在飞运动并撤销授权；停止失败报 `FAILED`，
+  不得报为安全停止（RSH-INV-004/012）。
+- **硬件安全反馈**：新增离线接口 `safety_feedback`，未知/过期/断开反馈禁止
+  运动；真实安全链仍 **NOT VERIFIED**（RSH-INV-005）。
+- **持久幂等**：`durable_ledger` 跨重启记录命令身份，不确定结果标记
+  `OUTCOME_UNKNOWN` 并拒绝盲目重发（RSH-INV-006/014）。
+
+新增回归入口：`tests/test_rsh0*.py`、`tests/test_rsh_safety_regression.py`、
+`scripts/rsh_safety_regression.py`。以上均为离线证据，**不构成真机安全证明**。
