@@ -102,7 +102,7 @@ explicit fake, not a real bus probe.
 
 | Repository | Base SHA | Branch / head | PR | CI (local) | Review | Merge | Blocker |
 |---|---|---|---|---|---|---|---|
-| jcheng-system | `af7952a` | `rsh/g1-safety-20261206` @ `38b8649` | #159 | 683 passed | pending | not merged | requires human review |
+| jcheng-system | `af7952a` | `rsh/g1-safety-20261206` @ `069be8f` | #159 | 686 passed | pending | not merged | requires human review |
 | jcheng-applications | `e14ff8f` | `rsh/g1-contract-20261206` @ `196169f` | #34 | 231 passed, 5 skipped | pending | not merged | requires human review |
 | jcheng-interfaces | `494a1eb` | `rsh/g1-contract-identity-20261206` @ `59f0bf3` | #39 | 31 passed | pending | not merged | requires human review |
 
@@ -224,7 +224,7 @@ hardware.
 ```bash
 # --- jcheng-system ---
 cd <repo>/jcheng-system
-python3 -m pytest -q                       # full suite (683 passed locally)
+python3 -m pytest -q                       # full suite (686 passed locally)
 python3 -m pytest -q tests/test_rsh01_reset_fail_closed.py
 python3 -m pytest -q tests/test_rsh04_safe_shutdown.py
 python3 -m pytest -q tests/test_rsh06_durable_ledger.py
@@ -262,7 +262,7 @@ device, no network was used for the evidence above.
 | Gate | Verdict | Basis |
 |---|---|---|
 | Gate 0 — Environment isolation | **PASS** | in-process mock only; `offline_only=true`, `hardware_access=false` in evidence |
-| Gate 1 — Baseline preservation | **PASS** | 648→683 system, 226→231 applications, 31 interfaces; no test removed |
+| Gate 1 — Baseline preservation | **PASS** | 648→686 system, 226→231 applications, 31 interfaces; no test removed |
 | Gate 2 — Motion authority | **PASS** (offline) | RSH-03 tests; no bypass found; `tests_ros` not run |
 | Gate 3 — Trusted state & reset | **PASS** (offline) | RSH-01/RSH-02 tests |
 | Gate 4 — Stop & E-stop | **PARTIAL** | RSH-04/RSH-05 software paths pass; physical stop unverified |
