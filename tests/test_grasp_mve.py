@@ -302,3 +302,65 @@ def test_soft_seat_starts_at_the_biased_base(monkeypatch):
                            soft_velocity=0.004)
     assert grasp._soft_seat(None, {}, args, None) is False
     assert goals[0] == pytest.approx((0.2135, -0.0017, 0.019))
+
+
+def test_close_gripper_steps_slowly_and_stops_at_contact(monkeypatch):
+    targets = []
+
+    class FakeClient:
+        def release_lease(self, *args, **kwargs):
+            pass
+
+    monkeypatch.setattr(grasp, "_lease", lambda *a, **k: {"lease_id": "l1"})
+    monkeypatch.setattr(grasp, "_command",
+                        lambda *a, **k: {"gripper": k["gripper"]})
+    monkeypatch.setattr(grasp, "_validate", lambda *a, **k: True)
+
+    def fake_execute(client, command, label, ctx=None, **kwargs):
+        position_mm = command["gripper"]["position_rad"] * 1000.0
+        targets.append(position_mm)
+        feedback = max(position_mm, 55.0)   # pads contact the tray at 55 mm
+        return {"message": "feedback angle {:.3f}".format(feedback)}
+
+    monkeypatch.setattr(grasp, "_execute", fake_execute)
+    args = SimpleNamespace(holder="operator", open_rad=0.0995,
+                           close_step_mm=1.0, close_preload_mm=0.0,
+                           close_contact_slack_mm=0.6, close_travel_mm=0.0,
+                           close_step_dwell_s=0.0)
+    result = grasp._close_gripper(FakeClient(), {"contract": "test"}, args)
+    assert result is not None
+    assert len(targets) > 20                       # staged, not one snap
+    assert targets[0] == pytest.approx(98.5)
+    # never pushes more than one step + slack past the contact
+    assert min(targets) >= 55.0 - 1.6 - 1e-6
+    assert "feedback angle 55.000" in result["message"]
+
+
+def test_close_gripper_squeezes_a_preload_after_the_contact(monkeypatch):
+    targets = []
+
+    class FakeClient:
+        def release_lease(self, *args, **kwargs):
+            pass
+
+    monkeypatch.setattr(grasp, "_lease", lambda *a, **k: {"lease_id": "l1"})
+    monkeypatch.setattr(grasp, "_command",
+                        lambda *a, **k: {"gripper": k["gripper"]})
+    monkeypatch.setattr(grasp, "_validate", lambda *a, **k: True)
+
+    def fake_execute(client, command, label, ctx=None, **kwargs):
+        position_mm = command["gripper"]["position_rad"] * 1000.0
+        targets.append(position_mm)
+        feedback = max(position_mm, 55.0)
+        return {"message": "feedback angle {:.3f}".format(feedback)}
+
+    monkeypatch.setattr(grasp, "_execute", fake_execute)
+    args = SimpleNamespace(holder="operator", open_rad=0.0995,
+                           close_step_mm=1.0, close_preload_mm=2.0,
+                           close_contact_slack_mm=0.6, close_travel_mm=0.0,
+                           close_step_dwell_s=0.0)
+    grasp._close_gripper(FakeClient(), {"contract": "test"}, args)
+    # contact is detected one step below 55 mm (53.5); the 2 mm squeeze
+    # ends two more steps down
+    assert min(targets) == pytest.approx(51.5)
+    assert min(targets) < 55.0

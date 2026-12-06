@@ -314,23 +314,86 @@ def _open_gripper(client, ctx, args):
 
 
 def _close_gripper(client, ctx, args):
+    """Close slowly, stop at the first contact, then squeeze a small preload.
+
+    The executor writes one 0x159 target per GRIPPER command and never ramps
+    (``duration_s``/``max_velocity_rad_s`` are not used by the hardware
+    path), so a single close-to-zero command moves at full speed and keeps
+    pushing after the pads touch the tray. On 2026-12-06 that shoved the
+    tray off the slot edge. This walks the target down in <=--close-step-mm
+    steps, stops at the first contact (feedback lags the target), and then
+    continues slowly for --close-preload-mm to build a holding force without
+    an impact. A pure stop-at-touch grip was too light: the tray slid 24 mm
+    through the fingers during the place moves.
+    """
+    step_mm = max(0.2, float(getattr(args, "close_step_mm", 1.0)))
+    slack_mm = max(0.0, float(getattr(args, "close_contact_slack_mm", 0.6)))
+    preload_mm = max(0.0, float(getattr(args, "close_preload_mm", 2.0)))
+    travel_target = max(0.0, float(getattr(args, "close_travel_mm", 0.0) or 0.0))
+    dwell = max(0.0, float(getattr(args, "close_step_dwell_s", 0.30)))
+    start_mm = float(args.open_rad) * 1000.0
+    targets = []
+    value = start_mm - step_mm
+    while value > travel_target + 1e-9:
+        targets.append(value)
+        value -= step_mm
+    targets.append(travel_target)
     lease = _lease(client, args.holder, ctx["contract"], "gripper")
+    result = None
+    contact_target = None
     try:
-        command = _command(
-            ctx["contract"], lease["lease_id"], args.holder, "GRIPPER", "gripper",
-            gripper={
-                "position_rad": 0.0,
-                "max_velocity_rad_s": 0.05,
-                "duration_s": float(args.close_duration),
-                "verify_bus": True,
-            },
-        )
-        if not _validate(client, command, ctx, "gripper close"):
-            return None
-        return _execute(client, command, "gripper close", ctx)
+        for target_mm in targets:
+            command = _command(
+                ctx["contract"], lease["lease_id"], args.holder, "GRIPPER",
+                "gripper",
+                gripper={
+                    "position_rad": target_mm / 1000.0,
+                    "max_velocity_rad_s": 0.02,
+                    "duration_s": max(0.05, dwell),
+                    "verify_bus": True,
+                },
+            )
+            if not _validate(client, command, ctx, "gripper close"):
+                return None
+            result = _execute(client, command, "gripper close", ctx)
+            if result is None:
+                return None
+            feedback = _close_travel_mm(result)
+            if feedback is not None and feedback > target_mm + slack_mm:
+                print("gripper close: contact at {:.1f} mm (target {:.1f})"
+                      .format(feedback, target_mm), flush=True)
+                contact_target = target_mm
+                break
+            if dwell:
+                time.sleep(dwell)
+        if contact_target is not None and preload_mm > 1e-9:
+            squeeze_target = max(travel_target,
+                                 contact_target - preload_mm)
+            print("gripper close: squeezing {:.1f} mm past the contact "
+                  "(slow, no impact)".format(preload_mm), flush=True)
+            value = contact_target - step_mm
+            while value > squeeze_target - 1e-9:
+                command = _command(
+                    ctx["contract"], lease["lease_id"], args.holder,
+                    "GRIPPER", "gripper",
+                    gripper={
+                        "position_rad": value / 1000.0,
+                        "max_velocity_rad_s": 0.02,
+                        "duration_s": max(0.05, dwell),
+                        "verify_bus": True,
+                    },
+                )
+                if not _validate(client, command, ctx, "gripper close"):
+                    return None
+                result = _execute(client, command, "gripper close", ctx)
+                if result is None:
+                    return None
+                if dwell:
+                    time.sleep(dwell)
+                value -= step_mm
     finally:
         client.release_lease(lease["lease_id"], args.holder)
-
+    return result
 
 _CLOSE_FEEDBACK_RE = re.compile(
     r"feedback angle\s+([-+]?(?:\d+(?:\.\d*)?|\.\d+))")
@@ -877,6 +940,18 @@ def main(argv=None):
     parser.add_argument("--skip-pre-insert", action="store_true")
     parser.add_argument("--open-rad", type=float, default=0.0995)
     parser.add_argument("--close-duration", type=float, default=1.2)
+    parser.add_argument("--close-step-mm", type=float, default=1.0,
+                        help="staged close: step size per GRIPPER command "
+                             "(the executor does not ramp 0x159)")
+    parser.add_argument("--close-contact-slack-mm", type=float, default=0.6,
+                        help="stop the staged close when the feedback lags "
+                             "the target by this much (contact)")
+    parser.add_argument("--close-preload-mm", type=float, default=2.0,
+                        help="slow squeeze past the first contact to build a "
+                             "holding force (0 = stop at the touch; 2026-12-06 "
+                             "the touch-only grip slid 24 mm)")
+    parser.add_argument("--close-step-dwell-s", type=float, default=0.30,
+                        help="seconds between staged close steps; the gateway counts every lease/validate/execute request against 20/s")
     parser.add_argument("--target-offset-cell-y", type=float, default=0.0,
                         help="operator jaw-centre offset in cell y (m), e.g. 0.030")
     parser.add_argument("--close-good-min", type=float, default=57.0,
