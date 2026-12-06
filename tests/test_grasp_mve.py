@@ -384,3 +384,21 @@ def test_blocked_pick_descend_lifts_immediately(monkeypatch):
     assert calls[0][2] is True                      # contact tolerant
     assert calls[1][0] == "descend lift"
     assert calls[1][1] == pytest.approx((0.2, 0.1, 0.10))
+
+
+def test_pick_hover_phase_stops_after_the_pre_position(monkeypatch):
+    calls = []
+
+    def fake_move(client, ctx, args, label, rotation, goal, **kwargs):
+        calls.append((label, goal))
+        return {"outcome": "COMPLETED"}
+
+    monkeypatch.setattr(grasp, "_open_gripper",
+                        lambda *a, **k: {"outcome": "COMPLETED"})
+    monkeypatch.setattr(grasp, "_arm_move", fake_move)
+    args = SimpleNamespace(box_x=0.2, box_y=0.1, box_yaw_deg=0.0,
+                           target_offset_cell_y=0.0, pre_z=0.10,
+                           grasp_z=0.012, phase="hover",
+                           pre_close_rad=0.0, pre_close_z=0.10)
+    assert grasp.stage_pick(None, {}, args) == 0
+    assert calls == [("pre-position", pytest.approx((0.2, 0.1, 0.10)))]

@@ -572,34 +572,69 @@ def stage_pick(client, ctx, args):
         math.radians(args.box_yaw_deg), ctx.get("cell_from_base"))
     if _open_gripper(client, ctx, args) is None:
         return 1
-        pre = (box[0], box[1], args.pre_z)
-        grasp = (box[0], box[1], args.grasp_z)
-        moved = _arm_move(client, ctx, args, "pre-position", rotation, pre,
-                          steps=12, velocity=0.095, table_clearance=0.02)
-        if moved is None:
-            return 1
-        if getattr(args, "phase", "seat") == "hover":
-            return 0
-        if float(args.pre_close_z) < float(args.pre_z) - 1e-6:
-            # lower the still-open jaws to the pre-close height first
-            if not _descend_or_lift(client, ctx, args, rotation, box,
-                                    float(args.pre_close_z),
-                                    "descend open"):
-                return 1
-        if getattr(args, "pre_close_rad", 0.0):
-            # operator 2026-12-06: above the tray, with the TCP aligned to the
-            # tray centre, shorten the jaws to 90 mm (symmetric about the TCP)
-            # before the straight descent.
-            pre_closed = _gripper_move(client, ctx, args, "gripper pre-close",
-                                       args.pre_close_rad)
-            if pre_closed is None:
-                return 1
-            print("gripper pre-close: {} (feedback {:.1f} mm)".format(
-                pre_closed.get("outcome"),
-                _close_travel_mm(pre_closed) or -1.0), flush=True)
+    pre = (box[0], box[1], args.pre_z)
+    grasp = (box[0], box[1], args.grasp_z)
+    moved = _arm_move(client, ctx, args, "pre-position", rotation, pre,
+                      steps=12, velocity=0.095, table_clearance=0.02)
+    if moved is None:
+        return 1
+    if getattr(args, "phase", "seat") == "hover":
+        return 0
+    if float(args.pre_close_z) < float(args.pre_z) - 1e-6:
+        # lower the still-open jaws to the pre-close height first
         if not _descend_or_lift(client, ctx, args, rotation, box,
-                                float(args.grasp_z), "descend"):
+                                float(args.pre_close_z), "descend open"):
             return 1
+    if getattr(args, "pre_close_rad", 0.0):
+        # operator 2026-12-06: above the tray, with the TCP aligned to the
+        # tray centre, shorten the jaws to 90 mm (symmetric about the TCP)
+        # before the straight descent.
+        pre_closed = _gripper_move(client, ctx, args, "gripper pre-close",
+                                   args.pre_close_rad)
+        if pre_closed is None:
+            return 1
+        print("gripper pre-close: {} (feedback {:.1f} mm)".format(
+            pre_closed.get("outcome"),
+            _close_travel_mm(pre_closed) or -1.0), flush=True)
+    if not _descend_or_lift(client, ctx, args, rotation, box,
+                            float(args.grasp_z), "descend"):
+        return 1
+    state = client.state()
+    print("at grasp joints_deg: {}".format(
+        [round(math.degrees(v), 2) for v in _state_joints(state, ctx["profile"])]),
+        flush=True)
+    closed = _close_gripper(client, ctx, args)
+    if closed is None:
+        return 1
+    travel = _close_travel_mm(closed)
+    accepted = _close_travel_ok(
+        travel, args.close_good_min, args.close_good_max)
+    _record(ctx, "gate", "close travel", 0.0, travel_mm=travel,
+            good_min_mm=args.close_good_min,
+            good_max_mm=args.close_good_max, accepted=accepted)
+    print("close travel: {} (band {:.1f}..{:.1f} mm) -> {}".format(
+        "missing" if travel is None else "{:.3f} mm".format(travel),
+        args.close_good_min, args.close_good_max,
+        "accept" if accepted else "REJECT"), flush=True)
+    if not accepted:
+        print("close travel outside the grasp band; opening and retreating "
+              "without lift", flush=True)
+        if _open_gripper(client, ctx, args) is None:
+            print("gripper open failed; leaving the arm at the grasp pose",
+                  flush=True)
+            return 1
+        retreat = (box[0], box[1], args.pre_z)
+        if _arm_move(client, ctx, args, "gate retreat", rotation, retreat,
+                     steps=6, velocity=0.05, table_clearance=0.005) is None:
+            print("gate retreat failed; the arm stays at the retreat pose",
+                  flush=True)
+        return 1
+    lift = (box[0], box[1], args.pre_z)
+    moved = _arm_move(client, ctx, args, "lift", rotation, lift,
+                      steps=6, velocity=0.05, table_clearance=0.005)
+    if moved is None:
+        return 1
+    return 0
 
 
 def _place_base(args):
