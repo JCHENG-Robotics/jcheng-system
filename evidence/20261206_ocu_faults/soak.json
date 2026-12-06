@@ -1,0 +1,25 @@
+{
+  "all_completed": true,
+  "cycles": 500,
+  "fd_after": 12,
+  "fd_baseline": 12,
+  "fd_delta": 0,
+  "leak_bounded": true,
+  "limitations": [
+    "Mock stack only; wall-clock servo and DDS timing are not exercised.",
+    "Idempotency cache is process-local and bounded at 1024 entries; this soak stays below it."
+  ],
+  "memory_baseline_bytes": 0,
+  "memory_current_bytes": 2683154,
+  "memory_delta_bytes": 2683154,
+  "memory_peak_bytes": 2690842,
+  "mode": "mock",
+  "outcomes": {
+    "COMPLETED": 520
+  },
+  "schema": "jcheng.system.soak.v1",
+  "thread_delta": 0,
+  "threads_after": 1,
+  "threads_baseline": 1,
+  "warmup": 20
+}

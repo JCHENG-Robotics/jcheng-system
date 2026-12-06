@@ -6,6 +6,17 @@ All notable changes to this project are documented here. Format based on
 
 ## [Unreleased]
 
+- OCU Generation-1 fault injection and soak (2026-12-06):
+  `jcheng_system_core.faults` exercises 14 fault cases on the in-process
+  `MockStack` (unauthorized motion, stale state, duplicate/out-of-order input,
+  latency, disconnect, backend error, illegal transition, motion conflict,
+  concurrent starts, cancel, emergency stop, process restart, exception
+  authority) and a 500-cycle soak with memory/fd/thread checks. All 14 cases
+  pass; the soak completes 520/520 with no fd or thread growth. Adds
+  `scripts/ocu_fault_matrix.py`, `docs/ocu/E1-FAULT-INJECTION.md` and the
+  evidence bundle. No DDS, device, hardware e-stop or new motion path. The
+  report also records six pre-existing safety gaps that were not changed here.
+
 - Settle tolerance parameterised (2026-12-04): `PiperStack.build(...)` and the gateway
   accept `settle_tolerance_deg` (reviewed default **0.5**, forwarded to
   `PiperTrajectoryExecutor`; non-positive values are rejected). The executor class
