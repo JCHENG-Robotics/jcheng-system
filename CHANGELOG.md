@@ -6,12 +6,44 @@ All notable changes to this project are documented here. Format based on
 
 ## [Unreleased]
 
+- OCU Generation-1 fault injection and soak (2026-12-06):
+  `jcheng_system_core.faults` exercises 14 fault cases on the in-process
+  `MockStack` (unauthorized motion, stale state, duplicate/out-of-order input,
+  latency, disconnect, backend error, illegal transition, motion conflict,
+  concurrent starts, cancel, emergency stop, process restart, exception
+  authority) and a 500-cycle soak with memory/fd/thread checks. All 14 cases
+  pass; the soak completes 520/520 with no fd or thread growth. Adds
+  `scripts/ocu_fault_matrix.py`, `docs/ocu/E1-FAULT-INJECTION.md` and the
+  evidence bundle. No DDS, device, hardware e-stop or new motion path. The
+  report also records six pre-existing safety gaps that were not changed here.
+
 - Settle tolerance parameterised (2026-12-04): `PiperStack.build(...)` and the gateway
-  accept `settle_tolerance_deg` (default unchanged at the reviewed **0.5**), forwarded to
-  `PiperTrajectoryExecutor`; non-positive values are rejected. Needed because a slow
-  descent aborted at a j5 deviation of 1.17 deg with 0.5, and a session-local 0.8 still
-  aborted at 0.84 deg while the TCP was 0.28 mm from target. `docs/SAFETY.md` §4 records
-  the rule: raising it on site needs its own measured evidence.
+  accept `settle_tolerance_deg` (reviewed default **0.5**, forwarded to
+  `PiperTrajectoryExecutor`; non-positive values are rejected). The executor class
+  default is **0.8** after the abort relaxation below, and
+  `JCHENG_PIPER_SETTLE_TOLERANCE_DEG` overrides either for a supervised session.
+  Needed because a slow descent aborted at a j5 deviation of 1.17 deg with 0.5, and a
+  session-local 0.8 still aborted at 0.84 deg while the TCP was 0.28 mm from target.
+  `docs/SAFETY.md` §4 records the rule: raising it on site needs its own measured
+  evidence.
+
+- Joint-deviation abort relaxed 0.5 → 0.8 deg (2026-12-04): a grasp
+  pre-position that reached its final target (max position error 0.01 mm) read
+  exactly 0.50 deg and was reported `MOTION_OUTCOME_UNKNOWN`, so every pick
+  aborted before the jaws could close. The six-joint servo sessions verify
+  <0.0005 rad (0.03 deg), so 0.5 deg was not protecting the 3 cm grasp
+  tolerance; 0.8 deg still catches a real stall. One supervised Orin session
+  completed recover (8 s step), a 56.3 mm close (gate 56.0-59.5 mm) and a
+  `COMPLETED` lift. No evidence bundle or repeat.
+
+- Contact-aware soft seat and home-after-seat (2026-12-04):
+  `grasp_mve.py --soft-seat` descends toward the seat in `--soft-steps` small
+  `JOINT_TRAJECTORY` moves and retreats without releasing the gripper when a
+  step is not `COMPLETED` (the executor's deviation abort is read as contact).
+  This is contact-aware compliance, not torque control. `--home-after-seat`
+  lifts to z=0.20 after the retreat and sends one trajectory back to the pose
+  measured at `--stage run` entry (or `--home-joints`), duration <= 29 s. Code
+  only; no unit test or hardware run.
 
 - In-process servo stream host (2026-12-03, P5): `piper_gateway_node` can
   host the 20 Hz loop with `servo_stream_target` (opt-in; the operator lease
@@ -45,6 +77,20 @@ All notable changes to this project are documented here. Format based on
   Default 0.0 preserves the old behaviour. Tests: `tests/test_grasp_mve.py`.
   `docs/PIPER-MAINLINE-STATUS.md` records the mainline evidence and the open
   blockers (no motion authorization).
+- `jcheng_vmr_bridge` (2026-12-03): VMR AMR telemetry node (odom, map pose,
+  battery, diagnostics, laser points, `map->odom->base_link` TF) and a gated
+  twist executor. The SDK nodes are opt-in via `-DJCHENG_ENABLE_VMR=ON` plus
+  `VMR_SDK_ROOT`; the pure C++ `vmr_twist_guard` (bounds + deadman) and its
+  gtest build everywhere. The executor is disabled by default, rejects
+  non-finite/over-limit/wrong-frame commands, and stops on deadman expiry or
+  shutdown. It does not validate leases; `jcheng_base` does.
+- `vmr_telemetry` gained `publish_tf` (default true). Setting it false keeps
+  the telemetry topics but lets another node own `odom -> base_link`, which is
+  required when comparing ICP odometry with the chassis odometry on one host.
+- `tests_ros/test_base_accept_path.py` (2026-12-03, opt-in via
+  `JCHENG_RUN_ACCEPT_PATH=1`): injects the gateway's LeaseManager into
+  `jcheng_base`, asserts an accepted envelope reaches the exec topic as a
+  bounded twist, a stop yields a zero twist, and a released lease cannot.
 ### Fixed
 
 - A rate-limited stream frame is terminal (2026-12-03): a `MotionRejected`
@@ -52,6 +98,9 @@ All notable changes to this project are documented here. Format based on
   active motion as `ABORTED` and clears it, instead of returning a soft
   `REJECTED` that left the motion alive and let `finish()` report `COMPLETED`
   after a command gap. Tests: `tests/test_stream_rate_limit_terminal.py`.
+- `jcheng_base` logged accepted and rejected intents from a single source line
+  with two severities; rclpy raises `Logger severity cannot be changed between
+  calls`. Split into separate call sites. Found by the accept-path probe.
 ### Changed
 
 - Refreshed `locks/ecosystem.lock.yaml` to the Wave C/D tag commits:
@@ -86,6 +135,19 @@ All notable changes to this project are documented here. Format based on
   intent only; the system lease, deadman, limits and stop latch still decide.
 - `scripts/humble_ci.sh` is renamed to `scripts/ros2_ci.sh` and now runs the
   same gates in `ros:jazzy-ros-base`.
+- `HardwareAuthority` gained a `twist` base output mode next to `duty`
+  (2026-12-03): it validates the intent's `linear_x/linear_y/angular_z`
+  against `max_base_linear_mps`/`max_base_angular_rps` (tightened by
+  `duty_limit`) and calls `bridge.publish_base_twist`. `zero_base` sends a
+  zero twist in that mode. Duty mode is unchanged.
+- `jcheng_base` gained `base_bridge=unavailable|ros_twist` (default
+  `unavailable`) and publishes the gated velocity as `TwistStamped` on
+  `exec_topic` (`/jcheng/base/exec`). The node remains disabled by default.
+- Owner decision 2026-12-04: mobile owns Nav2 and the TF tree on the Ti5/VMR;
+  the chassis is the executor and its own map navigation is not used for
+  autonomous goals. `vmr_telemetry.launch.py` now defaults to
+  `publish_tf=false` and `publish_map_odom=false`; the chassis pose remains a
+  read-only cross-check topic.
 
 ## [0.3.0] — 2026-12-03
 

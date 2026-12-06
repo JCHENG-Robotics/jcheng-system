@@ -1,0 +1,163 @@
+{
+  "cases": [
+    {
+      "case": "unauthorized_motion",
+      "invariant": "no lease -> no publish",
+      "observed": {
+        "outcome": "REJECTED",
+        "publishes": 0,
+        "reason": "NO_LEASE",
+        "safety": "ARMED_IDLE"
+      },
+      "passed": true
+    },
+    {
+      "case": "stale_state",
+      "invariant": "stale feedback latches and blocks motion",
+      "observed": {
+        "outcome": "REJECTED",
+        "publishes": 0,
+        "safety": "STOP_LATCHED",
+        "violations": [
+          "SAFETY_HEARTBEAT_MISSING"
+        ]
+      },
+      "passed": true
+    },
+    {
+      "case": "duplicate_command",
+      "invariant": "idempotency keeps one publish",
+      "observed": {
+        "first": "COMPLETED",
+        "publishes": 1,
+        "second": "COMPLETED"
+      },
+      "passed": true
+    },
+    {
+      "case": "out_of_order_message",
+      "invariant": "message sequence must strictly increase",
+      "observed": {
+        "last_seq": 2,
+        "rejected_code": "INVALID_COMMAND"
+      },
+      "passed": true
+    },
+    {
+      "case": "communication_latency",
+      "invariant": "late write cannot report COMPLETED",
+      "observed": {
+        "outcome": "ABORTED",
+        "reason": "SAFETY_HEARTBEAT_MISSING",
+        "safety": "STOP_LATCHED"
+      },
+      "passed": true
+    },
+    {
+      "case": "device_disconnect",
+      "invariant": "bus failure -> UNKNOWN latch, no recovery",
+      "observed": {
+        "follow_up": "REJECTED",
+        "outcome": "UNKNOWN",
+        "reason": "MOTION_OUTCOME_UNKNOWN",
+        "safety": "STOP_LATCHED"
+      },
+      "passed": true
+    },
+    {
+      "case": "backend_error",
+      "invariant": "unhandled publish error -> UNKNOWN latch",
+      "observed": {
+        "outcome": "UNKNOWN",
+        "reason": "MOTION_OUTCOME_UNKNOWN",
+        "safety": "STOP_LATCHED"
+      },
+      "passed": true
+    },
+    {
+      "case": "illegal_transition",
+      "invariant": "begin_motion while disarmed is rejected",
+      "observed": {
+        "rejected_code": "SYSTEM_DISARMED",
+        "safety": "DISARMED"
+      },
+      "passed": true
+    },
+    {
+      "case": "motion_conflict",
+      "invariant": "one active motion; second is rejected",
+      "observed": {
+        "first_start": "active",
+        "publishes": 1,
+        "reason": "MOTION_BUSY",
+        "second": "REJECTED"
+      },
+      "passed": true
+    },
+    {
+      "case": "resource_contention",
+      "invariant": "two concurrent starts admit exactly one",
+      "observed": {
+        "outcomes": [
+          "REJECTED",
+          "active"
+        ],
+        "publishes": 1
+      },
+      "passed": true
+    },
+    {
+      "case": "task_cancel",
+      "invariant": "cancel latches and blocks new motion",
+      "observed": {
+        "confirmation": "backend_confirmed",
+        "follow_up": "REJECTED",
+        "safety": "STOP_LATCHED"
+      },
+      "passed": true
+    },
+    {
+      "case": "emergency_stop",
+      "invariant": "emergency latch is not auto-recovered",
+      "observed": {
+        "follow_up": "REJECTED",
+        "safety_after_tick": "STOP_LATCHED",
+        "safety_before_tick": "STOP_LATCHED",
+        "stop_kind": "EMERGENCY"
+      },
+      "passed": true
+    },
+    {
+      "case": "process_crash",
+      "invariant": "restart is disarmed and cannot reuse a lease",
+      "observed": {
+        "first": "COMPLETED",
+        "fresh_lease": "REJECTED",
+        "publishes": 0,
+        "restart_safety": "DISARMED",
+        "stale_lease": "REJECTED"
+      },
+      "passed": true
+    },
+    {
+      "case": "exception_authority",
+      "invariant": "an exception never widens motion authority",
+      "observed": {
+        "follow_up": "REJECTED",
+        "outcome": "UNKNOWN",
+        "safety": "STOP_LATCHED"
+      },
+      "passed": true
+    }
+  ],
+  "failed": [],
+  "limitations": [
+    "Mock stack only: no DDS, device, real servo or hardware e-stop.",
+    "Latency is simulated by advancing a manual clock, not by network delay.",
+    "The platform has no hardware emergency stop; the stop latch is software."
+  ],
+  "mode": "mock",
+  "passed": 14,
+  "schema": "jcheng.system.fault_matrix.v1",
+  "total": 14
+}

@@ -5,7 +5,7 @@
 The privileged runtime and system integration point for JCHENG Robotics.
 
 > Status: **Experimental** — v0.3.0 release candidate (on `jcheng-interfaces` v0.8.0) as of
-> 2026-12-03. M4 read-only hardware, M5.2 core motion, M6 offline
+> 2026-12-06. M4 read-only hardware, M5.2 core motion, M6 offline
 > replay/real MoveIt plan-only, the teleop intake and the test-only domain-43
 > simulation bridge are verified on the mock/simulation. The fixed-cell PiPER X
 > path has an offline domain-41 runtime and HTTP gateway; the gateway was
@@ -16,7 +16,10 @@ The privileged runtime and system integration point for JCHENG Robotics.
 > recorded as failed. A measured place-slot target was then recorded at
 > `(0.19908, 0.00044)` m, yaw `0.973°`, rim 4.8 mm; it is +6.9 mm x /
 > +14.1 mm y from the old touch-fit default and must replace that default for
-> this fixture. That is one trial each, not a repeatability or accuracy
+> this fixture. Perception's 2026-12-04 midline-anchored re-fit moves the
+> recorded slot to `(0.19905, 0.00248)` m (yaw unchanged at `0.973°`), correcting
+> a known 10.8 mm narrow free fit; it is still one seated image. That is one
+> trial each, not a repeatability or accuracy
 > claim. A separate 10-trial transport-hover run completed 10/10 with a
 > bus-FK ε p95 of 0.690 mm (ε + camera η-repeat p95 0.72 mm), and a mid-motion
 > lease release held at the measured pose instead of quick-stopping. R38 is
@@ -63,6 +66,26 @@ The privileged runtime and system integration point for JCHENG Robotics.
 > result for a rate-limited streaming frame, the operator jaw-centre offset for
 > the grasp MVE (`--target-offset-cell-y`, default 0.0) and the 0.3.0 release
 > candidate with the Wave C/D ecosystem lock; none changes the hardware claims.
+> On 2026-12-04 the joint-deviation abort was relaxed from 0.5 to 0.8 deg: a
+> grasp pre-position that reached its target read exactly 0.50 deg and was
+> reported `MOTION_OUTCOME_UNKNOWN`, so every pick aborted before the jaws could
+> close. A supervised Orin session with 0.8 deg then completed recover (8 s
+> step), a 56.3 mm pick close (gate 56.0-59.5 mm) and a `COMPLETED` lift; one
+> session, no evidence bundle. The settle tolerance is now a parameter
+> (`settle_tolerance_deg`): `PiperStack` and the gateway default to the
+> reviewed 0.5 deg, the executor class default is 0.8 deg, and
+> `JCHENG_PIPER_SETTLE_TOLERANCE_DEG` overrides it for a supervised session.
+> The grasp MVE gained contact-aware `--soft-seat` and `--home-after-seat`
+> (offline only: a non-`COMPLETED` descent step is read as contact, not torque
+> control; no unit test or hardware run). On 2026-12-03/04 the VMR AMR chassis
+> bridge was added: read-only telemetry (odom, map pose, battery, diagnostics,
+> laser points) was verified live on the Orin, while the gated twist executor
+> is built, disabled by default and has never been enabled or commanded. Owner
+> decision 2026-12-04: mobile (M10 + ICP/SLAM/Nav2) owns the TF tree and
+> navigation; the VMR chassis is only the executor. The ecosystem baseline is
+> Jazzy/Ubuntu 24.04/Python 3.12, and `jcheng-mobile` 0.2.0 is admitted as a
+> locked module (base intent only; the system lease, deadman, limits and stop
+> latch still decide).
 > D19 execution
 > identity, R5 observation masks, R6 CAN health/non-blocking TX and the R8
 > refill state are offline/mock primitives with no runtime wiring. S7
@@ -88,6 +111,7 @@ The privileged runtime and system integration point for JCHENG Robotics.
 | `jcheng_runtime` | M5.1 ROS transport: lease/safety/validation services, `ExecuteMotion` action, stop latch (mock); teleop and `/jcheng/intent/skill` subscribers |
 | `jcheng_vendor` | M5.2 supervised ArmPi hardware runtime (single joint/gripper, `/servo_controller`, bus verification); PiPER X CAN protocol, follower bridge, trajectory executor (`JOINT_TRAJECTORY` + `JOINT_STEP`), HTTP/DDS gateway surfaces |
 | `jcheng_moveit` | M6 S17 plan-only goal construction/validation; does not execute MoveIt |
+| `jcheng_vmr_bridge` | VMR AMR chassis: read-only telemetry + opt-in (`JCHENG_ENABLE_VMR`) gated twist executor, disabled by default; pure C++ bound/deadman guard tested on every build |
 | `jcheng_bringup` | `mock_stack`, `readonly`, `motion_mock` and `motion_vendor` launch files |
 
 ### 1.1 Deployment images and profiles
@@ -239,6 +263,20 @@ measured state, acquires and releases an arm lease, and prints the post-execute
 bus-FK TCP error. No hardware session has run; the gateway round trip is tested
 against the in-process PiPER stack with a fake bridge.
 
+### 2.6 VMR AMR base bridge (read-only telemetry verified)
+
+`jcheng_vmr_bridge` adapts the VMR chassis network RPC to the system base path.
+`vmr_telemetry` publishes odom, chassis pose, battery, diagnostics and laser
+points on domain 42; `vmr_base_executor` consumes `/jcheng/base/exec`
+(`TwistStamped`) and is disabled by default. `jcheng_base` keeps
+`base_bridge=unavailable` by default and has no launch file that enables it.
+The executor adds its own bounds, frame check and a 300 ms deadman on top of
+the system authority's lease/deadman/limits; it does not validate leases and
+the exec topic must have no other publisher. The pure C++ `vmr_twist_guard` and
+its gtest suite are built on every CI run; the SDK nodes require
+`-DJCHENG_ENABLE_VMR=ON` and `VMR_SDK_ROOT`. See
+[`docs/VMR-BRIDGE.md`](docs/VMR-BRIDGE.md).
+
 ## 3. Requirements
 
 - ROS 2 Jazzy on Ubuntu 24.04 (ecosystem baseline since 2026-12-02). The
@@ -254,7 +292,7 @@ source /opt/ros/jazzy/setup.bash
 colcon build --base-paths ros2_ws/src
 source install/setup.bash
 
-# 624 offline tests (core, scenarios, read-only, vendor, PiPER mock, SERVO, streaming)
+# 634 offline tests (core, scenarios, read-only, vendor, PiPER mock, SERVO, streaming)
 python3 -m pytest -q
 
 # ROS transport tests (needs a built interfaces v0.8.0 + ROS install):
@@ -370,6 +408,11 @@ has no lease, motion, event or write path.
 | P5 in-process 20 Hz SERVO stream (core + gateway host) | Verified, offline/mock (L1) | `tests/test_servo_stream.py` (9), `tests/test_piper_servo_host.py` (10); no 20 Hz hardware run; `docs/SERVO-STREAMING.md` |
 | Historical-experience regression harness | Verified, offline/mock (L1) | `scripts/historical_regression.py`; `tests/test_historical_regression_fixture.py`; `evidence/20261203_historical_regression/`; not a production gate |
 | Operator jaw-centre offset for the grasp MVE | Verified, offline (L1) | `--target-offset-cell-y` default 0.0; `tests/test_grasp_mve.py` |
+| VMR telemetry (read-only) | Verified, read-only (L5, 2026-12-03) | topics live on the Orin; two persistent chassis exceptions; `docs/VMR-BRIDGE.md`; no motion |
+| VMR gated twist executor and base bridge | Built, never enabled (L1-L2) | `vmr_twist_guard` 6/6 on x86 and Orin; 4 `tests_ros/test_base_bridge.py`; opt-in accept-path probe; no SDK motion |
+| Joint-deviation abort 0.8 deg | Verified in one supervised Orin session (L5, 2026-12-04) | recover 8 s, close 56.3 mm (gate 56.0-59.5), lift `COMPLETED`; commit #152; no evidence bundle |
+| Parameterised settle tolerance | Verified, offline (L1) | `settle_tolerance_deg` on stack/gateway; `JCHENG_PIPER_SETTLE_TOLERANCE_DEG` override; `tests/test_piper_gateway_stack.py`, `tests/test_piper_executor.py` |
+| Contact-aware soft seat / home-after-seat | Implemented, offline only; hardware Unverified | `deploy/piper-cell/grasp_mve.py --soft-seat/--home-after-seat`; no unit test or hardware run |
 | Rate-limited streaming frame is terminal | Verified, offline/mock (L1) | `tests/test_stream_rate_limit_terminal.py` |
 | R4 generation-bound leases and classified stops | Verified, offline/mock (L1) | `tests/test_generation_leases.py`; `tests/test_safety.py`; `docs/SAFETY.md`; contract v0.8.0; no hardware |
 | PiPER safety freshness and stop lifecycle | Verified, offline/mock (L1) | per-field feedback receipt validation, stop-before-write ordering, stop-hold guards; `tests/test_safety_freshness.py`, `tests/test_piper_stop_safety.py`; hardware stop latency Unverified |

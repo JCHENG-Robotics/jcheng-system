@@ -9,6 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 for path in (
     ROOT,
     ROOT / "ros2_ws" / "src" / "jcheng_system_core",
+    ROOT / "ros2_ws" / "src" / "jcheng_base",
     ROOT / "ros2_ws" / "src" / "jcheng_hardware",
     ROOT / "ros2_ws" / "src" / "jcheng_runtime",
     ROOT / "ros2_ws" / "src" / "jcheng_vendor",
