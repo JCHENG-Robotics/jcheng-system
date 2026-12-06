@@ -56,6 +56,10 @@ class RosSimHardwareBridge:
     def set_bus_failure(self, failed: bool = True) -> None:
         self.bus_failed = failed
 
+    def bus_health(self) -> str:
+        """Isolated simulation plant: explicitly healthy unless forced bad."""
+        return "unhealthy" if self.bus_failed else "healthy"
+
     def _on_state(self, msg: JointState) -> None:
         index = {name: position for position, name in enumerate(self.profile.joint_names)}
         for name, position in zip(msg.name, msg.position):

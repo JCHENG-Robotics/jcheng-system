@@ -10,6 +10,7 @@ from typing import Sequence
 
 from .authority import LeaseManager
 from .config import RobotProfile
+from .durable_ledger import DurableCommandLedger, LedgerUnavailable
 from .errors import BusReadFailed, ErrorCode, MotionRejected
 from .evidence import EvidenceStore
 from .guard import PublisherGuard
@@ -55,6 +56,7 @@ class MotionArbiter:
         guard: PublisherGuard,
         evidence: EvidenceStore | None = None,
         max_commands_per_second: int = 20,
+        ledger: "DurableCommandLedger | None" = None,
     ) -> None:
         self.profile = profile
         self.contract = contract
@@ -63,6 +65,12 @@ class MotionArbiter:
         self.authority = authority
         self.hardware = hardware
         self.guard = guard
+        # RSH-06: optional durable ledger. When present, dispatch is refused if
+        # the ledger cannot record it, and a prior OUTCOME_UNKNOWN entry blocks
+        # a blind retry across restarts.
+        self._ledger = ledger
+        if self._ledger is not None:
+            self._ledger.recover_orphans()
         self.evidence = evidence or EvidenceStore(clock)
         self.max_commands_per_second = max(1, int(max_commands_per_second))
         self._lock = threading.RLock()
@@ -111,6 +119,40 @@ class MotionArbiter:
         request is rejected/terminal. Every rejection before a protected write
         cancels the idempotency entry.
         """
+        if self._ledger is not None and idempotency_key:
+            # Cross-restart guard first: a durable record outranks the
+            # process-local cache, which is empty after a restart.
+            try:
+                decision = self._ledger.admit(idempotency_key, payload_hash)
+            except LedgerUnavailable as exc:
+                return None, self._rejected(
+                    command,
+                    ErrorCode.EVIDENCE_WRITE_FAILED.value,
+                    f"command ledger unavailable; refusing motion: {exc}",
+                    now,
+                )
+            if decision == "conflict":
+                return None, self._rejected(
+                    command,
+                    ErrorCode.IDEMPOTENCY_CONFLICT.value,
+                    "durable ledger: idempotency key reused with a different payload",
+                    now,
+                )
+            if decision == "outcome_unknown":
+                return None, self._rejected(
+                    command,
+                    ErrorCode.MOTION_OUTCOME_UNKNOWN.value,
+                    "durable ledger: a prior dispatch has an unknown outcome; "
+                    "refusing blind re-execution",
+                    now,
+                )
+            if decision in ("terminal", "in_progress"):
+                return None, self._rejected(
+                    command,
+                    ErrorCode.MOTION_BUSY.value,
+                    f"durable ledger: duplicate command is {decision}",
+                    now,
+                )
         admission = self._idempotency.admit(idempotency_key, payload_hash)
         if admission.status == "conflict":
             return None, self._rejected(
@@ -217,6 +259,16 @@ class MotionArbiter:
                 active.payload_hash or active.command.payload_hash(),
                 result,
             )
+            ledger_key = active.idempotency_key or active.command.idempotency_key
+            if self._ledger is not None and ledger_key:
+                try:
+                    self._ledger.complete(ledger_key, outcome)
+                except LedgerUnavailable as exc:
+                    # The motion already happened; the durable record failed.
+                    # Surface it as an evidence failure, never as a clean stop.
+                    self.evidence_failures.append(
+                        {"stage": "durable_ledger", "error": str(exc)}
+                    )
         self._record_motion_evidence(active, result)
         return result
 
@@ -375,6 +427,23 @@ class MotionArbiter:
                 self._clear_active(active)
                 return result
             try:
+                if self._ledger is not None and idempotency_key:
+                    try:
+                        self._ledger.mark_dispatched(idempotency_key)
+                    except LedgerUnavailable as exc:
+                        # Never dispatch when the dispatch cannot be recorded.
+                        result = self._complete_once(
+                            active,
+                            now,
+                            outcome="REJECTED",
+                            code=ErrorCode.EVIDENCE_WRITE_FAILED.value,
+                            message=f"command ledger unavailable; not dispatched: {exc}",
+                            bus_verified=False,
+                            calibration_invalidated=False,
+                            measured_positions=self._state_positions(now),
+                        )
+                        self._clear_active(active)
+                        return result
                 self.hardware.publish(command, now)
             except BusReadFailed as exc:
                 self.safety.latch(ErrorCode.MOTION_OUTCOME_UNKNOWN, str(exc))
@@ -921,3 +990,43 @@ class MotionArbiter:
             confirmation="backend_confirmed" if aborted else "request_accepted",
             stop_kind=kind.value,
         )
+
+    def shutdown(
+        self,
+        operator_id: str = "jcheng-gateway",
+        reason: str = "gateway shutdown",
+        now: float | None = None,
+    ) -> dict[str, object]:
+        """Bounded graceful shutdown: stop active motion, then revoke authority.
+
+        RSH-04: a gateway shutdown must not leave an in-flight motion running
+        and must not leave the previous authority generation valid. A software
+        stop is requested while the authority/safety context is still live;
+        only then is the system disarmed (which bumps the safety generation and
+        invalidates every lease issued before shutdown).
+
+        The reported stop outcome is *software* only. ``physical_stop`` stays
+        ``unverified`` because no offline path can confirm the robot stopped.
+        """
+        with self._lock:
+            active = self._active is not None
+        stop = None
+        if active:
+            stop = self.stop(
+                operator_id, reason, now=now, stop_kind=StopKind.CONTROLLED
+            )
+        try:
+            self.safety.disarm(operator_id, reason)
+        except MotionRejected:
+            # An empty operator id is the only disarm rejection; still revoke
+            # authority with the reserved internal identity.
+            self.safety.disarm("jcheng-gateway", reason)
+        return {
+            "stop_requested": active,
+            "stop_accepted": bool(stop.accepted) if stop is not None else False,
+            "confirmation": stop.confirmation if stop is not None else "not_required",
+            "physical_stop": "unverified",
+            "authority_revoked": True,
+            "safety_generation": self.safety.current_state().safety_generation,
+        }
+

@@ -41,10 +41,17 @@ class VendorGatewayHardware:
         self._bridge = bridge
         self.publishers = set(bridge.publishers)
         self._bus_failed = False
+        # RSH-01: health is unknown until this process has read the bus once.
+        self._bus_verified = False
 
     @property
     def bus_failed(self) -> bool:
         return self._bus_failed
+
+    def bus_health(self) -> str:
+        if self._bus_failed:
+            return "unhealthy"
+        return "healthy" if self._bus_verified else "unknown"
 
     def send_step(self, joint_name: str, target_rad: float, duration_s: float) -> int:
         return self._bridge.send_step(joint_name, target_rad, duration_s)
@@ -62,6 +69,7 @@ class VendorGatewayHardware:
             self._bus_failed = True
             raise
         self._bus_failed = False
+        self._bus_verified = True
         return sample
 
     def state(self, now: float | None = None) -> Any:

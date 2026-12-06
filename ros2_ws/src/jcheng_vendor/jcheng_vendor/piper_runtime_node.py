@@ -56,6 +56,7 @@ from jcheng_system_core.errors import ErrorCode, MotionRejected
 from jcheng_system_core.vendor_gate import (
     DDS_ACTION_TOPIC,
     PRIVILEGED_DDS_SERVICES,
+    apply_enable_motion,
     evaluate_dds_execute_gate,
 )
 
@@ -71,6 +72,8 @@ class PiperRuntimeNode(Node):
         self.declare_parameter("evidence_path", "")
         self.declare_parameter("allow_deadman_opt_out", False)
         self.declare_parameter("require_holder", True)
+        # RSH-03: explicit per-run opt-in for the privileged DDS surface.
+        self.declare_parameter("enable_motion", False)
         root_value = str(
             self.get_parameter("root").value or os.environ.get("JCHENG_ROOT", "")
         )
@@ -102,7 +105,10 @@ class PiperRuntimeNode(Node):
         )
         # One startup gate for the privileged DDS surface. Deny leaves the
         # read-only validate/get_state/capabilities services available.
-        self.dds_execute_gate = evaluate_dds_execute_gate(topic=DDS_ACTION_TOPIC)
+        self.dds_execute_gate = apply_enable_motion(
+            evaluate_dds_execute_gate(topic=DDS_ACTION_TOPIC),
+            bool(self.get_parameter("enable_motion").value),
+        )
 
         self._create_privileged_service(
             AcquireLease,

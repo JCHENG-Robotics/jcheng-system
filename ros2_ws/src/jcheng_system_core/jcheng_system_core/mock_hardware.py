@@ -42,6 +42,10 @@ class MockHardwareBridge:
     def set_bus_failure(self, failed: bool = True) -> None:
         self.bus_failed = failed
 
+    def bus_health(self) -> str:
+        """In-process fake bus: explicitly healthy unless the mock fails it."""
+        return "unhealthy" if self.bus_failed else "healthy"
+
     def state(self, now: float | None = None) -> RobotState:
         now = self.clock.now() if now is None else now
         return RobotState(

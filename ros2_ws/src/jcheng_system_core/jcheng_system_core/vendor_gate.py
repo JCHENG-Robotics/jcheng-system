@@ -48,6 +48,7 @@ INVALID_DOMAIN = "INVALID_DOMAIN"
 WRONG_DOMAIN = "WRONG_DOMAIN"
 WRONG_TOPIC = "WRONG_TOPIC"
 SROS2_MISSING = "SROS2_MISSING"
+ENABLE_MOTION_REQUIRED = "ENABLE_MOTION_REQUIRED"
 
 _TRUTHY = {"1", "true", "yes", "on"}
 
@@ -177,3 +178,24 @@ def dds_execute_allowed(
     topic: str = DDS_ACTION_TOPIC,
 ) -> bool:
     return evaluate_dds_execute_gate(env, domain_id, topic).allowed
+
+
+def apply_enable_motion(gate: DdsGateResult, enabled: bool) -> DdsGateResult:
+    """Compose the static environment gate with a per-run operator opt-in.
+
+    RSH-03: the DDS vendor runtime nodes relied on the environment gate alone,
+    unlike the HTTP gateways which require an explicit ``enable_motion`` flag.
+    A process that merely inherited the right domain and ENV could therefore
+    expose the privileged DDS surface. Both must now hold.
+    """
+
+    if gate.allowed and not enabled:
+        return DdsGateResult(
+            False,
+            ENABLE_MOTION_REQUIRED,
+            "enable_motion:=true is required for the privileged DDS surface",
+            gate.domain_id,
+            gate.topic,
+            gate.sros2,
+        )
+    return gate

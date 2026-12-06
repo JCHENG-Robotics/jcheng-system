@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path
 import secrets
+import signal
 import time
 from typing import Any
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -17,6 +18,7 @@ from urllib.parse import parse_qs, urlparse
 import uuid
 
 from .errors import BusReadFailed, ErrorCode, MotionRejected
+from .bus_health import bus_health_ok
 from .models import ContractVersion, MotionCommand
 from .stack import MockStack
 from .ws import WS_STATE_PATH, WebSocketConnection, serve_state_stream
@@ -253,7 +255,7 @@ class GatewayApp:
                 confirm_phrase=str(payload.get("confirm_phrase", "")),
                 contract=self._contract(payload["contract"]),
                 now=now,
-                bus_ok=not stack.hardware.bus_failed,
+                bus_ok=bus_health_ok(stack.hardware),
             )
             return 200, {"accepted": True, "safety": state.to_dict(stack.clock)}
         if method == "POST" and path == "/v1/leases":
@@ -374,6 +376,22 @@ class GatewayApp:
             return 200, stack.evidence.page(after=after, limit=limit)
         return 404, self._error(ErrorCode.NOT_FOUND.value, f"no route for {method} {path}")
 
+    # ---- lifecycle ----
+
+    def shutdown(
+        self,
+        operator_id: str = "jcheng-gateway",
+        reason: str = "gateway shutdown",
+    ) -> dict[str, Any]:
+        """Stop any active motion and revoke authority before the process exits.
+
+        RSH-04: ``GatewayServer.stop()`` used to close only the socket and tick
+        thread, leaving an in-flight motion running and the old lease generation
+        valid. This is the bounded software path; it is not an emergency stop and
+        it cannot confirm the physical robot stopped.
+        """
+        return self.stack.arbiter.shutdown(operator_id=operator_id, reason=reason)
+
 
 class _Handler(BaseHTTPRequestHandler):
     server_version = "JCHENG-Mock-Gateway/0.1"
@@ -465,7 +483,10 @@ class GatewayServer:
     def __init__(self, app: GatewayApp, host: str = "127.0.0.1", port: int = 0) -> None:
         self.httpd = ThreadingHTTPServer((host, port), _Handler)
         self.httpd.app = app  # type: ignore[attr-defined]
+        self.app = app
         self._thread: Thread | None = None
+        self._stopped = False
+        self.last_shutdown: dict[str, Any] = {}
 
     @property
     def port(self) -> int:
@@ -478,11 +499,30 @@ class GatewayServer:
         self._thread.start()
 
     def stop(self) -> None:
+        # Idempotent: a second stop must not re-issue a stop request or raise.
+        if self._stopped:
+            return
+        self._stopped = True
+        # Stop accepting requests first, then stop motion, so no new command
+        # can be admitted while the shutdown stop is in flight.
         self.httpd.shutdown()
         self.httpd.server_close()
         if self._thread is not None:
             self._thread.join(timeout=2.0)
             self._thread = None
+        try:
+            self.last_shutdown = self.app.shutdown()
+        except Exception as exc:  # noqa: BLE001 - shutdown must still complete
+            # A failed stop is reported as such; it is never reported as a safe
+            # stop. The process still exits.
+            self.last_shutdown = {
+                "stop_requested": False,
+                "stop_accepted": False,
+                "confirmation": "FAILED",
+                "physical_stop": "unverified",
+                "authority_revoked": False,
+                "error": f"{type(exc).__name__}: {exc}",
+            }
 
     def __enter__(self) -> "GatewayServer":
         self.start()
@@ -513,6 +553,14 @@ def main() -> int:
     server.start()
     tick.start()
     print(f"mock gateway listening on http://{args.host}:{server.port}", flush=True)
+    # SIGTERM must take the same bounded shutdown path as Ctrl-C (RSH-04).
+    def _terminate(signum: int, frame: Any) -> None:
+        raise KeyboardInterrupt
+
+    try:
+        signal.signal(signal.SIGTERM, _terminate)
+    except (ValueError, OSError):
+        pass
     try:
         while True:
             time.sleep(1.0)

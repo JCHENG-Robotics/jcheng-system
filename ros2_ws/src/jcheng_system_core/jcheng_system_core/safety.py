@@ -21,6 +21,7 @@ from .models import (
     StopKind,
     ValidationReport,
 )
+from .safety_feedback import HardwareSafetyGate
 from .timebase import Clock
 
 ARM_CONFIRM = "I_HAVE_A_CLEAR_WORKSPACE_AND_SUPPORT"
@@ -55,6 +56,12 @@ class SafetyLimits:
     # Owner decision 2026-12-02: reset no longer requires the operator phrase
     # by default. Set true to restore the guard for a deployment that needs it.
     require_reset_confirm_phrase: bool = False
+    # RSH-05: a hardware-backed deployment may require an independent safety
+    # chain (physical E-stop / relay / STO) to report RELEASED before motion.
+    # Off by default because mock and simulation have no hardware chain; a real
+    # deployment must turn it on.
+    require_hardware_safety_feedback: bool = False
+    hardware_safety_timeout_s: float = 0.5
 
     @classmethod
     def from_file(cls, path: str | Path) -> "SafetyLimits":
@@ -68,6 +75,12 @@ class SafetyLimits:
             reset_confirm_phrase=str(raw.get("reset_confirm_phrase", RESET_CONFIRM)),
             require_reset_confirm_phrase=bool(
                 raw.get("require_reset_confirm_phrase", False)
+            ),
+            require_hardware_safety_feedback=bool(
+                raw.get("require_hardware_safety_feedback", False)
+            ),
+            hardware_safety_timeout_s=float(
+                raw.get("hardware_safety_timeout_s", 0.5)
             ),
         )
 
@@ -140,6 +153,13 @@ class SafetySupervisor:
         self.active_motion = False
         self.config_hash = profile.config_hash
         self.profile_hash = profile.profile_hash
+        # RSH-05: hardware safety chain feedback. Off unless the deployment's
+        # SafetyLimits require it; when required, an unknown/stale/active
+        # feedback blocks motion.
+        self.hardware_safety = HardwareSafetyGate(
+            require=self.limits.require_hardware_safety_feedback,
+            timeout_s=self.limits.hardware_safety_timeout_s,
+        )
 
     # ---- state ----
 
@@ -244,6 +264,14 @@ class SafetySupervisor:
             self.latch(ErrorCode.STATE_STALE, "measured state is missing or stale")
             raise MotionRejected(ErrorCode.STATE_STALE, "measured state is missing or stale")
 
+    def _hardware_safety_rejection(self, now: float) -> tuple[str, str] | None:
+        """RSH-05: deny motion unless required hardware safety feedback allows it."""
+        allowed, code, message = self.hardware_safety.evaluate(now)
+        if allowed:
+            return None
+        self.latch(ErrorCode.SAFETY_FAULT, message)
+        return code, message
+
     @_locked
     def update_state(self, robot_state: RobotState, now: float | None = None) -> SafetyState:
         now = self.clock.now() if now is None else now
@@ -346,8 +374,16 @@ class SafetySupervisor:
         confirm_phrase: str,
         contract: ContractVersion,
         now: float | None = None,
-        bus_ok: bool = True,
+        bus_ok: bool | None = None,
     ) -> SafetyState:
+        """Clear a stop latch only after a *positive* bus-health confirmation.
+
+        ``bus_ok`` is tri-state on purpose: ``True`` means the caller has just
+        confirmed the bus is healthy, ``False`` means it is known bad, and
+        ``None`` (the default) means health is unknown. Unknown and bad are
+        treated alike: the reset is refused. A missing bus check must never
+        clear a protective or unknown-outcome latch (RSH-INV-001).
+        """
         self._require_contract(contract)
         if not operator_id.strip():
             raise MotionRejected(ErrorCode.INVALID_COMMAND, "operator_id is required")
@@ -362,10 +398,15 @@ class SafetySupervisor:
             )
         if not self.stop_latched:
             return self.current_state()
-        if self.unknown_latched and not bus_ok:
+        # Fail closed: every latched reset needs a positive bus confirmation.
+        # This also covers a PROTECTIVE latch caused by a bus failure, which the
+        # old unknown-only check let through without any bus read.
+        if bus_ok is not True:
             raise MotionRejected(
-                ErrorCode.MOTION_OUTCOME_UNKNOWN,
-                "bus check is required before clearing an unknown outcome",
+                ErrorCode.MOTION_OUTCOME_UNKNOWN
+                if self.unknown_latched
+                else ErrorCode.HARDWARE_UNAVAILABLE,
+                "bus health must be positively confirmed before reset",
             )
         now = self.clock.now() if now is None else now
         if not self._measured_state_ok(now):
@@ -384,6 +425,9 @@ class SafetySupervisor:
 
     @_locked
     def begin_motion(self) -> SafetyState:
+        rejected = self._hardware_safety_rejection(self.clock.now())
+        if rejected is not None:
+            raise MotionRejected(rejected[0], rejected[1])
         if not self._measured_state_ok(self.clock.now()):
             self.latch(ErrorCode.STATE_STALE, "measured state is missing or stale")
             raise MotionRejected(
@@ -585,10 +629,19 @@ class SafetySupervisor:
             return self._reject(now, lease_code or ErrorCode.NO_LEASE.value, "control lease is not valid", checks)
         if self.state not in ("ARMED_IDLE", "MOTION_ACTIVE"):
             return self._reject(now, ErrorCode.SYSTEM_DISARMED, "system is not armed", checks)
+        hardware_safety = self._hardware_safety_rejection(now)
+        if hardware_safety is not None:
+            return self._reject(now, hardware_safety[0], hardware_safety[1], checks)
         if not self._measured_state_ok(now):
             self.latch(ErrorCode.STATE_STALE, "measured state is missing or stale")
             return self._reject(now, ErrorCode.STATE_STALE, "measured state is missing or stale", checks)
-        if command.require_measured_state and self.last_state.truth != "measured":
+        # RSH-02: the client flag may not weaken this trust boundary. Allowing
+        # `require_measured_state=False` to skip the check let an untrusted
+        # caller run arm motion against a commanded/simulated truth. The check
+        # is now unconditional for every kind except the open-loop base pulse,
+        # which has no bus measurement of its own. A missing flag (ROS bool
+        # defaults to False) can therefore no longer disable the check.
+        if command.kind != "BASE_PULSE" and self.last_state.truth != "measured":
             return self._reject(now, ErrorCode.STATE_STALE, "measured state is required", checks)
         if command.expected_profile_hash and command.expected_profile_hash != self.profile_hash:
             return self._reject(now, ErrorCode.PROFILE_HASH_MISMATCH, "profile hash mismatch", checks)

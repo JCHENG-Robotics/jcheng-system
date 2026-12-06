@@ -43,6 +43,7 @@ from rclpy.node import Node
 from rclpy.qos import QoSProfile, ReliabilityPolicy, HistoryPolicy
 from std_msgs.msg import Bool
 
+from jcheng_system_core.bus_health import bus_health_ok
 from jcheng_system_core.config import find_repo_root
 from jcheng_system_core.errors import MotionRejected
 from jcheng_system_core.skill_intake import SkillIntake, SkillIntentSample
@@ -453,7 +454,7 @@ class RuntimeNode(Node):
                     reason=str(request.reason),
                     confirm_phrase=str(request.confirm_phrase),
                     contract=contract_to_core(request.contract),
-                    bus_ok=True,
+                    bus_ok=bus_health_ok(self.stack.hardware),
                 )
             response.accepted = True
             response.safety = safety_to_msg(state, self.stack.clock)
