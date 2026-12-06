@@ -6,6 +6,19 @@ All notable changes to this project are documented here. Format based on
 
 ## [Unreleased]
 
+- RSH Generation-1 safety hardening (2026-12-06, **offline only; PR pending
+  review, not merged**): fail-closed reset requires positive bus health
+  (RSH-01); the measured-state check can no longer be disabled by a client flag
+  (RSH-02); the vendor DDS surface requires `enable_motion:=true` in addition to
+  the environment gate (RSH-03); gateway shutdown stops active motion and
+  revokes authority, and a stop failure is reported as `FAILED` (RSH-04); a
+  hardware safety-feedback interface with a fail-closed gate (RSH-05, interface
+  only); a durable command ledger with restart/orphan handling (RSH-06). Adds
+  `scripts/rsh_safety_regression.py`, the invariant registry and
+  `docs/RSH-20261206-G1-REPORT.md`. No real robot motion, DDS, device or
+  hardware E-stop was used. Real-robot safety and functional-safety
+  certification remain unverified.
+
 - OCU Generation-1 fault injection and soak (2026-12-06):
   `jcheng_system_core.faults` exercises 14 fault cases on the in-process
   `MockStack` (unauthorized motion, stale state, duplicate/out-of-order input,

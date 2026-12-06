@@ -120,10 +120,11 @@ class MotionArbiter:
         cancels the idempotency entry.
         """
         if self._ledger is not None and idempotency_key:
-            # Cross-restart guard first: a durable record outranks the
-            # process-local cache, which is empty after a restart.
+            # Read-only early duplicate check. The dispatch record is written
+            # only in `_ledger_dispatch`, immediately before the protected
+            # write, so a validation/lease rejection cannot poison the key.
             try:
-                decision = self._ledger.admit(idempotency_key, payload_hash)
+                decision = self._ledger.probe(idempotency_key, payload_hash)
             except LedgerUnavailable as exc:
                 return None, self._rejected(
                     command,
@@ -260,7 +261,11 @@ class MotionArbiter:
                 result,
             )
             ledger_key = active.idempotency_key or active.command.idempotency_key
-            if self._ledger is not None and ledger_key:
+            if (
+                self._ledger is not None
+                and ledger_key
+                and self._ledger.is_in_flight(ledger_key)
+            ):
                 try:
                     self._ledger.complete(ledger_key, outcome)
                 except LedgerUnavailable as exc:
@@ -395,6 +400,56 @@ class MotionArbiter:
 
     # ---- execution ----
 
+    def _ledger_dispatch(
+        self,
+        command: MotionCommand,
+        idempotency_key: str,
+        payload_hash: str,
+        now: float,
+    ) -> MotionResult | None:
+        """Record the dispatch durably, or return a rejection.
+
+        Called immediately before the protected write. A rejection here means
+        *do not dispatch*; the caller must not mark the ledger terminal, because
+        the existing entry may belong to another in-flight dispatch.
+        """
+        if self._ledger is None or not idempotency_key:
+            return None
+        try:
+            decision = self._ledger.begin_dispatch(
+                idempotency_key, payload_hash, client_scope=command.source
+            )
+        except LedgerUnavailable as exc:
+            return self._rejected(
+                command,
+                ErrorCode.EVIDENCE_WRITE_FAILED.value,
+                f"command ledger unavailable; not dispatched: {exc}",
+                now,
+            )
+        if decision == "dispatched":
+            return None
+        if decision == "conflict":
+            return self._rejected(
+                command,
+                ErrorCode.IDEMPOTENCY_CONFLICT.value,
+                "durable ledger: idempotency key reused with a different payload",
+                now,
+            )
+        if decision == "outcome_unknown":
+            return self._rejected(
+                command,
+                ErrorCode.MOTION_OUTCOME_UNKNOWN.value,
+                "durable ledger: a prior dispatch has an unknown outcome; "
+                "refusing blind re-execution",
+                now,
+            )
+        return self._rejected(
+            command,
+            ErrorCode.MOTION_BUSY.value,
+            f"durable ledger: duplicate command is {decision}",
+            now,
+        )
+
     def start(self, command: MotionCommand, now: float | None = None) -> MotionResult | None:
         """Start a motion. Returns a terminal result, or None if active.
 
@@ -427,23 +482,16 @@ class MotionArbiter:
                 self._clear_active(active)
                 return result
             try:
-                if self._ledger is not None and idempotency_key:
-                    try:
-                        self._ledger.mark_dispatched(idempotency_key)
-                    except LedgerUnavailable as exc:
-                        # Never dispatch when the dispatch cannot be recorded.
-                        result = self._complete_once(
-                            active,
-                            now,
-                            outcome="REJECTED",
-                            code=ErrorCode.EVIDENCE_WRITE_FAILED.value,
-                            message=f"command ledger unavailable; not dispatched: {exc}",
-                            bus_verified=False,
-                            calibration_invalidated=False,
-                            measured_positions=self._state_positions(now),
-                        )
-                        self._clear_active(active)
-                        return result
+                rejected = self._ledger_dispatch(
+                    command, idempotency_key, payload_hash, now
+                )
+                if rejected is not None:
+                    # The ledger refused the dispatch. Do not write a terminal
+                    # ledger state here: an in-flight entry may belong to
+                    # another dispatch. Only undo the local admission.
+                    self._idempotency.cancel(idempotency_key, payload_hash)
+                    self._clear_active(active)
+                    return rejected
                 self.hardware.publish(command, now)
             except BusReadFailed as exc:
                 self.safety.latch(ErrorCode.MOTION_OUTCOME_UNKNOWN, str(exc))
@@ -544,6 +592,13 @@ class MotionArbiter:
                 self._clear_active(active)
                 return result
             try:
+                rejected = self._ledger_dispatch(
+                    command, idempotency_key, payload_hash, now
+                )
+                if rejected is not None:
+                    self._idempotency.cancel(idempotency_key, payload_hash)
+                    self._clear_active(active)
+                    return rejected
                 session.plan(segments, start_time_ns)
             except Exception as exc:
                 self.safety.latch(ErrorCode.MOTION_OUTCOME_UNKNOWN, str(exc))

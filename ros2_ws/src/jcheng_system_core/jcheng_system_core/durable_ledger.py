@@ -143,6 +143,61 @@ class DurableCommandLedger:
         with self._lock:
             return self._entries.get(key)
 
+    def _classify(self, key: str, payload_hash: str) -> str:
+        """Classify an existing key without writing. Caller holds the lock."""
+
+        entry = self._entries.get(key)
+        if entry is None:
+            return "absent"
+        if entry.payload_hash and entry.payload_hash != payload_hash:
+            return "conflict"
+        if entry.state in TERMINAL:
+            return "terminal"
+        if entry.state == OUTCOME_UNKNOWN:
+            return "outcome_unknown"
+        return "in_progress"
+
+    def probe(self, key: str, payload_hash: str) -> str:
+        """Read-only classification.
+
+        Use this for an early duplicate check. It must not create an entry:
+        writing on admission and then rejecting validation would leave a
+        permanent in-flight record that blocks a legitimate retry.
+        """
+        with self._lock:
+            return self._classify(key, payload_hash)
+
+    def begin_dispatch(
+        self,
+        key: str,
+        payload_hash: str,
+        *,
+        client_scope: str = "",
+        session: str = "",
+    ) -> str:
+        """Atomically check the key and record ``DISPATCHED``.
+
+        Returns ``dispatched`` only when the caller may dispatch. Any other
+        value means do not dispatch. Recording the dispatch before the write is
+        the crash window the ledger is designed around: an entry left in
+        ``DISPATCHED`` becomes ``OUTCOME_UNKNOWN`` after a restart.
+        """
+        with self._lock:
+            decision = self._classify(key, payload_hash)
+            if decision == "absent":
+                self._write(
+                    LedgerEntry(
+                        key=key,
+                        payload_hash=payload_hash,
+                        state=DISPATCHED,
+                        client_scope=client_scope,
+                        session=session,
+                        updated_at=time.time(),
+                    )
+                )
+                return "dispatched"
+            return decision
+
     def admit(
         self,
         key: str,
@@ -151,32 +206,32 @@ class DurableCommandLedger:
         client_scope: str = "",
         session: str = "",
     ) -> str:
-        """Return one of: admitted, conflict, in_progress, terminal, outcome_unknown.
+        """Reserve a key in ``ACCEPTED`` without dispatching.
 
-        A caller that receives anything other than ``admitted`` must not
-        dispatch a physical command.
+        Kept for callers/tests that separate admission from dispatch. The
+        arbiter uses :meth:`probe` + :meth:`begin_dispatch` so a rejected
+        validation cannot leave a poisoned in-flight entry.
         """
         with self._lock:
-            entry = self._entries.get(key)
-            if entry is None:
-                self._write(
-                    LedgerEntry(
-                        key=key,
-                        payload_hash=payload_hash,
-                        state=ACCEPTED,
-                        client_scope=client_scope,
-                        session=session,
-                        updated_at=time.time(),
-                    )
+            decision = self._classify(key, payload_hash)
+            if decision != "absent":
+                return decision
+            self._write(
+                LedgerEntry(
+                    key=key,
+                    payload_hash=payload_hash,
+                    state=ACCEPTED,
+                    client_scope=client_scope,
+                    session=session,
+                    updated_at=time.time(),
                 )
-                return "admitted"
-            if entry.payload_hash and entry.payload_hash != payload_hash:
-                return "conflict"
-            if entry.state in TERMINAL:
-                return "terminal"
-            if entry.state == OUTCOME_UNKNOWN:
-                return "outcome_unknown"
-            return "in_progress"
+            )
+            return "admitted"
+
+    def is_in_flight(self, key: str) -> bool:
+        with self._lock:
+            entry = self._entries.get(key)
+            return entry is not None and entry.state in IN_FLIGHT
 
     def mark(
         self,
@@ -212,7 +267,14 @@ class DurableCommandLedger:
         return self.mark(key, EXECUTING)
 
     def complete(self, key: str, outcome: str) -> LedgerEntry:
-        state = FAILED if outcome in {"FAILED", "REJECTED"} else COMPLETED
+        if outcome in {"FAILED", "REJECTED"}:
+            state = FAILED
+        elif outcome in {"CANCELLED", "ABORTED"}:
+            state = CANCELLED
+        elif outcome in {"UNKNOWN", OUTCOME_UNKNOWN}:
+            state = OUTCOME_UNKNOWN
+        else:
+            state = COMPLETED
         return self.mark(key, state, outcome=outcome)
 
     def mark_unknown(self, key: str, detail: str = "") -> LedgerEntry:

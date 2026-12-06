@@ -100,6 +100,41 @@ def test_unwritable_ledger_fails_closed(tmp_path: Path) -> None:
         DurableCommandLedger(blocker / "commands.jsonl")
 
 
+def test_rejected_command_does_not_poison_the_idempotency_key(
+    root: Path, tmp_path: Path
+) -> None:
+    """Audit fix: admission must not write the ledger before dispatch."""
+    path = tmp_path / "commands.jsonl"
+    stack = _stack(root, path)
+    bad = stack.command(lease_id="", idempotency_key="reuse-me")
+    assert stack.arbiter.execute(bad).outcome == "REJECTED"
+
+    ledger = DurableCommandLedger(path)
+    assert ledger.probe("reuse-me", bad.payload_hash()) == "absent"
+
+    lease = stack.lease()
+    good = stack.command(lease_id=lease.lease_id, idempotency_key="reuse-me")
+    assert stack.arbiter.execute(good).outcome == "COMPLETED"
+
+
+def test_aborted_outcome_is_terminal_and_not_completed(
+    tmp_path: Path,
+) -> None:
+    ledger = DurableCommandLedger(tmp_path / "commands.jsonl")
+    ledger.admit("ab", "hash")
+    ledger.complete("ab", "ABORTED")
+    entry = ledger.get("ab")
+    assert entry.state == "CANCELLED"
+    assert ledger.probe("ab", "hash") == "terminal"
+
+
+def test_begin_dispatch_is_atomic_and_idempotent(tmp_path: Path) -> None:
+    ledger = DurableCommandLedger(tmp_path / "commands.jsonl")
+    assert ledger.begin_dispatch("d", "hash") == "dispatched"
+    assert ledger.begin_dispatch("d", "hash") == "in_progress"
+    assert ledger.begin_dispatch("d", "other") == "conflict"
+
+
 def test_concurrent_duplicate_admission_has_one_winner(tmp_path: Path) -> None:
     ledger = DurableCommandLedger(tmp_path / "commands.jsonl")
     results: list[str] = []

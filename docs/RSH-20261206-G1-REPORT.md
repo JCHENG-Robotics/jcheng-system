@@ -292,3 +292,104 @@ device, no network was used for the evidence above.
 | REAL-ROBOT SAFETY VERIFIED | **NO** | not performed |
 | FUNCTIONAL SAFETY CERTIFIED | **NO** | not performed |
 | DEPLOYMENT READY | **NO** | out of scope; requires lab acceptance |
+
+---
+
+## I. Closure & Integration Audit (2026-12-06)
+
+### I.1 DDS `enable_motion` — what it is and is not
+
+`apply_enable_motion` is a **startup surface-exposure gate**, not a per-request
+authorization grant. When it denies, the vendor node does not create the
+`ExecuteMotion` ActionServer and `_create_privileged_service` does not create
+the lease/arm/reset services at all.
+
+The actual motion authorization is unchanged and independent: a command still
+needs a valid generation-bound lease, `ARMED_IDLE`, fresh measured state,
+contract/profile match, rate/limit validation and the `HardwareAuthority`
+checks. So `enable_motion=true` exposes the surface; it does not by itself
+authorize a motion.
+
+**Not verified:** real DDS discovery/timing, SROS2 access-control enforcement,
+middleware behaviour under loss, and whether a compromised domain-41 identity
+could acquire a lease. `tests_ros` passed in CI, but the pure-Python gate is
+the only thing exercised here.
+
+**Residual risk:** any client in the privileged domain with a valid SROS2
+identity, while the process runs with `enable_motion:=true`, can request a
+lease and arm. `enable_motion` is a deployment decision, not per-client authz.
+
+### I.2 Durable ledger — atomicity, crash windows, concurrency
+
+Mechanism: append-only JSONL; one record per state transition; `flush` +
+`fsync` per record; `O_APPEND` single-write records; in-process `RLock`.
+
+| Crash point | Ledger state | Recovery | Result |
+|---|---|---|---|
+| before `begin_dispatch` write | absent | retry allowed | command never dispatched |
+| after `DISPATCHED` fsync, before device write | `DISPATCHED` | restart → `OUTCOME_UNKNOWN` | conservative block |
+| after device write, before terminal | `DISPATCHED`/`EXECUTING` | restart → `OUTCOME_UNKNOWN` | correct |
+| after terminal fsync | `COMPLETED`/`FAILED`/`CANCELLED` | terminal replay refused | correct |
+| torn/corrupt record | load raises `LedgerUnavailable` | motion refused | fail-closed, manual repair |
+
+**Defects found by this audit and fixed in the same PR:**
+
+1. The arbiter wrote an `ACCEPTED` entry *before* validation, so a rejected
+   command (bad lease, bad contract, rate limit) left a permanent in-flight
+   entry and poisoned that idempotency key. Fixed by splitting the check
+   (`probe`, read-only) from the record (`begin_dispatch`, written immediately
+   before the protected write).
+2. `complete()` mapped `ABORTED` to `COMPLETED`. Fixed: `ABORTED` →
+   `CANCELLED`, `UNKNOWN` → `OUTCOME_UNKNOWN`.
+
+New tests: `test_rejected_command_does_not_poison_the_idempotency_key`,
+`test_aborted_outcome_is_terminal_and_not_completed`,
+`test_begin_dispatch_is_atomic_and_idempotent`.
+
+**Remaining limitations:** no inter-process lock, so two processes sharing one
+ledger path are not mutually excluded (the runtime is single-process today); a
+torn record refuses motion until the file is repaired/rotated; there is no
+automatic reconciliation workflow — `OUTCOME_UNKNOWN` requires an operator.
+
+### I.3 Base exemption from the measured-state check
+
+The exemption is narrow and has a documented basis:
+
+- It skips only the `truth == "measured"` label. Freshness (`_measured_state_ok`,
+  finite stamp, joint count) is still required for every command.
+- `BASE_PULSE` is validated separately: `base_pulse` required, exactly four
+  channels, duty within the profile limit, bounded duration, and it needs a
+  `base`-scope lease. `HardwareAuthority.scope_for_kind` maps it to `base`.
+- Base hardware writes are disabled unless `base_writes_enabled` is set.
+- The chassis is open-loop with no odometry or measured state by design
+  (`docs/SAFETY.md` §7), so a `measured` truth does not exist for it.
+
+An arm command cannot use this exemption to move joints: the kind gate selects
+the base profile and the base write path only.
+
+**Residual risk:** base motion remains open-loop with no measured confirmation.
+
+### I.4 Version, build artifact and dependency identity
+
+| Fact | Value |
+|---|---|
+| interfaces `VERSION` (main) | `0.8.0` |
+| interfaces tag `v0.8.0` | `a88d261` |
+| `version.py PACKAGE_VERSION` on main | `0.7.0` (fixed by PR #39 → `0.8.0`) |
+| `interface_manifest.json` contract hash at `v0.8.0` and main | `sha256:bbaf1edc…` (identical) |
+| applications `capability.yaml` | `interfaces: ">=0.8,<0.9"`, same hash |
+| applications pip dependency on interfaces | none (contract, not a package) |
+| GitHub Release object for `v0.8.0` | none; the tag is the release artifact |
+
+The authoritative runtime identity is the contract hash. The version numbers
+are human-facing and were reconciled; no hash was altered.
+
+### I.5 Integration state
+
+All three PRs are **open, mergeable, CI green, and blocked by branch
+protection with `REVIEW_REQUIRED` and zero reviews**. No review was fabricated,
+no protection bypassed, and no merge was forced. Integration is therefore
+**not performed** and awaits independent code review.
+
+`REAL-ROBOT SAFETY VERIFIED = NO`, `FUNCTIONAL SAFETY CERTIFIED = NO`,
+`DEPLOYMENT READY = NO` remain in force.
