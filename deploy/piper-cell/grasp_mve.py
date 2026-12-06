@@ -331,7 +331,9 @@ def _close_gripper(client, ctx, args):
     preload_mm = max(0.0, float(getattr(args, "close_preload_mm", 2.0)))
     travel_target = max(0.0, float(getattr(args, "close_travel_mm", 0.0) or 0.0))
     dwell = max(0.0, float(getattr(args, "close_step_dwell_s", 0.30)))
-    start_mm = float(args.open_rad) * 1000.0
+    start_mm = float(getattr(args, "pre_close_rad", 0.0) or 0.0) * 1000.0
+    if start_mm <= 0.0:
+        start_mm = float(args.open_rad) * 1000.0
     targets = []
     value = start_mm - step_mm
     while value > travel_target + 1e-9:
@@ -503,104 +505,100 @@ def _pick_target(args):
             float(args.box_y) + float(args.target_offset_cell_y))
 
 
+def _gripper_move(client, ctx, args, label, position_rad):
+    """One GRIPPER command with a fresh lease (no ramp; 0x159 direct)."""
+    lease = _lease(client, args.holder, ctx["contract"], "gripper")
+    try:
+        command = _command(
+            ctx["contract"], lease["lease_id"], args.holder, "GRIPPER",
+            "gripper",
+            gripper={"position_rad": float(position_rad),
+                     "max_velocity_rad_s": 0.05,
+                     "duration_s": 0.5,
+                     "verify_bus": True},
+        )
+        if not _validate(client, command, ctx, label):
+            return None
+        return _execute(client, command, label, ctx)
+    finally:
+        client.release_lease(lease["lease_id"], args.holder)
+
+
+def _descend_or_lift(client, ctx, args, rotation, box, z, label):
+    """Move down to z; a BLOCKED descent lifts straight back to pre_z.
+
+    Operator 2026-12-06: any obstructed downward move must lift at once.
+    Contact-tolerant means the executor reports BLOCKED with the measured
+    pose instead of latching UNKNOWN (which then loses CAN and sags).
+    """
+    moved = _arm_move(client, ctx, args, label, rotation,
+                      (box[0], box[1], z), steps=8,
+                      velocity=float(args.descend_velocity),
+                      table_clearance=0.005, contact_tolerant=True,
+                      allow_blocked=True)
+    if moved is None:
+        return False
+    if moved.get("outcome") == "BLOCKED":
+        print("{}: BLOCKED at z={:.4f}; lifting back to {:.4f} now "
+              "(no hold-down, no latch)".format(label, z, args.pre_z),
+              flush=True)
+        _arm_move(client, ctx, args, label + " lift", rotation,
+                  (box[0], box[1], args.pre_z), steps=4, velocity=0.05,
+                  table_clearance=0.005, contact_tolerant=True,
+                  allow_blocked=True)
+        return False
+    return True
+
+
+def stage_tcp(client, ctx, args):
+    """Print the current TCP pose in cell coordinates (read-only, no motion)."""
+    state = client.state()
+    joints = _state_joints(state, ctx["profile"])
+    tcp_base = tcp_pose_base(ctx["chain"], joints, ctx["tool"])
+    base_from_cell = np.linalg.inv(ctx["cell_from_base"])
+    tcp_cell = base_from_cell @ tcp_base
+    print(json.dumps({
+        "joints_deg": [round(math.degrees(v), 2) for v in joints],
+        "tcp_cell": [round(float(v), 5) for v in tcp_cell[:3, 3]],
+        "tcp_base": [round(float(v), 5) for v in tcp_base[:3, 3]],
+    }), flush=True)
+    return 0
+
+
 def stage_pick(client, ctx, args):
     box = _pick_target(args)
     rotation = _rotation_cell_tcp(
         math.radians(args.box_yaw_deg), ctx.get("cell_from_base"))
-    pre = (box[0], box[1], args.pre_z)
-    grasp = (box[0], box[1], args.grasp_z)
-    moved = _arm_move(client, ctx, args, "pre-position", rotation, pre,
-                      steps=12, velocity=0.055, table_clearance=0.02)
-    if moved is None:
+    if _open_gripper(client, ctx, args) is None:
         return 1
-    moved = _arm_move(client, ctx, args, "descend", rotation, grasp,
-                      steps=8, velocity=0.04, table_clearance=0.005)
-    if moved is None:
-        return 1
-    state = client.state()
-    print("at grasp joints_deg: {}".format(
-        [round(math.degrees(v), 2) for v in _state_joints(state, ctx["profile"])]),
-        flush=True)
-    closed = _close_gripper(client, ctx, args)
-    if closed is None:
-        return 1
-    travel = _close_travel_mm(closed)
-    accepted = _close_travel_ok(
-        travel, args.close_good_min, args.close_good_max)
-    _record(ctx, "gate", "close travel", 0.0, travel_mm=travel,
-            good_min_mm=args.close_good_min,
-            good_max_mm=args.close_good_max, accepted=accepted)
-    print("close travel: {} (band {:.1f}..{:.1f} mm) -> {}".format(
-        "missing" if travel is None else "{:.3f} mm".format(travel),
-        args.close_good_min, args.close_good_max,
-        "accept" if accepted else "REJECT"), flush=True)
-    if not accepted:
-        print("close travel outside the grasp band; opening and retreating "
-              "without lift", flush=True)
-        if _open_gripper(client, ctx, args) is None:
-            print("gripper open failed; leaving the arm at the grasp pose",
-                  flush=True)
+        pre = (box[0], box[1], args.pre_z)
+        grasp = (box[0], box[1], args.grasp_z)
+        moved = _arm_move(client, ctx, args, "pre-position", rotation, pre,
+                          steps=12, velocity=0.095, table_clearance=0.02)
+        if moved is None:
             return 1
-        retreat = (box[0], box[1], args.pre_z)
-        if _arm_move(client, ctx, args, "gate retreat", rotation, retreat,
-                     steps=6, velocity=0.05, table_clearance=0.005) is None:
-            print("gate retreat failed; the arm stays at the retreat pose",
-                  flush=True)
-        return 1
-    lift = (box[0], box[1], args.pre_z)
-    moved = _arm_move(client, ctx, args, "lift", rotation, lift,
-                      steps=6, velocity=0.05, table_clearance=0.005)
-    if moved is None:
-        return 1
-    state = client.state()
-    print("lifted joints_deg: {}".format(
-        [round(math.degrees(v), 2) for v in _state_joints(state, ctx["profile"])]),
-        flush=True)
-    return 0
-
-
-_SESSION_START_DEG = None
-
-
-def _return_home(client, ctx, args):
-    """Send one joint trajectory back to the session start (or --home-joints)."""
-    global _SESSION_START_DEG
-    if args.home_joints:
-        target = [float(v) for v in args.home_joints.split(",")]
-    elif _SESSION_START_DEG is not None:
-        target = list(_SESSION_START_DEG)
-    else:
-        print("home-after-seat: no start pose and no --home-joints; skipping",
-              flush=True)
-        return None
-    if len(target) != 6:
-        print("home-after-seat: --home-joints needs six angles; skipping",
-              flush=True)
-        return None
-    state = client.state()
-    start = _state_joints(state, ctx["profile"])
-    delta = max(abs(math.radians(t) - s) for t, s in zip(target, start))
-    duration = min(29.0, max(8.0, delta / 0.25))
-    points = [
-        {"positions": [float(v) for v in start],
-         "velocities": [0.0] * 6, "time_from_start": 0.0},
-        {"positions": [math.radians(v) for v in target],
-         "velocities": [0.0] * 6, "time_from_start": float(duration)},
-    ]
-    lease = _lease(client, args.holder, ctx["contract"], "arm")
-    try:
-        command = _command(
-            ctx["contract"], lease["lease_id"], args.holder,
-            "JOINT_TRAJECTORY", "moveit",
-            trajectory={"joint_names": state["joint_names"], "points": points})
-        print("home: target {} duration {:.2f}s".format(
-            [round(v, 1) for v in target], duration), flush=True)
-        if not _validate(client, command, ctx, "home"):
-            return None
-        return _execute(client, command, "home", ctx,
-                        motion_s=round(duration, 3))
-    finally:
-        client.release_lease(lease["lease_id"], args.holder)
+        if getattr(args, "phase", "seat") == "hover":
+            return 0
+        if float(args.pre_close_z) < float(args.pre_z) - 1e-6:
+            # lower the still-open jaws to the pre-close height first
+            if not _descend_or_lift(client, ctx, args, rotation, box,
+                                    float(args.pre_close_z),
+                                    "descend open"):
+                return 1
+        if getattr(args, "pre_close_rad", 0.0):
+            # operator 2026-12-06: above the tray, with the TCP aligned to the
+            # tray centre, shorten the jaws to 90 mm (symmetric about the TCP)
+            # before the straight descent.
+            pre_closed = _gripper_move(client, ctx, args, "gripper pre-close",
+                                       args.pre_close_rad)
+            if pre_closed is None:
+                return 1
+            print("gripper pre-close: {} (feedback {:.1f} mm)".format(
+                pre_closed.get("outcome"),
+                _close_travel_mm(pre_closed) or -1.0), flush=True)
+        if not _descend_or_lift(client, ctx, args, rotation, box,
+                                float(args.grasp_z), "descend"):
+            return 1
 
 
 def _place_base(args):
@@ -721,8 +719,13 @@ def stage_place(client, ctx, args):
         if result is None:
             return 1
         if result.get("outcome") == "BLOCKED":
-            print("descend: BLOCKED at z={:.4f}; staying put".format(z),
-                  flush=True)
+            print("descend: BLOCKED at z={:.4f}; lifting straight back to "
+                  "pre-insert {:.4f} (owner rule: any blocked descent lifts "
+                  "at once)".format(z, float(args.pre_insert_z)), flush=True)
+            _arm_move(client, ctx, args, "descend lift", rotation,
+                      (place_x, place_y, float(args.pre_insert_z)), steps=4,
+                      velocity=0.05, table_clearance=0.005,
+                      contact_tolerant=True, allow_blocked=True)
             return 2
         return 0
     if args.soft_seat:
@@ -871,7 +874,8 @@ def _write_report(ctx, args, status):
     print("report: {}".format(args.report), flush=True)
 
 
-STAGES = {"arm": stage_arm, "recover": stage_recover, "pick": stage_pick,
+STAGES = {"arm": stage_arm, "recover": stage_recover,
+          "tcp": stage_tcp, "pick": stage_pick,
           "place": stage_place, "run": stage_run}
 
 
@@ -939,6 +943,14 @@ def main(argv=None):
     parser.add_argument("--skip-hover", action="store_true")
     parser.add_argument("--skip-pre-insert", action="store_true")
     parser.add_argument("--open-rad", type=float, default=0.0995)
+    parser.add_argument("--pre-close-rad", type=float, default=0.090,
+                        help="in-air jaw opening before the pick descent; 0.090 "
+                             "= 90 mm, 2 mm/side around the TCP")
+    parser.add_argument("--pre-close-z", type=float, default=0.10,
+                        help="z where the in-air pre-close happens (default "
+                             "pre_z); lower it to close just above the rim")
+    parser.add_argument("--descend-velocity", type=float, default=0.02,
+                        help="pick descend velocity (rad/s)")
     parser.add_argument("--close-duration", type=float, default=1.2)
     parser.add_argument("--close-step-mm", type=float, default=1.0,
                         help="staged close: step size per GRIPPER command "
@@ -1027,7 +1039,7 @@ def main(argv=None):
     }
     if args.dry_run and args.stage not in ("pick", "place", "run"):
         parser.error("--dry-run is implemented for pick, place and run")
-    if not args.execute and not args.dry_run:
+    if not args.execute and not args.dry_run and args.stage != "tcp":
         parser.error("pass --execute (with --confirm) or --dry-run")
 
     code = 1

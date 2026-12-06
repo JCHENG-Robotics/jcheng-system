@@ -364,3 +364,23 @@ def test_close_gripper_squeezes_a_preload_after_the_contact(monkeypatch):
     # ends two more steps down
     assert min(targets) == pytest.approx(51.5)
     assert min(targets) < 55.0
+
+
+def test_blocked_pick_descend_lifts_immediately(monkeypatch):
+    calls = []
+
+    def fake_move(client, ctx, args, label, rotation, goal, **kwargs):
+        calls.append((label, goal, kwargs.get("contact_tolerant")))
+        if label == "descend":
+            return {"outcome": "BLOCKED"}
+        return {"outcome": "COMPLETED"}
+
+    monkeypatch.setattr(grasp, "_arm_move", fake_move)
+    args = SimpleNamespace(pre_z=0.10, descend_velocity=0.02)
+    assert grasp._descend_or_lift(None, {}, args, None, (0.2, 0.1), 0.012,
+                                  "descend") is False
+    assert calls[0][0] == "descend"
+    assert calls[0][1] == pytest.approx((0.2, 0.1, 0.012))
+    assert calls[0][2] is True                      # contact tolerant
+    assert calls[1][0] == "descend lift"
+    assert calls[1][1] == pytest.approx((0.2, 0.1, 0.10))
