@@ -540,6 +540,20 @@ def _return_home(client, ctx, args):
         client.release_lease(lease["lease_id"], args.holder)
 
 
+def _place_base(args):
+    """Place centre plus the operator bias, in cell metres.
+
+    The bias is applied to the whole descent (hover, pre-insert, seat,
+    release). Its purpose is the self-centring step the operator specified:
+    aim the tray at the slot's NEAR long wall (the side-camera side, cell +y)
+    so the wall pushes it back as it goes down instead of landing on the far
+    rim. Keep it at ~1-2 mm; larger values just make every spiral offset
+    collide.
+    """
+    return (float(args.place_x) + float(args.place_bias_x_mm) / 1e3,
+            float(args.place_y) + float(args.place_bias_y_mm) / 1e3)
+
+
 def _soft_seat(client, ctx, args, rotation):
     """Contact-aware insertion: step down, and on contact shift and retry.
 
@@ -567,11 +581,12 @@ def _soft_seat(client, ctx, args, rotation):
         ])
         ring += step_mm
     contacts = 0
+    base_x, base_y = _place_base(args)
     for ox, oy in offsets:
         if contacts >= 5:
             break
-        x = float(args.place_x) + ox / 1000.0
-        y = float(args.place_y) + oy / 1000.0
+        x = base_x + ox / 1000.0
+        y = base_y + oy / 1000.0
         z = z0
         entered = True
         while z > z1 + 1e-9:
@@ -610,8 +625,13 @@ def stage_place(client, ctx, args):
     """Move over the frame, lower near the rim, optionally seat and release."""
     rotation = _rotation_cell_tcp(
         math.radians(args.place_yaw_deg), ctx.get("cell_from_base"))
+    place_x, place_y = _place_base(args)
+    if args.place_bias_x_mm or args.place_bias_y_mm:
+        print("place bias: +{:.2f} mm x, +{:.2f} mm y -> ({:.4f}, {:.4f})"
+              .format(args.place_bias_x_mm, args.place_bias_y_mm,
+                      place_x, place_y), flush=True)
     if not args.skip_hover:
-        hover = (args.place_x, args.place_y, args.pre_z)
+        hover = (place_x, place_y, args.pre_z)
         moved = _arm_move(client, ctx, args, "place hover", rotation, hover,
                           steps=10, velocity=0.06, table_clearance=0.02)
         if moved is None:
@@ -619,7 +639,7 @@ def stage_place(client, ctx, args):
         if args.phase == "hover":
             return 0
     if not args.skip_pre_insert:
-        pre_insert = (args.place_x, args.place_y, args.pre_insert_z)
+        pre_insert = (place_x, place_y, args.pre_insert_z)
         moved = _arm_move(client, ctx, args, "pre-insert", rotation, pre_insert,
                           steps=6, velocity=0.03, table_clearance=0.01)
         if moved is None:
@@ -630,20 +650,20 @@ def stage_place(client, ctx, args):
         if not _soft_seat(client, ctx, args, rotation):
             return 1
     else:
-        seat = (args.place_x, args.place_y, args.place_z)
+        seat = (place_x, place_y, args.place_z)
         moved = _arm_move(client, ctx, args, "seat", rotation, seat,
                           steps=5, velocity=0.015, table_clearance=0.004)
         if moved is None:
             return 1
     if _open_gripper(client, ctx, args) is None:
         return 1
-    retreat = (args.place_x, args.place_y, args.pre_z)
+    retreat = (place_x, place_y, args.pre_z)
     moved = _arm_move(client, ctx, args, "retreat", rotation, retreat,
                       steps=6, velocity=0.05, table_clearance=0.005)
     if moved is None:
         return 1
     if args.home_after_seat:
-        clear = (args.place_x, args.place_y, 0.20)
+        clear = (place_x, place_y, 0.20)
         _arm_move(client, ctx, args, "home-clear", rotation, clear,
                   steps=8, velocity=0.06, table_clearance=0.02)
         if _return_home(client, ctx, args) is None:
@@ -709,20 +729,21 @@ def _dry_run_plan(client, ctx, args):
     if args.stage in ("place", "run"):
         rotation = _rotation_cell_tcp(
             math.radians(args.place_yaw_deg), cell_from_base)
+        place_x, place_y = _place_base(args)
         if not args.skip_hover:
-            plan("place hover", (args.place_x, args.place_y, args.pre_z),
+            plan("place hover", (place_x, place_y, args.pre_z),
                  rotation, 10, 0.06, 0.02)
             if args.stage == "place" and args.phase == "hover":
                 return 0
         if not args.skip_pre_insert:
-            plan("pre-insert", (args.place_x, args.place_y,
+            plan("pre-insert", (place_x, place_y,
                                 args.pre_insert_z),
                  rotation, 6, 0.03, 0.01)
             if args.stage == "place" and args.phase == "pre-insert":
                 return 0
-        plan("seat", (args.place_x, args.place_y, args.place_z),
+        plan("seat", (place_x, place_y, args.place_z),
              rotation, 5, 0.015, 0.004)
-        plan("retreat", (args.place_x, args.place_y, args.pre_z),
+        plan("retreat", (place_x, place_y, args.pre_z),
              rotation, 6, 0.05, 0.005)
     return 0
 
@@ -757,6 +778,8 @@ def _write_report(ctx, args, status):
             "box": box,
             "place": {"x": args.place_x, "y": args.place_y,
                       "yaw_deg": args.place_yaw_deg,
+                      "bias_x_mm": getattr(args, "place_bias_x_mm", 0.0),
+                      "bias_y_mm": getattr(args, "place_bias_y_mm", 0.0),
                       "source": args.place_target or "cli"},
         },
         "started_at": ctx.get("started_at"),
@@ -804,6 +827,12 @@ def main(argv=None):
     parser.add_argument("--place-x", type=float, default=0.2060)
     parser.add_argument("--place-y", type=float, default=0.0145)
     parser.add_argument("--place-yaw-deg", type=float, default=0.63)
+    parser.add_argument("--place-bias-x-mm", type=float, default=0.0,
+                        help="cell +x offset for the whole place descent")
+    parser.add_argument("--place-bias-y-mm", type=float, default=0.0,
+                        help="cell +y offset for the whole place descent "
+                             "(+y is the side-camera/near wall, where the "
+                             "slot is meant to self-centre)")
     parser.add_argument("--place-target", default=None,
                         help="perception target JSON; overrides place x/y/yaw")
     parser.add_argument("--place-z", type=float, default=0.007)

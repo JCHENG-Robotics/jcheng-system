@@ -1,0 +1,109 @@
+{
+ "schema": "jcheng.cell_target.slot_measurement.v1",
+ "frame": "cell",
+ "center_m": [
+  0.21347410409547551,
+  -0.003220163784589532,
+  0.0048
+ ],
+ "yaw_deg": 1.1832812822836367,
+ "transform": [
+  [
+   0.9997867518398491,
+   -0.020650686320892488,
+   0.0,
+   0.21347410409547551
+  ],
+  [
+   0.020650686320892488,
+   0.9997867518398491,
+   0.0,
+   -0.003220163784589532
+  ],
+  [
+   0.0,
+   0.0,
+   1.0,
+   0.0048
+  ],
+  [
+   0.0,
+   0.0,
+   0.0,
+   1.0
+  ]
+ ],
+ "length_m": 0.128,
+ "width_m": 0.086,
+ "height_m": 0.0048,
+ "measured_length_mm": 108.28522660356215,
+ "measured_width_mm": 73.01591544987288,
+ "line_fit": {
+  "near_rms_mm": 0.5315272673498748,
+  "near_max_mm": 1.0378267546032123,
+  "near_inliers": 31,
+  "long_sides": [
+   {
+    "rms_mm": 0.7987530120590062,
+    "max_mm": 1.596926844091053,
+    "inliers": 47
+   },
+   {
+    "rms_mm": 0.8406489005666823,
+    "max_mm": 1.7925302854905012,
+    "inliers": 66
+   }
+  ],
+  "far_short": {
+   "rms_mm": 0.7333349408926627,
+   "max_mm": 1.594798115033028,
+   "inliers": 31
+  }
+ },
+ "source": "owner labelme slot1 2026-12-05: slot floor inner face; converted at z=0.0048 with the registered top camera",
+ "tray_mask_area_px": 2971.5,
+ "roi_cell_m": [
+  0.145,
+  0.29,
+  -0.06,
+  0.075
+ ],
+ "rim_z_m": 0.0048,
+ "top_z_m": 0.017,
+ "stamp": "2026-12-01T12:37:55.030756+00:00",
+ "algorithm": "jcheng/perception labelme_to_target v1 (operator point)",
+ "image": {
+  "path": "color.png",
+  "sha256": "dcca891650f7719d05c4f79969fd9ba7d3661c64d844bee167cb30cc2914ca6f",
+  "size_px": [
+   640,
+   480
+  ]
+ },
+ "capture_meta": {
+  "serial": "CP2C8630023G",
+  "device_name": "Orbbec Gemini 335L",
+  "sdk": "2.7.6",
+  "firmware": "1.4.60",
+  "connection": "USB3.2",
+  "depth_profile": [
+   640,
+   480,
+   30,
+   "OBFormat.Y16"
+  ],
+  "color_profile": [
+   640,
+   480,
+   30,
+   "OBFormat.MJPG"
+  ],
+  "align_mode": "D2C_SW",
+  "depth_scale_reported_mm": 1.0,
+  "depth_scale": null,
+  "host_time": "2026-12-01T11:46:07.445605+00:00"
+ },
+ "config": "cell_piper_x.yaml",
+ "intrinsics": "top_intrinsics_result.json",
+ "note": "owner-confirmed place centre (0.2135, -0.0032) at yaw 1.18 deg; the 128 x 86 tray is 1 mm/side smaller than this floor. Placements must bias +y (near wall) and use soft-seat spiral."
+}

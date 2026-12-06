@@ -262,3 +262,43 @@ def test_pick_target_applies_the_operator_jaw_offset():
     assert y == pytest.approx(0.1588)
     args.target_offset_cell_y = 0.0
     assert grasp._pick_target(args) == pytest.approx((0.2094, 0.1288))
+
+
+def test_place_base_applies_the_operator_bias():
+    args = SimpleNamespace(place_x=0.2135, place_y=-0.0032,
+                           place_bias_x_mm=0.2, place_bias_y_mm=1.5)
+    x, y = grasp._place_base(args)
+    assert x == pytest.approx(0.2137)
+    assert y == pytest.approx(-0.0017)
+
+
+def test_stage_place_hover_uses_the_biased_base(monkeypatch):
+    goals = []
+
+    def fake_move(client, ctx, args, label, rotation, goal, **kwargs):
+        goals.append(goal)
+        return {"outcome": "COMPLETED"}
+
+    monkeypatch.setattr(grasp, "_arm_move", fake_move)
+    args = SimpleNamespace(place_x=0.2135, place_y=-0.0032, place_yaw_deg=1.18,
+                           place_bias_x_mm=0.2, place_bias_y_mm=1.5,
+                           skip_hover=False, phase="hover", pre_z=0.10)
+    assert grasp.stage_place(None, {}, args) == 0
+    assert goals == [pytest.approx((0.2137, -0.0017, 0.10))]
+
+
+def test_soft_seat_starts_at_the_biased_base(monkeypatch):
+    goals = []
+
+    def fake_move(client, ctx, args, label, rotation, goal, **kwargs):
+        goals.append(goal)
+        return {"outcome": "BLOCKED"}
+
+    monkeypatch.setattr(grasp, "_arm_move", fake_move)
+    args = SimpleNamespace(pre_insert_z=0.021, place_z=0.019, soft_steps=1,
+                           spiral_step_mm=1.0, spiral_max_mm=1.0,
+                           place_x=0.2135, place_y=-0.0032,
+                           place_bias_x_mm=0.0, place_bias_y_mm=1.5,
+                           soft_velocity=0.004)
+    assert grasp._soft_seat(None, {}, args, None) is False
+    assert goals[0] == pytest.approx((0.2135, -0.0017, 0.019))
