@@ -393,3 +393,18 @@ no protection bypassed, and no merge was forced. Integration is therefore
 
 `REAL-ROBOT SAFETY VERIFIED = NO`, `FUNCTIONAL SAFETY CERTIFIED = NO`,
 `DEPLOYMENT READY = NO` remain in force.
+
+### I.6 Pre-merge cross-repository identity check
+
+Because branch protection blocks the merge, the cross-repository check was run
+against the three branch heads rather than `main`:
+
+| Source | Value |
+|---|---|
+| system `configs/contract.yaml` | `0.8.0`, `sha256:bbaf1edc…` |
+| interfaces `interface_manifest.json` | `sha256:bbaf1edc…` |
+| applications `capability.yaml` | `>=0.8,<0.9`, `sha256:bbaf1edc…` |
+| interfaces `VERSION` / `PACKAGE_VERSION` | `0.8.0` / `0.8.0` |
+
+All four agree. This is a data-level identity check; it does not substitute for
+the post-merge run, which cannot be performed while the merge is blocked.
