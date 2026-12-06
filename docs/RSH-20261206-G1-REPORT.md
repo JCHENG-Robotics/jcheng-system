@@ -100,11 +100,11 @@ explicit fake, not a real bus probe.
 
 ## D. Repository Status Matrix
 
-| Repository | Base SHA | Branch | CI (local) | Review | Merge | Blocker |
-|---|---|---|---|---|---|---|
-| jcheng-system | `af7952a` | `rsh/g1-safety-20261206` | 683 passed | pending | not merged | requires human review |
-| jcheng-applications | `e14ff8f` | `rsh/g1-contract-20261206` | 231 passed, 5 skipped | pending | not merged | requires human review |
-| jcheng-interfaces | `494a1eb` | `rsh/g1-contract-identity-20261206` | 31 passed | pending | not merged | requires human review |
+| Repository | Base SHA | Branch / head | PR | CI (local) | Review | Merge | Blocker |
+|---|---|---|---|---|---|---|---|
+| jcheng-system | `af7952a` | `rsh/g1-safety-20261206` @ `38b8649` | #159 | 683 passed | pending | not merged | requires human review |
+| jcheng-applications | `e14ff8f` | `rsh/g1-contract-20261206` @ `196169f` | #34 | 231 passed, 5 skipped | pending | not merged | requires human review |
+| jcheng-interfaces | `494a1eb` | `rsh/g1-contract-identity-20261206` @ `59f0bf3` | #39 | 31 passed | pending | not merged | requires human review |
 
 No existing test was deleted, disabled or weakened. Test counts are local,
 pre-merge, on the branches above; they are not claims about `main`.
