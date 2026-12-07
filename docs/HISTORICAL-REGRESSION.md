@@ -1,6 +1,6 @@
 # Historical experience regression
 
-> Offline regression capability over the immutable K27 corpus. It uses the
+> Offline regression capability over the immutable JCR-MMR-002 corpus. It uses the
 > ROS-free `MockStack`/`MockStreamingBridge`; it never joins DDS, opens a device,
 > loads a vendor stack or commands a real robot. It is **not** a production gate.
 

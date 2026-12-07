@@ -12,7 +12,7 @@ Default OFF; the read-only `RokaeBackend` is unchanged.
 ```bash
 colcon build --packages-select jcheng_rt_executor \
   --cmake-args -DJCHENG_ENABLE_ROKAE=ON -DJCHENG_ENABLE_ROKAE_RT=ON \
-  -DROKAE_SDK_ROOT=/home/ti5robot/Fubin/xCoreSDK-0.7.1.ar_10/librokae-v0.7.1.ar_10
+  -DROKAE_SDK_ROOT=/home/ti5robot/Owner-Teleop/xCoreSDK-0.7.1.ar_10/librokae-v0.7.1.ar_10
 ```
 
 ## Behaviour

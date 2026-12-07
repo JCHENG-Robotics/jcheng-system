@@ -5,8 +5,8 @@
   "episodes": 8,
   "results": [
     {
-      "episode": "k27-20260812-dualarm-123/ep_0000",
-      "session": "k27-20260812-dualarm-123",
+      "episode": "jcr-mmr-002-20260812-dualarm-123/ep_0000",
+      "session": "jcr-mmr-002-20260812-dualarm-123",
       "nominal": {
         "accepted": 1432,
         "rejected": null,
@@ -55,8 +55,8 @@
       }
     },
     {
-      "episode": "k27-20260814-coke-17/ep_0000",
-      "session": "k27-20260814-coke-17",
+      "episode": "jcr-mmr-002-20260814-coke-17/ep_0000",
+      "session": "jcr-mmr-002-20260814-coke-17",
       "nominal": {
         "accepted": 1256,
         "rejected": null,
@@ -105,8 +105,8 @@
       }
     },
     {
-      "episode": "k27-20260815-dualarm-117/ep_0017",
-      "session": "k27-20260815-dualarm-117",
+      "episode": "jcr-mmr-002-20260815-dualarm-117/ep_0017",
+      "session": "jcr-mmr-002-20260815-dualarm-117",
       "nominal": {
         "accepted": 1137,
         "rejected": null,
@@ -155,8 +155,8 @@
       }
     },
     {
-      "episode": "k27-20260817-coke-29/ep_0000",
-      "session": "k27-20260817-coke-29",
+      "episode": "jcr-mmr-002-20260817-coke-29/ep_0000",
+      "session": "jcr-mmr-002-20260817-coke-29",
       "nominal": {
         "accepted": 748,
         "rejected": null,
@@ -205,8 +205,8 @@
       }
     },
     {
-      "episode": "k27-20260818-coke-sprite-102/ep_0000",
-      "session": "k27-20260818-coke-sprite-102",
+      "episode": "jcr-mmr-002-20260818-coke-sprite-102/ep_0000",
+      "session": "jcr-mmr-002-20260818-coke-sprite-102",
       "nominal": {
         "accepted": 584,
         "rejected": null,
@@ -255,8 +255,8 @@
       }
     },
     {
-      "episode": "k27-20260819-0826-cumulative-181/ep_0000",
-      "session": "k27-20260819-0826-cumulative-181",
+      "episode": "jcr-mmr-002-20260819-0826-cumulative-181/ep_0000",
+      "session": "jcr-mmr-002-20260819-0826-cumulative-181",
       "nominal": {
         "accepted": 702,
         "rejected": null,
@@ -305,8 +305,8 @@
       }
     },
     {
-      "episode": "k27-20260827-0828-bewtr-200/ep_0000",
-      "session": "k27-20260827-0828-bewtr-200",
+      "episode": "jcr-mmr-002-20260827-0828-bewtr-200/ep_0000",
+      "session": "jcr-mmr-002-20260827-0828-bewtr-200",
       "nominal": {
         "accepted": 1002,
         "rejected": null,
@@ -355,8 +355,8 @@
       }
     },
     {
-      "episode": "k27-20260827-0831-cumulative-226/ep_0000",
-      "session": "k27-20260827-0831-cumulative-226",
+      "episode": "jcr-mmr-002-20260827-0831-cumulative-226/ep_0000",
+      "session": "jcr-mmr-002-20260827-0831-cumulative-226",
       "nominal": {
         "accepted": 834,
         "rejected": null,
