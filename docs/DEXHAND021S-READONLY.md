@@ -73,14 +73,17 @@ ros2 run jcheng_vendor jcheng_dexhand021s --ros-args -p interface:=kcan3
 
 Parameters: `interface` (required), `sys_id` (default 1), `publish_rate_hz`
 (50), `max_age_s` (0.5), `rearm_after_s` (1.0 — re-sends the config pair when
-the stream stalls), `brs` (true), `require_touch` (false — the touch sensor is
-an option and this unit does not have it).
+the stream stalls), `brs` (true), `require_touch` (false — the sensor is an
+option in the product and some units ship without it; the bench unit has one).
 
 ## 5. Health semantics
 
 * `stale` is computed from monotonic receipt times, never the wall clock.
 * The **motor stream is required**; `touch` is optional unless
   `require_touch:=true`.
+* `direction == 0xFFFF` on a touch point means **not in contact**, not "sensor
+  missing". Pressing a fingertip on the bench unit produced directions 0..359
+  and up to 20.0 N (the sensor's full scale); at rest every field is zero.
 * `0x600` error frames are decoded to a finger mask and one of
   `current_fault`, `voltage_fault`, `temperature_fault`, `stall_or_overload`,
   `servo_hardware`; the last eight are kept in the JSON state.

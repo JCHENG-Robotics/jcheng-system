@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import math
+import struct
 
 import pytest
 
@@ -70,13 +71,26 @@ def test_angle_scale_is_declared_unverified() -> None:
     assert math.isclose(motor.sensor_angle_deg, 91.86)
 
 
-def test_decode_touch_reports_an_unfitted_sensor() -> None:
+def test_decode_touch_reports_no_contact_when_idle() -> None:
+    # Idle capture from the bench unit: zero force and direction 0xFFFF, which
+    # means "not in contact", not "sensor missing" (pressing a fingertip that
+    # day produced 0..359 and up to 20.0 N on the same unit).
     frame = decode_touch_feedback(TOUCH_FRAME)
 
     assert len(frame.points) == 3
-    assert not any(point.fitted for point in frame.points)
+    assert not any(point.in_contact for point in frame.points)
     assert all(point.direction_deg == 0xFFFF for point in frame.points)
     assert all(point.normal_force_n == 0.0 for point in frame.points)
+
+
+def test_decode_touch_detects_contact() -> None:
+    pressed = bytearray(TOUCH_FRAME)
+    struct.pack_into("<ffHHI", pressed, 0, 7.5, 1.2, 145, 0, 19584882)
+    point = decode_touch_feedback(bytes(pressed)).points[0]
+
+    assert point.in_contact
+    assert point.normal_force_n == 7.5
+    assert point.direction_deg == 145
 
 
 def test_short_or_empty_frames_are_rejected() -> None:
@@ -147,7 +161,7 @@ def test_state_ingests_both_streams_and_reports_freshness() -> None:
     assert snapshot["schema"] == "jcheng.dexhand021s.state.v1"
     assert snapshot["board_temperature_c"] == 45
     assert [motor["name"] for motor in snapshot["motors"]] == list(MOTOR_NAMES)
-    assert snapshot["touch_fitted"] is False
+    assert snapshot["touch_in_contact"] is False
     assert snapshot["sensor_angle_scale_verified"] is False
     assert json.loads(json.dumps(snapshot)) == snapshot
 

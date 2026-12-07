@@ -24,7 +24,7 @@ Wire format (manual §5.1.2/§5.2/§5.5.2)
 0x281 board temp i32, then four motors of (hall i32, speed i16, current i16,
       temp i16, angle-sensor i16), 52 bytes used
 0x381 three touch points of (normal f32, tangential f32, direction u16,
-      reserve u16, proximity u32)
+      reserve u16, proximity u32); direction is 0xFFFF while not in contact
 0x600 error code u8, finger mask u8, error type u16
 ===== ======================================================================
 
@@ -148,7 +148,12 @@ class MotorFeedbackFrame:
 
 @dataclass(frozen=True)
 class TouchPoint:
-    """One touch point from 0x381. Vendor reports 0xFFFF when not fitted."""
+    """One touch point from 0x381.
+
+    ``direction`` is ``0xFFFF`` while the pad is not in contact; it is a
+    contact flag, not a "sensor missing" marker (verified on the bench unit
+    2026-12-07: pressing a fingertip produced 0..359 and up to 20.0 N).
+    """
 
     normal_force_n: float
     tangential_force_n: float
@@ -156,7 +161,7 @@ class TouchPoint:
     proximity: int
 
     @property
-    def fitted(self) -> bool:
+    def in_contact(self) -> bool:
         return self.direction_deg != 0xFFFF and math.isfinite(self.normal_force_n)
 
 
@@ -360,14 +365,14 @@ class DexHand021SState:
             ]
             state["motor_age_s"] = age(self.motor_at)
         if self.touch is not None:
-            state["touch_fitted"] = any(point.fitted for point in self.touch.points)
+            state["touch_in_contact"] = any(point.in_contact for point in self.touch.points)
             state["touch"] = [
                 {
                     "normal_force_n": round(point.normal_force_n, 4),
                     "tangential_force_n": round(point.tangential_force_n, 4),
                     "direction_deg": point.direction_deg,
                     "proximity": point.proximity,
-                    "fitted": point.fitted,
+                    "in_contact": point.in_contact,
                 }
                 for point in self.touch.points
             ]
