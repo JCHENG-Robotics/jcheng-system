@@ -75,7 +75,7 @@ pong，close 结束流，其他客户端数据忽略。没有租约、运动、�
 
 | 轴 | 载体 | 当前值 | 用途 |
 |---|---|---|---|
-| 契约 | `configs/contract.yaml` | `jcheng-interfaces` 0.2.0 / `afca22…` | 运行时握手 |
+| 契约 | `configs/contract.yaml` | `jcheng-interfaces` 0.9.0 / `e2688e93…` | 运行时握手 |
 | 系统 | `VERSION` | `0.3.0` | 发布与变更历史 |
 | 公共 API | `configs/api.yaml` | `0.1.0` | 能力清单的 `contract.system_api` 范围 |
 
