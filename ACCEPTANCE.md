@@ -34,6 +34,10 @@
 > have not run on hardware, so the system acceptance is not complete.
 > No motion was sent by this documentation change.
 
+## Main branch (2026-12-07)
+
+Main now pins `jcheng-interfaces` v0.9.0 (`sha256:e2688e93…`) in [configs/contract.yaml](configs/contract.yaml) ([#162](https://github.com/JCHENG-Robotics/jcheng-system/pull/162), 2026-12-07). The repository CI passed on the updated main commit. The dated evidence below retains its original contract version and scope. RSH Generation-1 hardening merged in [#159](https://github.com/JCHENG-Robotics/jcheng-system/pull/159). Its [acceptance evidence](docs/RSH-20261206-G1-REPORT.md) is offline.
+
 ## 1. Acceptance layers
 
 | Level | Name | Environment | Hardware |

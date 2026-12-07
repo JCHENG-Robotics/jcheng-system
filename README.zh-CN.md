@@ -4,7 +4,7 @@
 
 JCHENG Robotics 的特权运行时与系统集成点。
 
-> 状态：**实验性** — v0.3.0 候选（契约采用 `jcheng-interfaces` v0.8.0），
+> 状态：**实验性** — v0.3.0 候选，主线契约固定为 `jcheng-interfaces` v0.9.0，
 > 截至 2026-12-06。M4 只读实机、M5.2 核心运动、M6 离线回放/真实 MoveIt
 > plan-only、teleop intake 与仅测试用域 43 仿真桥已在 mock/仿真上验证。固定单元
 > PiPER X 路径已有离线域 41 运行时与 HTTP 网关；网关已在 Orin 上以只读方式启动，
@@ -65,6 +65,10 @@ JCHENG Robotics 的特权运行时与系统集成点。
 > 本运行时不是安全认证系统。
 > 本文为英文主文档的中文对照；如有歧义，以英文版为准。
 
+## 主线进展（2026-12-07）
+
+主线已在 [configs/contract.yaml](configs/contract.yaml) 中固定 `jcheng-interfaces` v0.9.0（`sha256:e2688e93…`，2026-12-07，[#162](https://github.com/JCHENG-Robotics/jcheng-system/pull/162)）。 RSH 第一代加固已合并，[验收证据](docs/RSH-20261206-G1-REPORT.md)仅覆盖离线验证。
+
 ## 1. 当前交付
 
 | 包 | 作用 |
@@ -111,8 +115,8 @@ HTTP client
 
 - 只有硬件桥发布命令；guard 允许的发布者为 `jcheng_hardware`。
 - 完成判定来自总线读数，不来自命令缓存；总线失败锁存 `UNKNOWN`。
-- 契约哈希固定为 interfaces v0.8.0：
-  `sha256:bbaf1edc9142c928443609fb8845ef21c79d2d131cac4761ab5f24be7eb817e3`。
+- 契约哈希固定为 interfaces v0.9.0：
+  `sha256:e2688e9370382127d5886f3d50bfae37caed244a1eb8ce24cf27e94be44cd74f`。
 
 ### 2.1 M4 只读链路
 
@@ -196,7 +200,7 @@ source install/setup.bash
 # 634 项离线测试（核心、场景、只读、vendor、PiPER mock、SERVO、streaming）
 python3 -m pytest -q
 
-# ROS 传输测试（需要已构建的 interfaces v0.8.0 与 ROS 环境）：
+# ROS 传输测试（需要已构建的 interfaces v0.9.0 与 ROS 环境）：
 # 2026-11-30 本地 Jazzy：28 passed / 2 skipped（interfaces v0.5.0）
 python3 -m pytest -q tests_ros
 
