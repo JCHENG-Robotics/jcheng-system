@@ -1,0 +1,96 @@
+# DexHand021 S — read-only CAN FD backend
+
+> Status: **read-only, bench-tested on one unit (2026-12-07)**. No motion path.
+> The hand is registered in `jcheng-devices` as `dexrobot.dexhand021s`
+> (`JCR-EE-003`); this document describes the runtime reader that consumes it.
+
+## 1. Why this exists
+
+The vendor ships a Python SDK (`pyzlg_dexhand`, `dexhand_sdk_python`) that drives
+the hand through a **ZLG ZCAN** dongle and assumes a 12-motor hand. This cell has
+a **KCAN-USB X4** adapter and a three-finger, 8-DOF DexHand021 S, so the vendor
+SDK does not apply. `jcheng_vendor.dexhand021s` speaks the vendor's CAN FD
+frames directly over SocketCAN and publishes the decoded state.
+
+Two facts found the hard way, both recorded in
+`jcheng-devices/evidence/20261207_dexhand021s/README.md`:
+
+1. the hand **acknowledges classic CAN 2.0 frames in hardware but ignores them
+   in software**, so the interface must run in CAN FD mode;
+2. the `kcan` driver **echoes our own transmit frames back to every socket**, so
+   any reply filter must compare id+data against what was just sent.
+
+## 2. What it sends
+
+The hand stays silent until told to stream. The backend therefore has exactly
+one transmit path, `DexHand021SBus.arm_feedback()`, which emits two config
+frames on the hand's `Sys_id`:
+
+| Frame | Bytes | Purpose |
+|---|---|---|
+| clear error | `03 A4 00 00 00 00 00 00` | clears a latched fault that blocks responses |
+| auto feedback on | `03 23 00 00 01 14 00 00` | switches the hand to periodic reporting |
+
+`send_config()` refuses every other payload, and a unit test asserts the
+transmit allowlist never intersects `Sys_id+0x100` / `Sys_id+0x180`. The motion
+channel is not encoded anywhere in this package; a motion command must go
+through the lease/arbiter path, not through the reader.
+
+## 3. What it publishes
+
+`jcheng_dexhand021s` (ROS 2):
+
+| Topic | Type | Content |
+|---|---|---|
+| `/dexhand021s/joint_states` | `sensor_msgs/JointState` | `finger1`, `finger2`, `finger3`, `rotation`; `position` from the angle sensor, `velocity` from motor speed; `effort` is intentionally empty (the frame carries current, not torque) |
+| `/dexhand021s/state` | `std_msgs/String` (JSON) | board and motor temperatures, hall counts, speeds, currents, raw angle counts, touch points, freshness |
+
+`jcheng_dexhand021s_json` prints the same JSON one object per line and needs no
+ROS installation.
+
+### Scale caveat
+
+`position` uses the vendor's `data*100` claim: degrees = raw / 100. That scale
+has **not** been checked against a physical angle on the bench unit, so the raw
+counts are always published alongside and the JSON carries
+`sensor_angle_scale_verified: false`. Do not close a control loop on `position`
+until the scale and the per-finger zero are measured; treat it as telemetry.
+
+## 4. Running it
+
+```bash
+# 1. interface: CAN FD, 1 Mbit/s arbitration at 80 %, 5 Mbit/s data at 75 %
+sudo ip link set kcan3 type can bitrate 1000000 sample-point 0.8 \
+    dbitrate 5000000 dsample-point 0.75 fd on
+sudo ip link set kcan3 up
+
+# 2. read, no ROS
+jcheng_dexhand021s_json --interface kcan3 --rate 25
+
+# 3. read, ROS 2
+ros2 run jcheng_vendor jcheng_dexhand021s --ros-args -p interface:=kcan3
+```
+
+Parameters: `interface` (required), `sys_id` (default 1), `publish_rate_hz`
+(50), `max_age_s` (0.5), `rearm_after_s` (1.0 — re-sends the config pair when
+the stream stalls), `brs` (true), `require_touch` (false — the touch sensor is
+an option and this unit does not have it).
+
+## 5. Health semantics
+
+* `stale` is computed from monotonic receipt times, never the wall clock.
+* The **motor stream is required**; `touch` is optional unless
+  `require_touch:=true`.
+* `0x600` error frames are decoded to a finger mask and one of
+  `current_fault`, `voltage_fault`, `temperature_fault`, `stall_or_overload`,
+  `servo_hardware`; the last eight are kept in the JSON state.
+* A unit whose firmware never answers at all still ACKs frames, so "ACK" is not
+  a health signal — only received feedback is.
+
+## 6. Not verified
+
+* Angle-sensor scale and zero, per-finger travel limits.
+* The `0x280` stream fields beyond temperature/hall/speed/current/angle
+  (motor voltage and pressure were all zero on the bench unit).
+* Any motion frame (`Sys_id+0x100`), the RS485/Modbus path and the camera.
+* Unit serial — the reader names the model, not an instance.

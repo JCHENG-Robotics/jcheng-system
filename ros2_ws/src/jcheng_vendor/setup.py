@@ -23,6 +23,8 @@ setup(
             "jcheng_gateway_vendor = jcheng_vendor.gateway_node:main",
             "jcheng_piper_runtime = jcheng_vendor.piper_runtime_node:main",
             "jcheng_piper_gateway = jcheng_vendor.piper_gateway_node:main",
+            "jcheng_dexhand021s = jcheng_vendor.dexhand021s_node:main",
+            "jcheng_dexhand021s_json = jcheng_vendor.dexhand021s_cli:main",
         ]
     },
 )
