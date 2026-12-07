@@ -17,7 +17,7 @@ it is not a trajectory or a precision-hold claim.
 # On the robot, with xCoreSDK 0.7.1.ar_10
 colcon build --packages-select jcheng_rt_executor \
   --cmake-args -DJCHENG_ENABLE_ROKAE=ON \
-  -DROKAE_SDK_ROOT=/home/ti5robot/Fubin/xCoreSDK-0.7.1.ar_10/librokae-v0.7.1.ar_10
+  -DROKAE_SDK_ROOT=/home/ti5robot/Owner-Teleop/xCoreSDK-0.7.1.ar_10/librokae-v0.7.1.ar_10
 ```
 
 The target is `rt_impedance_hold_probe` (installed under
@@ -55,4 +55,4 @@ the next RT run.
 - No trajectory, multi-axis coupling, payload or contact test.
 - No JCHENG `RokaeBackend::start()` integration; this tool is a hardware probe,
   not the production executor.
-- K27 bridge and `control.sock` are separate; this tool talks to ROKAE directly.
+- JCR-MMR-002 bridge and `control.sock` are separate; this tool talks to ROKAE directly.

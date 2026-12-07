@@ -66,7 +66,7 @@ All notable changes to this project are documented here. Format based on
   acceptance). Tests: `tests/test_servo_stream.py` (9).
 - Historical-experience regression harness (2026-12-03): `scripts/historical_regression.py`
   and `docs/HISTORICAL-REGRESSION.md` add smoke/regression/full levels over the
-  immutable external K27 motion corpus. It runs through the ROS-free
+  immutable external JCR-MMR-002 motion corpus. It runs through the ROS-free
   `MockStack`/`MockStreamingBridge` only, keeps the 0.08 rad start-distance
   rule, records episode ids and a manifest SHA-256 instead of raw data, and is
   **not** a production gate. Evidence: `evidence/20261203_historical_regression/`;

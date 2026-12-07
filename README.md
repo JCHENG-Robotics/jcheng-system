@@ -62,7 +62,7 @@ The privileged runtime and system integration point for JCHENG Robotics.
 > ROS-free `ServoStream`, an in-process setpoint sink and an arm+lease helper;
 > no 20 Hz hardware run exists and the P5 acceptance is pending. Also on
 > 2026-12-03: an offline historical-experience regression harness over the
-> external K27 corpus (smoke/regression/full, mock only), a terminal `ABORTED`
+> external JCR-MMR-002 corpus (smoke/regression/full, mock only), a terminal `ABORTED`
 > result for a rate-limited streaming frame, the operator jaw-centre offset for
 > the grasp MVE (`--target-offset-cell-y`, default 0.0) and the 0.3.0 release
 > candidate with the Wave C/D ecosystem lock; none changes the hardware claims.
