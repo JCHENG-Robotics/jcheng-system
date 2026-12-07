@@ -7,6 +7,9 @@ import struct
 import pytest
 
 from jcheng_vendor.dexhand021s import (
+    FEEDBACK_MODE_AUTO,
+    FEEDBACK_MODE_QUERY,
+    READABLE_REGISTERS,
     DEFAULT_FEEDBACK_PERIOD_UNITS,
     ERROR_OFFSET,
     FEEDBACK_MOTOR_OFFSET,
@@ -24,7 +27,9 @@ from jcheng_vendor.dexhand021s import (
     decode_motor_feedback,
     decode_touch_feedback,
     deg_to_rad,
+    feedback_mode_payload,
     motion_ids,
+    read_register_payload,
     transmit_allowlist,
 )
 
@@ -123,6 +128,42 @@ def test_transmit_allowlist_never_overlaps_the_motion_ids() -> None:
     assert allow == {SYS_ID_DEFAULT}
     assert not allow & motion_ids(SYS_ID_DEFAULT)
     assert SYS_ID_DEFAULT + 0x100 in motion_ids(SYS_ID_DEFAULT)
+
+
+def test_register_read_and_mode_payloads_are_built_correctly() -> None:
+    assert read_register_payload(0x02) == bytes([0x01, 0x02, 0x01, 0, 0, 0, 0, 0])
+    assert feedback_mode_payload(FEEDBACK_MODE_QUERY)[:5] == bytes([0x03, 0x23, 0x00, 0x00, 0x02])
+    assert feedback_mode_payload(FEEDBACK_MODE_AUTO)[:5] == bytes([0x03, 0x23, 0x00, 0x00, 0x01])
+    with pytest.raises(ValueError):
+        read_register_payload(0x6D)          # settings table: write-only
+    with pytest.raises(ValueError):
+        feedback_mode_payload(0x03)
+
+
+def test_the_readable_table_is_what_the_manual_documents() -> None:
+    assert READABLE_REGISTERS == frozenset({0x00, 0x01, 0x02, 0x03, 0x04, 0x05})
+
+
+def test_send_config_allows_reads_but_still_refuses_motion() -> None:
+    bus = DexHand021SBus.__new__(DexHand021SBus)
+    bus.channel = DexHandChannel(interface="kcan3")
+    bus._allowlist = transmit_allowlist(bus.channel.sys_id)
+    bus._socket = None
+
+    # allowed: clear error, auto/query mode, holding-register read
+    for payload in (bytes([0x03, 0xA4, 0, 0, 0, 0, 0, 0]),
+                    feedback_mode_payload(FEEDBACK_MODE_QUERY),
+                    read_register_payload(0x02)):
+        with pytest.raises((PermissionError, AttributeError)):
+            # validation passes, then the fake socket is touched and fails
+            bus.send_config(payload)
+
+    # rejected before any socket use: every motion mode frame
+    for motion in (bytes([0x04, 0x01, 0x64, 0x00, 0, 0, 0, 0]),
+                   bytes([0x05, 0x01, 0x64, 0x00, 0x64, 0x00, 0, 0]),
+                   bytes([0x06, 0x01, 0x64, 0x00, 0x64, 0x00, 0, 0])):
+        with pytest.raises(PermissionError):
+            bus.send_config(motion)
 
 
 def test_send_config_refuses_anything_but_the_config_pair() -> None:

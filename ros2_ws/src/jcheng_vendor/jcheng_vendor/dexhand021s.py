@@ -84,6 +84,22 @@ SENSOR_ANGLE_SCALE_VERIFIED = False
 
 DEFAULT_FEEDBACK_PERIOD_UNITS = 0x14  # 0x14 = 20; unit is not documented
 
+READ_HOLDING_REGISTER = 0x01
+GLOBAL_SETTING = 0x03
+FEEDBACK_MODE_TABLE = 0x23
+FEEDBACK_MODE_AUTO = 0x01
+FEEDBACK_MODE_QUERY = 0x02
+# Only the holding-register table (§6.7.1) has a CAN FD read path.
+READABLE_REGISTERS = frozenset(range(0x00, 0x06))
+REGISTER_NAMES = {
+    0x00: "admin_mode",
+    0x01: "board_id",
+    0x02: "firmware_version",
+    0x03: "reserved",
+    0x04: "upgrade_flag",
+    0x05: "iap_flag",
+}
+
 FINGER_BITS = {0x01: 1, 0x02: 2, 0x04: 3, 0x08: 4}
 
 ERROR_NAMES = {
@@ -113,6 +129,40 @@ def config_frames(sys_id: int = SYS_ID_DEFAULT, period_units: int = DEFAULT_FEED
 def transmit_allowlist(sys_id: int = SYS_ID_DEFAULT) -> frozenset[int]:
     """CAN IDs this module may address. Only the Sys_id config channel."""
     return frozenset({sys_id})
+
+
+def read_register_payload(address: int, count: int = 1) -> bytes:
+    """Holding-register read (§5.3.1): ``[0x01, address, count, 0]``."""
+    if address not in READABLE_REGISTERS:
+        raise ValueError(f"0x{address:02X} is not in the readable table 0x00-0x05")
+    if not 1 <= count <= 0xFF:
+        raise ValueError(f"count must be 1..255, got {count!r}")
+    return bytes([READ_HOLDING_REGISTER, address, count, 0x00, 0, 0, 0, 0])
+
+
+def feedback_mode_payload(mode: int = FEEDBACK_MODE_AUTO,
+                          period_units: int = DEFAULT_FEEDBACK_PERIOD_UNITS) -> bytes:
+    """Global setting ``0x23``: switch between auto (0x01) and query (0x02)."""
+    if mode not in (FEEDBACK_MODE_AUTO, FEEDBACK_MODE_QUERY):
+        raise ValueError(f"feedback mode must be 0x01 or 0x02, got 0x{mode:02X}")
+    return bytes([GLOBAL_SETTING, FEEDBACK_MODE_TABLE, 0x00, 0x00, mode, period_units, 0x00, 0x00])
+
+
+def _allowed_tx(payload: bytes) -> bool:
+    """True for the non-motion frames this backend may send.
+
+    Allowed: clear error, feedback-mode global setting, holding-register read.
+    Everything else - in particular any ``Sys_id+0x100`` motion payload - is
+    rejected. Motion is never built in this package.
+    """
+    data = bytes(payload)
+    if data == bytes([0x03, 0xA4, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00]):
+        return True
+    if len(data) >= 6 and data[0] == GLOBAL_SETTING and data[1] == FEEDBACK_MODE_TABLE:
+        return data[4] in (FEEDBACK_MODE_AUTO, FEEDBACK_MODE_QUERY)
+    if len(data) >= 3 and data[0] == READ_HOLDING_REGISTER:
+        return data[1] in READABLE_REGISTERS and data[2] >= 1
+    return False
 
 
 def motion_ids(sys_id: int = SYS_ID_DEFAULT) -> frozenset[int]:
@@ -490,9 +540,10 @@ class DexHand021SBus:
         Refuses anything outside the two documented config frames, so a caller
         cannot smuggle a motion command through this path.
         """
-        allowed = config_frames(self.channel.sys_id)
-        if payload not in allowed:
-            raise PermissionError("only clear-error and auto-feedback frames may be transmitted")
+        if not _allowed_tx(payload):
+            raise PermissionError(
+                "only clear-error, feedback-mode and holding-register-read frames may be transmitted"
+            )
         if self.channel.sys_id not in self._allowlist:
             raise PermissionError(f"sys_id 0x{self.channel.sys_id:02X} is not in the transmit allowlist")
         if motion_ids(self.channel.sys_id) & self._allowlist:
@@ -510,7 +561,39 @@ class DexHand021SBus:
         self._socket.send(frame)
 
     def arm_feedback(self, *, period_units: int = DEFAULT_FEEDBACK_PERIOD_UNITS) -> None:
-        """Send clear-error then auto-feedback-on. This is the whole TX surface."""
+        """Send clear-error then auto-feedback-on."""
         clear_error, arm = config_frames(self.channel.sys_id, period_units)
         self.send_config(clear_error)
         self.send_config(arm)
+
+    def read_register(self, address: int, *, timeout: float = 0.5) -> bytes | None:
+        """Read one holding register (§5.3.1). Returns the value bytes or None."""
+        request = read_register_payload(address)
+        self.send_config(request)
+        expected = CONFIG_RESPONSE_OFFSET + self.channel.sys_id
+        end = time.monotonic() + timeout
+        while time.monotonic() < end:
+            for can_id, data in self.receive(0.05):
+                if can_id != expected or len(data) < 8:
+                    continue
+                if data[0] == READ_HOLDING_REGISTER and data[1] == address and data[3] == 1:
+                    return bytes(data[4:8])
+        return None
+
+    def read_identity(self, *, timeout: float = 0.5) -> dict:
+        """Read board id, firmware version and the flags.
+
+        The 25 Hz auto-feedback stream starves the read replies, so the global
+        feedback mode is switched to query for the duration and restored to
+        auto in a ``finally`` block.
+        """
+        self.send_config(feedback_mode_payload(FEEDBACK_MODE_QUERY))
+        time.sleep(0.15)
+        identity: dict = {}
+        try:
+            for address, name in REGISTER_NAMES.items():
+                value = self.read_register(address, timeout=timeout)
+                identity[name] = None if value is None else int.from_bytes(value, "little")
+        finally:
+            self.send_config(feedback_mode_payload(FEEDBACK_MODE_AUTO))
+        return identity

@@ -22,19 +22,32 @@ Two facts found the hard way, both recorded in
 
 ## 2. What it sends
 
-The hand stays silent until told to stream. The backend therefore has exactly
-one transmit path, `DexHand021SBus.arm_feedback()`, which emits two config
-frames on the hand's `Sys_id`:
+The hand stays silent until told to stream. Transmit is limited to three
+non-motion frame kinds: clear error, the feedback-mode global setting, and a
+holding-register read. There is no motion encoder in this package.
 
 | Frame | Bytes | Purpose |
 |---|---|---|
 | clear error | `03 A4 00 00 00 00 00 00` | clears a latched fault that blocks responses |
 | auto feedback on | `03 23 00 00 01 14 00 00` | switches the hand to periodic reporting |
 
-`send_config()` refuses every other payload, and a unit test asserts the
-transmit allowlist never intersects `Sys_id+0x100` / `Sys_id+0x180`. The motion
-channel is not encoded anywhere in this package; a motion command must go
-through the lease/arbiter path, not through the reader.
+`send_config()` refuses every other payload, and tests assert that every motion
+mode frame (`0x04`/`0x05`/`0x06` on `Sys_id+0x100`) is rejected before the socket
+is touched. A motion command must go through the lease/arbiter path, not through
+the reader.
+
+### Reading the identity registers
+
+`Sys_id+0x00` holding-register reads (`0x00` admin mode, `0x01` board id, `0x02`
+firmware, `0x03` reserved, `0x04` upgrade flag, `0x05` IAP flag) **only answer
+while the auto-feedback stream is off**: at 25 Hz the read replies never get
+through. `DexHand021SBus.read_identity()` handles that by switching the global
+feedback mode to query (`0x23` write `0x02`), reading the six registers, and
+restoring auto mode in a `finally` block. Bench result:
+`board_id=1, firmware_version=27143 (0x6A07), upgrade_flag=0, iap_flag=0`.
+The settings table addresses (`0x23`, `0x65`, `0x6D`) are write-only over CAN FD;
+there is no read path for the configured protection temperature or current
+limit.
 
 ## 3. What it publishes
 
@@ -89,6 +102,11 @@ option in the product and some units ship without it; the bench unit has one).
   `servo_hardware`; the last eight are kept in the JSON state.
 * A unit whose firmware never answers at all still ACKs frames, so "ACK" is not
   a health signal — only received feedback is.
+* **A locked-out hand keeps streaming and ACKing while ignoring every motion
+  frame.** After repeated stall reports on the bench unit the hand answered
+  `0x281`/`0x381` normally but did not move in modes `0x04`, `0x05` or `0x06`,
+  with no `0x600` error. Only a power cycle recovered it. A consumer must treat
+  "commanded but the angle did not change" as a fault, never "no error frame".
 
 ## 6. Not verified
 
