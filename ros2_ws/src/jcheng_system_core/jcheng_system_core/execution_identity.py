@@ -12,7 +12,7 @@ The portable rules:
   terminal + measured + quiet evidence, joint delta <= 0.02 rad, and no other
   open execution under that lease.
 
-Provenance: A16 D19; K27-Agent PROJECT_STATUS 4.5.4-4.5.5; MVE phase1-d19.
+Provenance: A16 D19; JCR_MMR_002-Agent PROJECT_STATUS 4.5.4-4.5.5; MVE phase1-d19.
 Not wired to authority/storage yet; see docs/EXECUTION-IDENTITY.md.
 """
 

@@ -1,6 +1,6 @@
 # Historical experience regression — evidence 2026-12-03
 
-Offline MockStack runs against the external K27 corpus (HXM-20261202). No ROS,
+Offline MockStack runs against the external JCR-MMR-002 corpus (HXM-20261202). No ROS,
 DDS, hardware or real-robot motion. The corpus manifest is external and is not
 committed; its SHA-256 is recorded in each report.
 

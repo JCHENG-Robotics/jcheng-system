@@ -3,9 +3,9 @@
   Minimal AR5 dual-arm kinematic model.
 
   Generated from the site truth on ti5robot:
-    RESS_0.8.6/src/k27-control/config/hardware/model.conf
+    RESS_0.8.6/src/jcr-mmr-002-control/config/hardware/model.conf
       sha256:e973c4529fc8701d549856a783b7ac0c105432926eca5f487f8c46f8c122c93d
-    RESS_0.8.6/src/k27-control/config/hardware/hardware.conf (soft limits)
+    RESS_0.8.6/src/jcr-mmr-002-control/config/hardware/hardware.conf (soft limits)
       sha256:94bb938b3fca776dc289088a08100fe13d4468f9b4f4b222e8224038fdeec100
 
   It contains the 7-joint chain origins/axes and the 0.09 m flange offset from

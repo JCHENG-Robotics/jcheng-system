@@ -97,7 +97,7 @@
 | Two-view Cartesian servo (fused) | L5 | partial — 100/100 `COMPLETED`, median tick 0.1998 s (5.0 Hz), settled 0.84 mm / 0.16 deg; one run, producer average below 5 Hz, no grasp/place | `deploy/piper-cell/evidence/20261202_servo_fused/` |
 | 10 Hz live SERVO with the command clamp | L5 | partial — run 1 (pre-fix) 61/62 then `STEP_LIMIT`; runs 2-3 300/300 each, pos_err p95 8.7 / 10.7 mm, tray moved 42-68 mm/s; run 4 (producer off) 150/150 at tick p95 102.2 ms; with the co-located producer tick p95 144-150 ms, so the 110 ms bound is not met; gateway evidence writer did not append | `deploy/piper-cell/evidence/20261203_servo_10hz/` |
 | P5 in-process 20 Hz SERVO stream | L1 | pass, mock — ROS-free `ServoStream` core (9), setpoint sink, opt-in gateway host (10 lifecycle cases), arm+lease helper; no 20 Hz hardware run, acceptance pending | `tests/test_servo_stream.py`; `tests/test_piper_servo_host.py`; `docs/SERVO-STREAMING.md` |
-| Historical-experience regression harness | L1 | pass, offline/mock — smoke/regression/full levels; external K27 corpus, no DDS/device/vendor stack; not a production gate | `scripts/historical_regression.py`; `evidence/20261203_historical_regression/` |
+| Historical-experience regression harness | L1 | pass, offline/mock — smoke/regression/full levels; external JCR-MMR-002 corpus, no DDS/device/vendor stack; not a production gate | `scripts/historical_regression.py`; `evidence/20261203_historical_regression/` |
 | Rate-limited stream frame terminal, jaw-centre offset | L1 | pass, offline — a rate-limited streaming frame completes `ABORTED`; `--target-offset-cell-y` default 0.0 with test | `tests/test_stream_rate_limit_terminal.py`; `tests/test_grasp_mve.py` |
 | VMR telemetry (read-only) | L5 | pass, read-only — odom/pose/battery/diagnostics/points live on the Orin; two active chassis exceptions; no TF by default; no motion | `docs/VMR-BRIDGE.md`; `ros2_ws/src/jcheng_vmr_bridge/` |
 | VMR gated twist executor and base bridge | L1–L2 | built, never enabled — guard 6/6 on x86 and Orin; 4 bridge tests; opt-in accept-path probe; executor `enabled=false`, no SDK/twist call | `ros2_ws/src/jcheng_vmr_bridge/`; `tests_ros/test_base_bridge.py`; `docs/VMR-BRIDGE.md` |
@@ -459,7 +459,7 @@ HTTP client and **offline/mock only** for the in-process 20 Hz host.
   STEP_LIMIT/timeout rejections, clean stop) is pending.
 - Also offline/mock: the historical-experience regression harness
   (`scripts/historical_regression.py`, smoke/regression/full over an external
-  K27 corpus, never joins DDS or opens a device), the terminal `ABORTED` result
+  JCR-MMR-002 corpus, never joins DDS or opens a device), the terminal `ABORTED` result
   for a rate-limited streaming frame, and the explicit operator jaw-centre
   offset (`grasp_mve.py --target-offset-cell-y`, default 0.0).
 - The system acceptance stays `inconclusive` for hardware: the physical stop,

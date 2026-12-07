@@ -1,7 +1,7 @@
 # Execution identity and uncertain-lease recovery (D19)
 
 Status: ROS-free primitives + tests; **not wired** to authority, storage or a
-database yet. Provenance: A16 D19; K27-Agent PROJECT_STATUS 4.5.4–4.5.5;
+database yet. Provenance: A16 D19; JCR-MMR-002-Agent PROJECT_STATUS 4.5.4–4.5.5;
 `phase1-d19` MVE (8 tests).
 
 ## Why

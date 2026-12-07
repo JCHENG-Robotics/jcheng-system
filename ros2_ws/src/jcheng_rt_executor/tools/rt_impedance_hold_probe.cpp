@@ -1,6 +1,6 @@
 // D16/D41 hardware probe: execute the JCHENG impedance start plan on ROKAE RT,
 // hold the current joint position for ~1 s, then stop. No trajectory, no
-// gripper, no K27. Build only with JCHENG_ENABLE_ROKAE (xCoreSDK 0.7.1).
+// gripper, no JCR_MMR_002. Build only with JCHENG_ENABLE_ROKAE (xCoreSDK 0.7.1).
 
 #include <array>
 #include <chrono>

@@ -40,7 +40,7 @@ JCHENG Robotics 的特权运行时与系统集成点。
 > 证据写入器没有追加记录，客户端 JSONL 是主要证据。P5 的进程内 20 Hz 循环核心
 > 与其可选网关宿主（`servo_stream_target`）已实现并通过 mock 测试（10 项宿主
 > 生命周期用例），包含 ROS-free `ServoStream`、进程内设定点 sink 与 arm+lease
-> 辅助脚本；尚无 20 Hz 实机运行，P5 验收待做。同日还加入：面向外部 K27 语料的
+> 辅助脚本；尚无 20 Hz 实机运行，P5 验收待做。同日还加入：面向外部 JCR-MMR-002 语料的
 > 离线历史经验回归工具（smoke/regression/full，仅 mock）、限速流帧返回终态
 > `ABORTED`、抓取 MVE 的操作员夹爪中心偏移（`--target-offset-cell-y`，默认
 > 0.0），以及带有 Wave C/D 生态锁的 0.3.0 候选；这些都不改变实机结论。
