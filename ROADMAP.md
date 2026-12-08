@@ -54,6 +54,10 @@
 > health and R8 refill are offline/mock primitives. Teleop hardware and the
 > S7/S9 residuals remain unverified.
 
+## Main branch (2026-12-07)
+
+Main now pins `jcheng-interfaces` v0.9.0 (`sha256:e2688e93…`) in [configs/contract.yaml](configs/contract.yaml) ([#162](https://github.com/JCHENG-Robotics/jcheng-system/pull/162), 2026-12-07). Existing release and hardware evidence keeps its original scope. RSH Generation-1 hardening merged in [#159](https://github.com/JCHENG-Robotics/jcheng-system/pull/159). Its [acceptance evidence](docs/RSH-20261206-G1-REPORT.md) is offline.
+
 ## Current state
 
 | Item | State | Evidence |
@@ -124,7 +128,7 @@ passed `m1-gate`, `m3-mock`, `m4-readonly`, `m5-mock`, `m5-vendor` and
 R5 (`StopResult` confirmation levels) is implemented as an additive v0.2.0
 schema in `jcheng-interfaces`; the signed `v0.2.0` tag is verified and the
 system contract/lock pins matched it at the time. The lock now pins
-`jcheng-interfaces` v0.8.0 (`sha256:bbaf1edc…`). The deployed legacy
+`jcheng-interfaces` v0.9.0 (`sha256:e2688e93…`). The deployed legacy
 `armpi_debug_gateway` is not the motion target; see the target decision below.
 
 R7 (2026-11-26) is an offline finding against that deployed gateway: a stop
@@ -226,8 +230,8 @@ dispatch fix and C1–C5 as well.
 
 ## Dependencies
 
-- `jcheng-interfaces` v0.8.0, contract hash
-  `sha256:bbaf1edc9142c928443609fb8845ef21c79d2d131cac4761ab5f24be7eb817e3`.
+- `jcheng-interfaces` v0.9.0, contract hash
+  `sha256:e2688e9370382127d5886f3d50bfae37caed244a1eb8ce24cf27e94be44cd74f`.
 - `locks/ecosystem.lock.yaml` pins interfaces, the contract hash and the module
   versions; `piper_x` is a v2 profile.
 - Every L5 gate requires separate, explicit operator authorization.

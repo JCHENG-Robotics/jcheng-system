@@ -6,8 +6,9 @@ All notable changes to this project are documented here. Format based on
 
 ## [Unreleased]
 
-- RSH Generation-1 safety hardening (2026-12-06, **offline only; PR pending
-  review, not merged**): fail-closed reset requires positive bus health
+- Main now pins `jcheng-interfaces` v0.9.0 (`sha256:e2688e93…`) in [configs/contract.yaml](configs/contract.yaml) ([#162](https://github.com/JCHENG-Robotics/jcheng-system/pull/162), 2026-12-07).
+
+- RSH Generation-1 safety hardening (2026-12-06, **offline only; PR #159 merged**): fail-closed reset requires positive bus health
   (RSH-01); the measured-state check can no longer be disabled by a client flag
   (RSH-02); the vendor DDS surface requires `enable_motion:=true` in addition to
   the environment gate (RSH-03); gateway shutdown stops active motion and
