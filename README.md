@@ -99,6 +99,51 @@ The privileged runtime and system integration point for JCHENG Robotics.
 
 Main now pins `jcheng-interfaces` v0.9.0 (`sha256:e2688e93…`) in [configs/contract.yaml](configs/contract.yaml) ([#162](https://github.com/JCHENG-Robotics/jcheng-system/pull/162), 2026-12-07). RSH Generation-1 hardening merged in [#159](https://github.com/JCHENG-Robotics/jcheng-system/pull/159). Its [acceptance evidence](docs/RSH-20261206-G1-REPORT.md) is offline.
 
+## Main branch (2026-12-10)
+
+The 2026-12-06/07 window added three offline capabilities that were not in the
+2026-12-07 sync note. All are mock/unit only; none of them ran DDS, a device,
+CAN, serial, servo or hardware motion.
+
+- **Contact-tolerant probe moves and a classified `BLOCKED` outcome**
+  ([#156](https://github.com/JCHENG-Robotics/jcheng-system/pull/156), 2026-12-06):
+  `MotionCommand.contact_tolerant` plus a `contact_max_deg` window on
+  `PiperTrajectoryExecutor` (0 disables, wired through `PiperStack.build` and the
+  gateway node parameter) turn a blocked small probing move inside the window
+  into `BLOCKED` with the measured pose, holding at the measured pose without a
+  stop latch. Outside the window, or when no measured state exists, the
+  `UNKNOWN` latch is unchanged (fail-closed). `grasp_mve._soft_seat` is now the
+  insert loop (0.5 mm steps, 1 mm retreat on contact, ±2..6 mm spiral, 5 contacts
+  then `INSERT_BLOCKED` with the tray still held). This is contact-aware
+  compliance read from the deviation abort, not torque control; no hardware run.
+- **ROS-free pick-and-place job over a motion port**
+  ([#156](https://github.com/JCHENG-Robotics/jcheng-system/pull/156), 2026-12-06):
+  `jcheng_system_core.jobs` expresses the proven `grasp_mve --stage run`
+  sequence (pre-position, descend, close, close-travel gate, probe, lift, place
+  hover, pre-insert, contact-aware insert, release/retreat) in the core over an
+  injected port. The gateway supplies planner + arbiter; tests supply a fake.
+  Every command still goes through the arbiter, lease, limits and stop latch;
+  the module adds no motion authority and touches no device.
+- **OCU-E1 fault injection and soak** ([#158](https://github.com/JCHENG-Robotics/jcheng-system/pull/158), 2026-12-06):
+  `jcheng_system_core.faults` runs 14 fault cases on the in-process `MockStack`
+  (authorization, stale state, duplicate/out-of-order input, latency,
+  disconnect, backend error, illegal transition, motion conflict, concurrent
+  starts, cancel, emergency stop, restart, exception authority) and a 500-cycle
+  soak with memory/fd/thread checks. 14/14 cases pass and the soak completes
+  520/520 with no fd or thread growth. The report records six pre-existing
+  safety gaps without changing their semantics. Evidence:
+  `evidence/20261206_ocu_faults/`.
+
+Also in this window: `docs/ocu/E1-FAULT-INJECTION.md`, the
+`JCR-MMR-002` naming rename in docs/evidence/URDF provenance and the
+execution-identity module ([#161](https://github.com/JCHENG-Robotics/jcheng-system/pull/161),
+naming only, no behaviour change), and the RSH Generation-1 hardening from
+[#159](https://github.com/JCHENG-Robotics/jcheng-system/pull/159) that the
+2026-12-07 note already listed. The offline suite is 686 passed (local run
+2026-12-10). Real-robot safety, physical stop latency and all motion claims
+remain unverified; the RSH report itself still says the integration check was
+run pre-merge and that real-robot safety is **not** verified.
+
 ## 1. Deliverables
 
 | Package | Role |
@@ -296,7 +341,7 @@ source /opt/ros/jazzy/setup.bash
 colcon build --base-paths ros2_ws/src
 source install/setup.bash
 
-# 634 offline tests (core, scenarios, read-only, vendor, PiPER mock, SERVO, streaming)
+# 686 offline tests (core, scenarios, read-only, vendor, PiPER mock, SERVO, streaming, jobs, OCU faults, RSH)
 python3 -m pytest -q
 
 # ROS transport tests (needs a built interfaces v0.9.0 + ROS install):
@@ -420,7 +465,11 @@ has no lease, motion, event or write path.
 | Rate-limited streaming frame is terminal | Verified, offline/mock (L1) | `tests/test_stream_rate_limit_terminal.py` |
 | R4 generation-bound leases and classified stops | Verified, offline/mock (L1) | `tests/test_generation_leases.py`; `tests/test_safety.py`; `docs/SAFETY.md`; contract v0.8.0; no hardware |
 | PiPER safety freshness and stop lifecycle | Verified, offline/mock (L1) | per-field feedback receipt validation, stop-before-write ordering, stop-hold guards; `tests/test_safety_freshness.py`, `tests/test_piper_stop_safety.py`; hardware stop latency Unverified |
-| RSH Generation-1 hardening | Implemented, offline/mock (L1); **PR pending review, not merged** | fail-closed reset, measured-state trust, DDS `enable_motion`, shutdown revoke, durable ledger; `tests/test_rsh0*.py`, `scripts/rsh_safety_regression.py`; `docs/RSH-20261206-G1-REPORT.md`; real-robot safety Unverified |
+| RSH Generation-1 hardening | Complete, offline/mock (L1); merged in #159; real-robot safety Unverified | fail-closed reset, measured-state trust, DDS `enable_motion`, shutdown revoke, durable ledger; `tests/test_rsh0*.py`, `scripts/rsh_safety_regression.py`; `docs/RSH-20261206-G1-REPORT.md` |
+| Contact-tolerant probe moves and classified `BLOCKED` | Verified, offline/mock (L1) | `tests/test_piper_executor.py` (BLOCKED without latch in the window, UNKNOWN with latch when disabled, fail-closed without a measured state); `contact_max_deg`, `contact_tolerant`; hardware Unverified |
+| ROS-free pick-and-place job over a motion port | Verified, offline (L1) | `jcheng_system_core/jobs.py`; `tests/test_jobs.py`; injected port, no motion authority of its own |
+| OCU-E1 fault injection and soak | Verified, offline/mock (L2) | 14/14 fault cases pass, 500-cycle soak 520/520 with no fd/thread growth; `tests/test_ocu_faults.py`; `scripts/ocu_fault_matrix.py`; `evidence/20261206_ocu_faults/`; no DDS, device or hardware e-stop |
+| JCR-MMR-002 naming in AR5 docs/evidence | Complete, documentation only (L0) | #161; URDF provenance comments and execution-identity module; no behaviour change |
 | D19 identity, R5 observation masks, R6 CAN health, R8 refill | Verified, offline/mock (L1) | `tests/test_execution_identity.py`, `test_observation_mask.py`, `test_can_health.py`, `test_refill*.py`; no runtime wiring |
 | S14 base, full G8 | Unverified | Not run |
 | S7 stale-state injection, S9 runtime publisher | Unverified | Not run on hardware |

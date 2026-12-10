@@ -8,6 +8,32 @@ All notable changes to this project are documented here. Format based on
 
 - Main now pins `jcheng-interfaces` v0.9.0 (`sha256:e2688e93…`) in [configs/contract.yaml](configs/contract.yaml) ([#162](https://github.com/JCHENG-Robotics/jcheng-system/pull/162), 2026-12-07).
 
+- Naming: the AR5 execution docs, evidence, URDF provenance comments and the
+  execution-identity module now use the `JCR-MMR-002` identity
+  ([#161](https://github.com/JCHENG-Robotics/jcheng-system/pull/161),
+  2026-12-07). Naming only; the touched code path is unchanged.
+
+- Contact-tolerant probe moves and a classified `BLOCKED` outcome (2026-12-06,
+  **offline/mock only**; [#156](https://github.com/JCHENG-Robotics/jcheng-system/pull/156)):
+  `MotionCommand.contact_tolerant` (payload/hash only when set) and a
+  `contact_max_deg` window on `PiperTrajectoryExecutor` (0 disables, forwarded
+  by `PiperStack.build` and the gateway node) report `BLOCKED` with the measured
+  pose for a blocked probing move inside the window, holding there without a
+  stop latch. With the window disabled, or with no measured state, the
+  `UNKNOWN` latch is unchanged (fail-closed). `grasp_mve._soft_seat` becomes the
+  insert loop: 0.5 mm steps, 1 mm retreat on contact, ±2..6 mm spiral, and five
+  contacts end in `INSERT_BLOCKED` with the tray still held. This reads contact
+  from the deviation abort; it is not torque control. No hardware run.
+
+- ROS-free pick-and-place sequence over a motion port (2026-12-06,
+  **offline only**; [#156](https://github.com/JCHENG-Robotics/jcheng-system/pull/156)):
+  `jcheng_system_core.jobs` expresses the proven `grasp_mve --stage run`
+  sequence (pre-position, descend, close, close-travel gate, probe, lift, place
+  hover, pre-insert, contact-aware insert, release/retreat) over an injected
+  port supplied by the gateway (planner + arbiter) or a fake in tests. It adds
+  no motion authority and touches no device; every command still passes the
+  arbiter, lease, limits and stop latch. `tests/test_jobs.py`.
+
 - RSH Generation-1 safety hardening (2026-12-06, **offline only; PR #159 merged**): fail-closed reset requires positive bus health
   (RSH-01); the measured-state check can no longer be disabled by a client flag
   (RSH-02); the vendor DDS surface requires `enable_motion:=true` in addition to
@@ -26,7 +52,8 @@ All notable changes to this project are documented here. Format based on
   latency, disconnect, backend error, illegal transition, motion conflict,
   concurrent starts, cancel, emergency stop, process restart, exception
   authority) and a 500-cycle soak with memory/fd/thread checks. All 14 cases
-  pass; the soak completes 520/520 with no fd or thread growth. Adds
+  pass; the soak completes 520/520 outcomes (500 cycles + 20 warm-up) with no fd
+  or thread growth. Adds
   `scripts/ocu_fault_matrix.py`, `docs/ocu/E1-FAULT-INJECTION.md` and the
   evidence bundle. No DDS, device, hardware e-stop or new motion path. The
   report also records six pre-existing safety gaps that were not changed here.

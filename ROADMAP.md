@@ -58,6 +58,19 @@
 
 Main now pins `jcheng-interfaces` v0.9.0 (`sha256:e2688e93…`) in [configs/contract.yaml](configs/contract.yaml) ([#162](https://github.com/JCHENG-Robotics/jcheng-system/pull/162), 2026-12-07). Existing release and hardware evidence keeps its original scope. RSH Generation-1 hardening merged in [#159](https://github.com/JCHENG-Robotics/jcheng-system/pull/159). Its [acceptance evidence](docs/RSH-20261206-G1-REPORT.md) is offline.
 
+## Main branch (2026-12-10)
+
+The 2026-12-06/07 window is offline only: no DDS, device, CAN, serial, servo or
+hardware motion. It adds the contact-tolerant probe window and classified
+`BLOCKED` outcome (#156), the ROS-free pick-and-place job over an injected
+motion port (#156), the OCU-E1 fault-injection matrix and 500-cycle soak
+(#158, 14/14 cases, 520/520 soak cycles), the `JCR-MMR-002` naming rename
+(#161) and the RSH Generation-1 merge (#159). The offline suite is 686 passed
+(2026-12-10). None of these changes the hardware matrix: real-robot safety,
+physical stop latency, S7/S9 and every supervised-motion claim keep their
+earlier status. The RSH report still states that its cross-repository identity
+check ran pre-merge and that `REAL-ROBOT SAFETY VERIFIED = NO`.
+
 ## Current state
 
 | Item | State | Evidence |
@@ -97,7 +110,11 @@ Main now pins `jcheng-interfaces` v0.9.0 (`sha256:e2688e93…`) in [configs/cont
 | Joint-deviation abort 0.8 deg / settle tolerance parameter | Verified in one supervised Orin session (2026-12-04) / verified offline — recover, 56.3 mm close and lift `COMPLETED`; `settle_tolerance_deg` on stack/gateway (reviewed 0.5) and executor class (0.8), env override | commit #152; `tests/test_piper_gateway_stack.py`; `tests/test_piper_executor.py`; `docs/SAFETY.md` |
 | Contact-aware soft seat / home-after-seat | Implemented, offline only (2026-12-04) — small-step descent with retreat on a non-`COMPLETED` step, then optional lift and return to the session start; no hardware validation | `deploy/piper-cell/grasp_mve.py` |
 | Safety hardening (R4 leases, freshness, stop lifecycle) | Verified, offline/mock (2026-12-02) — generation-bound leases, five stop kinds, per-field feedback validation, stop-before-write and stop-hold guards, optional reset phrase, out-of-envelope arm-target clamp | `tests/test_generation_leases.py`; `tests/test_safety_freshness.py`; `tests/test_piper_stop_safety.py`; `docs/SAFETY.md`; hardware stop latency Unverified |
-| RSH Generation-1 hardening | Implemented, offline/mock (2026-12-06); **PR pending review, not merged** — fail-closed reset, measured-state trust, DDS `enable_motion`, shutdown revoke, durable ledger, hardware-safety interface (unconnected) | `tests/test_rsh0*.py`; `scripts/rsh_safety_regression.py`; `docs/RSH-20261206-G1-REPORT.md`; real-robot safety Unverified |
+| RSH Generation-1 hardening | Complete, offline/mock (2026-12-06); **merged in #159** — fail-closed reset, measured-state trust, DDS `enable_motion`, shutdown revoke, durable ledger, hardware-safety interface (unconnected) | `tests/test_rsh0*.py`; `scripts/rsh_safety_regression.py`; `docs/RSH-20261206-G1-REPORT.md`; real-robot safety Unverified |
+| Contact-tolerant probe moves and classified `BLOCKED` | Verified, offline/mock (2026-12-06) — `contact_tolerant` + `contact_max_deg` window; in-window block reports `BLOCKED` at the measured pose without a latch; out-of-window/no-state still latches `UNKNOWN`; `grasp_mve._soft_seat` insert loop | `tests/test_piper_executor.py`; `ros2_ws/src/jcheng_vendor/jcheng_vendor/piper_executor.py`; hardware Unverified |
+| ROS-free pick-and-place job over a motion port | Verified, offline (2026-12-06) — injected port, no motion authority of its own; every command still passes arbiter/lease/limits/latch | `jcheng_system_core/jobs.py`; `tests/test_jobs.py` |
+| OCU-E1 fault injection and soak | Verified, offline/mock (2026-12-06) — 14/14 fault cases, 500-cycle soak 520/520, no fd/thread growth; six pre-existing gaps recorded, unchanged | `tests/test_ocu_faults.py`; `scripts/ocu_fault_matrix.py`; `docs/ocu/E1-FAULT-INJECTION.md`; `evidence/20261206_ocu_faults/`; no DDS/device/hardware e-stop |
+| JCR-MMR-002 naming in AR5 docs/evidence | Complete, documentation only (2026-12-07) — docs, evidence, URDF provenance and execution-identity module; no behaviour change | #161 |
 | D19 identity, R5 masks, R6 CAN health, R8 refill | Complete, offline/mock (2026-12-02) | `tests/test_execution_identity.py`, `test_observation_mask.py`, `test_can_health.py`, `test_refill*.py`; no runtime wiring |
 | ROKAE D16/D41 impedance and RT backend | Offline/read-only, gated (2026-12-02) — profile guard, start plan/executor, sink seam, RT backend behind `JCHENG_ENABLE_ROKAE_RT`; 1 s field hold only | `docs/IMPEDANCE-PLAN.md`, `IMPEDANCE-EXECUTOR.md`, `IMPEDANCE-GUARD.md`, `ROKAE-IMPEDANCE-SINK.md`, `ROKAE-RT-BACKEND.md` |
 | R38 small-range calibration | Partially verified (2026-11-29) | j2 ±2°, j3 ∓2°, j4 ±2° tracked 1:1, settle 0.003–0.084°; extremes/velocity/gripper unmeasured; `deploy/piper-cell/evidence/20261129_r38_calibration/` |

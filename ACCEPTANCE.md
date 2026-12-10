@@ -1,7 +1,8 @@
 # Acceptance report — jcheng-system
 
-> Status: **inconclusive** as of 2026-12-06 for the v0.3.0 evidence set (on
-> `jcheng-interfaces` v0.8.0).
+> Status: **inconclusive** as of 2026-12-10 for the v0.3.0 evidence set. The
+> dated L5 evidence was produced on `jcheng-interfaces` v0.8.0; main now pins
+> v0.9.0 and no L5 session has been run on v0.9.0.
 > Operator: JerichoCheng. Reviewer: pending.
 > Scope: M3 mock stack, M4 read-only integration, M5.1 mock transport,
 > M5.2 supervised hardware motion, M6 offline replay/plan-only, the real MoveIt
@@ -38,6 +39,18 @@
 
 Main now pins `jcheng-interfaces` v0.9.0 (`sha256:e2688e93…`) in [configs/contract.yaml](configs/contract.yaml) ([#162](https://github.com/JCHENG-Robotics/jcheng-system/pull/162), 2026-12-07). The repository CI passed on the updated main commit. The dated evidence below retains its original contract version and scope. RSH Generation-1 hardening merged in [#159](https://github.com/JCHENG-Robotics/jcheng-system/pull/159). Its [acceptance evidence](docs/RSH-20261206-G1-REPORT.md) is offline.
 
+## Main branch (2026-12-10)
+
+The 2026-12-06/07 window adds offline-only evidence; nothing here is L5.
+Contact-tolerant probe moves report `BLOCKED` at the measured pose inside a
+configured deviation window and keep the `UNKNOWN` latch otherwise (#156); the
+ROS-free pick-and-place job runs over an injected motion port with no motion
+authority of its own (#156); the OCU-E1 matrix passes 14/14 fault cases and a
+500-cycle soak completes 520/520 with no fd or thread growth (#158); the
+`JCR-MMR-002` rename is documentation only (#161). The offline suite is 686
+passed (2026-12-10). Real-robot safety remains **not verified**; the RSH report
+records that its cross-repository identity check ran pre-merge.
+
 ## 1. Acceptance layers
 
 | Level | Name | Environment | Hardware |
@@ -57,7 +70,7 @@ Main now pins `jcheng-interfaces` v0.9.0 (`sha256:e2688e93…`) in [configs/cont
 | M3 pytest | L1 | pass — 16 tests | CI `m3-mock` |
 | Gateway WebSocket `/v1/ws/state` | L2 | pass — 6 tests (mock + read-only gateways, auth, upgrade, ping) | `tests/test_gateway_ws.py` |
 | M4 offline pytest | L1 | pass — 28 tests (27 pass, 1 conditional skip) | CI `m4-readonly` |
-| Full offline pytest suite | L1 | pass — 634 tests (local run 2026-12-06) | `tests/`; `python3 -m pytest -q` |
+| Full offline pytest suite | L1 | pass — 686 tests (local run 2026-12-10) | `tests/`; `python3 -m pytest -q` |
 | ROS transport pytest suite | L1–L2 | pass — 28 passed, 2 skipped (local Jazzy, 2026-11-30; interfaces v0.5.0 built) | `tests_ros/`; `python3 -m pytest -q tests_ros` |
 | M4 read-only probe | L2 | pass — `writes=0`, measured samples > 0 | `e2e/reports/m4-readonly.json` |
 | M4 hardware read-only | L5 | pass — 30 min, 1799/1799 `measured`, `writes=0` | `jcheng-manipulation/docs/ecosystem/evidence/m4-readonly-20261123/` |
@@ -298,6 +311,28 @@ Main now pins `jcheng-interfaces` v0.9.0 (`sha256:e2688e93…`) in [configs/cont
   (`e2e/reports/20261201_piper_lease_loss_hold/`).
 - **ROKAE xCore:** read-only joint state was read on both AR5 controllers; no
   power or motion. The AR5 dual-arm profile is a description only.
+
+### Offline additions 2026-12-06/07 (L1–L2)
+
+- **Contact-tolerant probe / classified `BLOCKED`:** inside a configured
+  `contact_max_deg` window a blocked `contact_tolerant` move reports `BLOCKED`
+  with the measured pose and holds there without a stop latch; with the window
+  disabled it still latches `UNKNOWN`, and no measured state fails closed.
+  Covered by `tests/test_piper_executor.py`. Not run on hardware.
+- **ROS-free pick-and-place job:** `jcheng_system_core/jobs.py` drives the
+  proven sequence over an injected port; `tests/test_jobs.py` uses a fake port
+  and no device or DDS. The job holds no motion authority of its own.
+- **OCU-E1 fault matrix and soak:** 14/14 fault cases pass on the in-process
+  `MockStack`; the 500-cycle soak completed 520/520 with no fd or thread
+  growth. Six pre-existing safety gaps are recorded and unchanged
+  (`docs/ocu/E1-FAULT-INJECTION.md`, `evidence/20261206_ocu_faults/`). No DDS,
+  device, hardware e-stop or new motion path; the software latch is not an
+  emergency stop.
+- **RSH Generation-1:** merged in #159 with offline regression coverage
+  (`tests/test_rsh0*.py`, `scripts/rsh_safety_regression.py`). The hardware
+  safety-feedback interface is unconnected and real-robot safety is unverified.
+- **Naming:** the `JCR-MMR-002` rename in docs, evidence and URDF provenance
+  comments is documentation only.
 
 ## 4. Not verified
 
