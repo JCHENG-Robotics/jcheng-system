@@ -69,6 +69,16 @@ JCHENG Robotics 的特权运行时与系统集成点。
 
 主线已在 [configs/contract.yaml](configs/contract.yaml) 中固定 `jcheng-interfaces` v0.9.0（`sha256:e2688e93…`，2026-12-07，[#162](https://github.com/JCHENG-Robotics/jcheng-system/pull/162)）。 RSH 第一代加固已合并，[验收证据](docs/RSH-20261206-G1-REPORT.md)仅覆盖离线验证。
 
+## 主线进展（2026-12-10）
+
+2026-12-06/07 窗口新增三项离线能力，均只经过 mock/单元测试，未运行 DDS、设备、CAN、串口、servo 或实机运动：
+
+- **接触容差探测与分类 `BLOCKED`**（[#156](https://github.com/JCHENG-Robotics/jcheng-system/pull/156)，2026-12-06）：`MotionCommand.contact_tolerant` 与 `PiperTrajectoryExecutor` 的 `contact_max_deg` 窗口（0 表示禁用，经 `PiperStack.build` 与网关节点参数透传）把窗口内被阻挡的小幅探测动作判为 `BLOCKED` 并保持测得位姿，不锁存停止；窗口外或没有测得状态时仍锁存 `UNKNOWN`（fail-closed）。`grasp_mve._soft_seat` 现为插入循环（0.5 mm 步进、接触后回退 1 mm、±2..6 mm 螺旋、5 次接触后 `INSERT_BLOCKED` 且托盘仍夹持）。这是从偏差中止读取的接触感知顺从，不是力矩控制；无实机运行。
+- **基于运动端口的 ROS 无关抓取放置作业**（[#156](https://github.com/JCHENG-Robotics/jcheng-system/pull/156)，2026-12-06）：`jcheng_system_core.jobs` 在核心层通过注入端口表达已验证的 `grasp_mve --stage run` 序列（预置、下降、闭合、闭合位移门、探测、抬升、放置悬停、预插入、接触感知插入、释放/回退）。网关提供 planner + arbiter，测试使用 fake；每条命令仍经 arbiter、租约、限幅与停止锁存，模块不新增运动权限，也不接触设备。
+- **OCU-E1 故障注入与浸泡**（[#158](https://github.com/JCHENG-Robotics/jcheng-system/pull/158)，2026-12-06）：`jcheng_system_core.faults` 在进程内 `MockStack` 上运行 14 个故障用例（授权、过期状态、重复/乱序输入、延迟、断连、后端错误、非法状态转换、运动冲突、并发启动、取消、急停、重启、异常权限）以及带内存/fd/线程检查的 500 周期浸泡。14/14 用例通过，浸泡完成 520/520，fd 与线程数无增长。报告记录六个既有安全缺口，但未改变其语义。证据：`evidence/20261206_ocu_faults/`。
+
+同窗口还包括 `docs/ocu/E1-FAULT-INJECTION.md`、AR5 文档/证据/URDF 来源注释与执行身份模块的 `JCR-MMR-002` 命名重命名（[#161](https://github.com/JCHENG-Robotics/jcheng-system/pull/161)，仅命名，无行为变化），以及 2026-12-07 说明中已列出的 RSH 第一代加固（[#159](https://github.com/JCHENG-Robotics/jcheng-system/pull/159)）。离线测试为 686 passed（2026-12-10 本地运行）。实机安全、物理停止延迟与所有运动结论仍未验证；RSH 报告本身仍写明其集成检查在合并前完成，且实机安全为**未验证**。
+
 ## 1. 当前交付
 
 | 包 | 作用 |
@@ -197,7 +207,7 @@ source /opt/ros/jazzy/setup.bash
 colcon build --base-paths ros2_ws/src
 source install/setup.bash
 
-# 634 项离线测试（核心、场景、只读、vendor、PiPER mock、SERVO、streaming）
+# 686 项离线测试（核心、场景、只读、vendor、PiPER mock、SERVO、streaming、jobs、OCU 故障、RSH）
 python3 -m pytest -q
 
 # ROS 传输测试（需要已构建的 interfaces v0.9.0 与 ROS 环境）：
