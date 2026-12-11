@@ -68,7 +68,69 @@ def interfaces_range_contains(spec: str, version: str) -> bool:
     return True
 
 
-def _module_entry_errors(name: str, entry: object, locked_version: str) -> list[str]:
+def clauses_valid(spec: str) -> bool:
+    """Return True when every comma-separated clause is a parsed comparison."""
+    clauses = [clause.strip() for clause in spec.split(",") if clause.strip()]
+    if not clauses:
+        return False
+    for clause in clauses:
+        if not any(
+            clause.startswith(operator)
+            and _parse_version(clause[len(operator):]) is not None
+            for operator in (">=", "<=", "==", ">", "<")
+        ):
+            return False
+    return True
+
+
+def _waiver_errors(name: str, waiver: object, as_of: str | None = None) -> list[str]:
+    """Validate an explicit interfaces waiver.
+
+    A waiver records that a module is intentionally pinned behind the lock's
+    interfaces version and does not consume a changed interface. It is never a
+    silent bypass: it must carry a reason, scope, evidence reference, an
+    ``owner`` field (null records "unassigned"), a review condition and an
+    expiry condition. The entry must still record the module's real
+    ``interfaces`` range and ``contract_hash`` so the pin stays truthful.
+    """
+    if not isinstance(waiver, dict):
+        return [f"module {name}: interfaces_waiver must be a mapping"]
+    errors: list[str] = []
+    for key in ("reason", "scope", "evidence", "review_condition", "expiry_condition"):
+        raw = waiver.get(key)
+        # Reject null/non-string before coercion: str(None) == "None" would
+        # otherwise make an all-null waiver look populated.
+        if not isinstance(raw, str) or not raw.strip():
+            errors.append(f"module {name}: interfaces_waiver.{key} must be non-empty")
+    if "owner" not in waiver:
+        errors.append(
+            f"module {name}: interfaces_waiver.owner must be present (null if unassigned)"
+        )
+    expiry = waiver.get("expiry_condition")
+    expiry = expiry.strip() if isinstance(expiry, str) else ""
+    if expiry and as_of:
+        try:
+            from datetime import date as _date
+
+            limit = _date.fromisoformat(expiry)
+            if _date.fromisoformat(as_of) > limit:
+                errors.append(
+                    f"module {name}: interfaces_waiver expired on {expiry} (as_of {as_of})"
+                )
+        except ValueError:
+            # A non-date expiry condition is allowed but cannot be auto-checked.
+            pass
+    return errors
+
+
+def _module_entry_errors(
+    name: str,
+    entry: object,
+    locked_version: str,
+    *,
+    require_containment: bool = True,
+    as_of: str | None = None,
+) -> list[str]:
     if name in ("jcheng-interfaces", "jcheng-system"):
         return [f"module {name}: L0/L1/L2 repositories belong in repos, not modules"]
     if not isinstance(entry, dict):
@@ -81,7 +143,19 @@ def _module_entry_errors(name: str, entry: object, locked_version: str) -> list[
     if _parse_version(version) is None:
         errors.append(f"module {name}: version {version!r} is not a dotted version")
     spec = str(entry.get("interfaces", ""))
-    if not interfaces_range_contains(spec, locked_version):
+    if not clauses_valid(spec):
+        errors.append(f"module {name}: interfaces {spec!r} is not a valid range")
+    waiver = entry.get("interfaces_waiver")
+    if waiver is not None:
+        errors.extend(_waiver_errors(name, waiver, as_of=as_of))
+        # A waived module must record a concrete contract hash for its real
+        # pin; otherwise the waiver hides an unverifiable dependency.
+        contract_hash = str(entry.get("contract_hash", ""))
+        if not contract_hash.startswith("sha256:"):
+            errors.append(
+                f"module {name}: waived entry must record contract_hash (sha256:...)"
+            )
+    elif require_containment and not interfaces_range_contains(spec, locked_version):
         errors.append(
             f"module {name}: interfaces {spec!r} does not include {locked_version}"
         )
@@ -147,13 +221,29 @@ def _module_checkout_errors(
     contract = manifest.get("contract") if isinstance(manifest, dict) else None
     if not isinstance(contract, dict):
         return errors
+    waived = entry.get("interfaces_waiver") is not None
     declared_hash = contract.get("contract_hash")
-    if declared_hash is not None and str(declared_hash) != locked_hash:
+    if waived:
+        # For a waived module the authoritative hash is the entry's own
+        # contract_hash; the lock-wide hash does not apply to its pin.
+        expected_hash = str(entry.get("contract_hash", ""))
+        if expected_hash and declared_hash is not None and str(declared_hash) != expected_hash:
+            errors.append(
+                f"module {name}: contract_hash {declared_hash} != lock {expected_hash}"
+            )
+    elif declared_hash is not None and str(declared_hash) != locked_hash:
         errors.append(
             f"module {name}: contract_hash {declared_hash} != lock {locked_hash}"
         )
     declared_spec = contract.get("interfaces")
-    if declared_spec is not None and not interfaces_range_contains(
+    if waived:
+        entry_spec = str(entry.get("interfaces", ""))
+        if entry_spec and declared_spec is not None and str(declared_spec) != entry_spec:
+            errors.append(
+                f"module {name}: declared interfaces {declared_spec!r} != "
+                f"lock entry {entry_spec!r}"
+            )
+    elif declared_spec is not None and not interfaces_range_contains(
         str(declared_spec), locked_version
     ):
         errors.append(
@@ -180,9 +270,19 @@ def verify(
     require_evidence: bool = False,
     interfaces_root: str | Path | None = None,
     module_root: str | Path | None = None,
+    as_of: str | None = None,
 ) -> list[str]:
     root = Path(root)
     errors: list[str] = []
+    if as_of:
+        # An invalid date must not silently disable waiver expiry checks.
+        try:
+            from datetime import date as _date
+
+            _date.fromisoformat(as_of)
+        except ValueError:
+            errors.append(f"invalid --as-of date: {as_of!r}")
+            as_of = None
     lock_path = root / "locks" / "ecosystem.lock.yaml"
     if not lock_path.is_file():
         return [f"missing lockfile: {lock_path}"]
@@ -235,7 +335,7 @@ def verify(
         errors.append("lockfile: modules must be a mapping")
     else:
         for name, entry in modules.items():
-            errors.extend(_module_entry_errors(str(name), entry, expected["version"]))
+            errors.extend(_module_entry_errors(str(name), entry, expected["version"], as_of=as_of))
         if module_root:
             module_root_path = Path(module_root)
             for name, entry in modules.items():
@@ -319,6 +419,11 @@ def main() -> int:
         default=None,
         help="workspace root with one checkout per locked module (e.g. the parent of the jcheng-* repos)",
     )
+    parser.add_argument(
+        "--as-of",
+        default=None,
+        help="ISO date used to evaluate waiver expiry (default: do not check expiry)",
+    )
     args = parser.parse_args()
     errors = verify(
         args.root,
@@ -326,6 +431,7 @@ def main() -> int:
         require_evidence=args.require_evidence,
         interfaces_root=args.interfaces_root,
         module_root=args.module_root,
+        as_of=args.as_of,
     )
     if errors:
         print("LOCK CHECK FAILED", file=sys.stderr)
