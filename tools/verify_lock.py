@@ -83,22 +83,40 @@ def clauses_valid(spec: str) -> bool:
     return True
 
 
-def _waiver_errors(name: str, waiver: object) -> list[str]:
+def _waiver_errors(name: str, waiver: object, as_of: str | None = None) -> list[str]:
     """Validate an explicit interfaces waiver.
 
     A waiver records that a module is intentionally pinned behind the lock's
     interfaces version and does not consume a changed interface. It is never a
-    silent bypass: it must carry a non-empty reason and scope, and the entry
-    must still record the module's real ``interfaces`` range and
-    ``contract_hash`` so the pin stays truthful and auditable.
+    silent bypass: it must carry a reason, scope, evidence reference, an
+    ``owner`` field (null records "unassigned"), a review condition and an
+    expiry condition. The entry must still record the module's real
+    ``interfaces`` range and ``contract_hash`` so the pin stays truthful.
     """
     if not isinstance(waiver, dict):
         return [f"module {name}: interfaces_waiver must be a mapping"]
     errors: list[str] = []
-    for key in ("reason", "scope"):
+    for key in ("reason", "scope", "evidence", "review_condition", "expiry_condition"):
         value = str(waiver.get(key, "")).strip()
         if not value:
             errors.append(f"module {name}: interfaces_waiver.{key} must be non-empty")
+    if "owner" not in waiver:
+        errors.append(
+            f"module {name}: interfaces_waiver.owner must be present (null if unassigned)"
+        )
+    expiry = str(waiver.get("expiry_condition", "")).strip()
+    if expiry and as_of:
+        try:
+            from datetime import date as _date
+
+            limit = _date.fromisoformat(expiry)
+            if _date.fromisoformat(as_of) > limit:
+                errors.append(
+                    f"module {name}: interfaces_waiver expired on {expiry} (as_of {as_of})"
+                )
+        except ValueError:
+            # A non-date expiry condition is allowed but cannot be auto-checked.
+            pass
     return errors
 
 
@@ -108,6 +126,7 @@ def _module_entry_errors(
     locked_version: str,
     *,
     require_containment: bool = True,
+    as_of: str | None = None,
 ) -> list[str]:
     if name in ("jcheng-interfaces", "jcheng-system"):
         return [f"module {name}: L0/L1/L2 repositories belong in repos, not modules"]
@@ -125,7 +144,7 @@ def _module_entry_errors(
         errors.append(f"module {name}: interfaces {spec!r} is not a valid range")
     waiver = entry.get("interfaces_waiver")
     if waiver is not None:
-        errors.extend(_waiver_errors(name, waiver))
+        errors.extend(_waiver_errors(name, waiver, as_of=as_of))
         # A waived module must record a concrete contract hash for its real
         # pin; otherwise the waiver hides an unverifiable dependency.
         contract_hash = str(entry.get("contract_hash", ""))
@@ -248,6 +267,7 @@ def verify(
     require_evidence: bool = False,
     interfaces_root: str | Path | None = None,
     module_root: str | Path | None = None,
+    as_of: str | None = None,
 ) -> list[str]:
     root = Path(root)
     errors: list[str] = []
@@ -303,7 +323,7 @@ def verify(
         errors.append("lockfile: modules must be a mapping")
     else:
         for name, entry in modules.items():
-            errors.extend(_module_entry_errors(str(name), entry, expected["version"]))
+            errors.extend(_module_entry_errors(str(name), entry, expected["version"], as_of=as_of))
         if module_root:
             module_root_path = Path(module_root)
             for name, entry in modules.items():
@@ -387,6 +407,11 @@ def main() -> int:
         default=None,
         help="workspace root with one checkout per locked module (e.g. the parent of the jcheng-* repos)",
     )
+    parser.add_argument(
+        "--as-of",
+        default=None,
+        help="ISO date used to evaluate waiver expiry (default: do not check expiry)",
+    )
     args = parser.parse_args()
     errors = verify(
         args.root,
@@ -394,6 +419,7 @@ def main() -> int:
         require_evidence=args.require_evidence,
         interfaces_root=args.interfaces_root,
         module_root=args.module_root,
+        as_of=args.as_of,
     )
     if errors:
         print("LOCK CHECK FAILED", file=sys.stderr)

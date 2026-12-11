@@ -44,7 +44,10 @@ modules:
       reason: "intent-only capability; imports no v0.9.0-changed message"
       scope: "base intent/odometry; no interfaces IDL consumer"
       target_interfaces: "0.9.0"
-      owner_approval_ref: null
+      evidence: "jcheng-mobile/capability.yaml contract_hash bbaf1edc; no interfaces IDL import"
+      owner: null
+      review_condition: "re-evaluate when mobile imports a v0.9-changed message or moves off 0.8"
+      expiry_condition: "2027-06-30"
 # Legacy robot pin: the ArmPi Ultra platform is frozen and its Humble runtime is
 # not a supported target. The profile pin is retained as evidence; active
 # capability development targets Jazzy (see toolchain above).

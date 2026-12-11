@@ -132,7 +132,14 @@ def test_module_checkout_rejects_system_api_mismatch(tmp_path: Path) -> None:
 # when it consumes no changed message. The waiver must be explicit, carry a
 # reason and scope, and record the module's real contract hash and range.
 
-WAIVER = {"reason": "intent-only; imports no changed message", "scope": "base intent"}
+WAIVER = {
+    "reason": "intent-only; imports no changed message",
+    "scope": "base intent",
+    "evidence": "capability contract_hash; no IDL import",
+    "owner": None,
+    "review_condition": "re-evaluate on any v0.9 message import",
+    "expiry_condition": "2027-06-30",
+}
 
 
 def test_waived_module_entry_allows_behind_pin() -> None:
@@ -213,3 +220,55 @@ def test_waived_checkout_rejects_declared_hash_mismatch(tmp_path: Path) -> None:
         "0.1.0",
     )
     assert any("contract_hash" in error for error in errors)
+
+
+def test_waiver_requires_evidence_owner_review_and_expiry() -> None:
+    errors = _module_entry_errors(
+        "jcheng-mobile",
+        {
+            "version": "0.2.0",
+            "commit": "a" * 40,
+            "interfaces": ">=0.2,<0.3",
+            "contract_hash": HASH,
+            "interfaces_waiver": {"reason": "r", "scope": "s"},
+        },
+        "0.3.0",
+        as_of="2026-12-11",
+    )
+    assert any("evidence" in error for error in errors)
+    assert any("owner" in error for error in errors)
+    assert any("review_condition" in error for error in errors)
+    assert any("expiry_condition" in error for error in errors)
+
+
+def test_expired_waiver_is_rejected() -> None:
+    waiver = dict(WAIVER, expiry_condition="2026-01-01")
+    errors = _module_entry_errors(
+        "jcheng-mobile",
+        {
+            "version": "0.2.0",
+            "commit": "a" * 40,
+            "interfaces": ">=0.2,<0.3",
+            "contract_hash": HASH,
+            "interfaces_waiver": waiver,
+        },
+        "0.3.0",
+        as_of="2026-12-11",
+    )
+    assert any("expired" in error for error in errors)
+
+
+def test_unexpired_waiver_passes_as_of() -> None:
+    errors = _module_entry_errors(
+        "jcheng-mobile",
+        {
+            "version": "0.2.0",
+            "commit": "a" * 40,
+            "interfaces": ">=0.2,<0.3",
+            "contract_hash": HASH,
+            "interfaces_waiver": WAIVER,
+        },
+        "0.3.0",
+        as_of="2026-12-11",
+    )
+    assert errors == []
