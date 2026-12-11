@@ -97,14 +97,17 @@ def _waiver_errors(name: str, waiver: object, as_of: str | None = None) -> list[
         return [f"module {name}: interfaces_waiver must be a mapping"]
     errors: list[str] = []
     for key in ("reason", "scope", "evidence", "review_condition", "expiry_condition"):
-        value = str(waiver.get(key, "")).strip()
-        if not value:
+        raw = waiver.get(key)
+        # Reject null/non-string before coercion: str(None) == "None" would
+        # otherwise make an all-null waiver look populated.
+        if not isinstance(raw, str) or not raw.strip():
             errors.append(f"module {name}: interfaces_waiver.{key} must be non-empty")
     if "owner" not in waiver:
         errors.append(
             f"module {name}: interfaces_waiver.owner must be present (null if unassigned)"
         )
-    expiry = str(waiver.get("expiry_condition", "")).strip()
+    expiry = waiver.get("expiry_condition")
+    expiry = expiry.strip() if isinstance(expiry, str) else ""
     if expiry and as_of:
         try:
             from datetime import date as _date

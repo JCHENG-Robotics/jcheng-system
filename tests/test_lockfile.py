@@ -272,3 +272,23 @@ def test_unexpired_waiver_passes_as_of() -> None:
         as_of="2026-12-11",
     )
     assert errors == []
+
+
+def test_null_waiver_fields_are_rejected() -> None:
+    errors = _module_entry_errors(
+        "jcheng-mobile",
+        {
+            "version": "0.2.0",
+            "commit": "a" * 40,
+            "interfaces": ">=0.2,<0.3",
+            "contract_hash": HASH,
+            "interfaces_waiver": {
+                "reason": None, "scope": None, "evidence": None,
+                "owner": None, "review_condition": None, "expiry_condition": None,
+            },
+        },
+        "0.3.0",
+        as_of="2026-12-11",
+    )
+    for key in ("reason", "scope", "evidence", "review_condition", "expiry_condition"):
+        assert any(f"interfaces_waiver.{key}" in error for error in errors)
