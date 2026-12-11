@@ -125,3 +125,91 @@ def test_module_checkout_rejects_system_api_mismatch(tmp_path: Path) -> None:
         "0.2.0",
     )
     assert any("system_api" in error for error in errors)
+
+
+# --- interfaces waivers -----------------------------------------------------
+# A module may be intentionally pinned behind the lock's interfaces version
+# when it consumes no changed message. The waiver must be explicit, carry a
+# reason and scope, and record the module's real contract hash and range.
+
+WAIVER = {"reason": "intent-only; imports no changed message", "scope": "base intent"}
+
+
+def test_waived_module_entry_allows_behind_pin() -> None:
+    errors = _module_entry_errors(
+        "jcheng-mobile",
+        {
+            "version": "0.2.0",
+            "commit": "a" * 40,
+            "interfaces": ">=0.2,<0.3",
+            "contract_hash": HASH,
+            "interfaces_waiver": WAIVER,
+        },
+        "0.3.0",
+    )
+    assert errors == []
+
+
+def test_waiver_requires_reason_and_contract_hash() -> None:
+    errors = _module_entry_errors(
+        "jcheng-mobile",
+        {
+            "version": "0.2.0",
+            "commit": "a" * 40,
+            "interfaces": ">=0.2,<0.3",
+            "interfaces_waiver": {"reason": "", "scope": ""},
+        },
+        "0.3.0",
+    )
+    assert any("interfaces_waiver.reason" in error for error in errors)
+    assert any("interfaces_waiver.scope" in error for error in errors)
+    assert any("contract_hash" in error for error in errors)
+
+
+def test_unwaived_module_entry_still_requires_containment() -> None:
+    errors = _module_entry_errors(
+        "jcheng-mobile",
+        {"version": "0.2.0", "commit": "a" * 40, "interfaces": ">=0.2,<0.3"},
+        "0.3.0",
+    )
+    assert any("does not include 0.3.0" in error for error in errors)
+
+
+def test_waived_checkout_matches_declared_pin(tmp_path: Path) -> None:
+    path, commit = _make_module_repo(tmp_path)
+    # Locked interfaces version is 0.3.0, but the pinned module declares
+    # >=0.2,<0.3. With a waiver the entry's own contract_hash is authoritative.
+    errors = _module_checkout_errors(
+        "jcheng-fake",
+        {
+            "version": "0.1.0",
+            "commit": commit,
+            "interfaces": ">=0.2,<0.3",
+            "contract_hash": HASH,
+            "interfaces_waiver": WAIVER,
+        },
+        path,
+        "sha256:" + "0" * 64,
+        "0.3.0",
+        "0.1.0",
+    )
+    assert errors == []
+
+
+def test_waived_checkout_rejects_declared_hash_mismatch(tmp_path: Path) -> None:
+    path, commit = _make_module_repo(tmp_path, contract_hash="sha256:" + "b" * 64)
+    errors = _module_checkout_errors(
+        "jcheng-fake",
+        {
+            "version": "0.1.0",
+            "commit": commit,
+            "interfaces": ">=0.2,<0.3",
+            "contract_hash": HASH,
+            "interfaces_waiver": WAIVER,
+        },
+        path,
+        "sha256:" + "0" * 64,
+        "0.3.0",
+        "0.1.0",
+    )
+    assert any("contract_hash" in error for error in errors)

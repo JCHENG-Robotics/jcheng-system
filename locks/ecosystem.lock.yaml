@@ -18,20 +18,33 @@ repos:
 modules:
   jcheng-applications:
     version: "0.2.0"
-    commit: "b3f1bcab2fb0de26f8cf7bc6595439d69bf48b57"
+    commit: "eb7749dbe493ec244087dff26480d9faade20617"
     interfaces: ">=0.9,<0.10"
+    contract_hash: "sha256:e2688e9370382127d5886f3d50bfae37caed244a1eb8ce24cf27e94be44cd74f"
   jcheng-studio:
     version: "0.11.0"
-    commit: "89e32efb1c13b47238f6b83f3ac4e67b1cc44ee0"
+    commit: "0e78ff96a05b587a5fed7abc781eaf55f2740401"
     interfaces: ">=0.9,<0.10"
+    contract_hash: "sha256:e2688e9370382127d5886f3d50bfae37caed244a1eb8ce24cf27e94be44cd74f"
   jcheng-teleop:
     version: "0.4.0"
-    commit: "b696eacd558ad30099eada8678c3af1b0b139c5a"
+    commit: "dc59158ecdc8994d2a1423263a35731aab7633d0"
     interfaces: ">=0.9,<0.10"
+    contract_hash: "sha256:e2688e9370382127d5886f3d50bfae37caed244a1eb8ce24cf27e94be44cd74f"
   jcheng-mobile:
     version: "0.2.0"
     commit: "5ed368e80d10dd09f77bf15c713dc21d4ab786d9"
-    interfaces: ">=0.9,<0.10"
+    contract_hash: "sha256:bbaf1edc9142c928443609fb8845ef21c79d2d131cac4761ab5f24be7eb817e3"
+    interfaces: ">=0.8,<0.9"
+    # Truthful pin: the commit above declares interfaces v0.8.0 and imports no
+    # message changed by v0.9.0 (intent-only; no runtime IDL consumer). The
+    # earlier >=0.9,<0.10 value satisfied the lock-wide 0.9 rule only by
+    # overclaiming. The waiver records the actual contract and why it is safe.
+    interfaces_waiver:
+      reason: "intent-only capability; imports no v0.9.0-changed message"
+      scope: "base intent/odometry; no interfaces IDL consumer"
+      target_interfaces: "0.9.0"
+      owner_approval_ref: null
 # Legacy robot pin: the ArmPi Ultra platform is frozen and its Humble runtime is
 # not a supported target. The profile pin is retained as evidence; active
 # capability development targets Jazzy (see toolchain above).

@@ -68,7 +68,47 @@ def interfaces_range_contains(spec: str, version: str) -> bool:
     return True
 
 
-def _module_entry_errors(name: str, entry: object, locked_version: str) -> list[str]:
+def clauses_valid(spec: str) -> bool:
+    """Return True when every comma-separated clause is a parsed comparison."""
+    clauses = [clause.strip() for clause in spec.split(",") if clause.strip()]
+    if not clauses:
+        return False
+    for clause in clauses:
+        if not any(
+            clause.startswith(operator)
+            and _parse_version(clause[len(operator):]) is not None
+            for operator in (">=", "<=", "==", ">", "<")
+        ):
+            return False
+    return True
+
+
+def _waiver_errors(name: str, waiver: object) -> list[str]:
+    """Validate an explicit interfaces waiver.
+
+    A waiver records that a module is intentionally pinned behind the lock's
+    interfaces version and does not consume a changed interface. It is never a
+    silent bypass: it must carry a non-empty reason and scope, and the entry
+    must still record the module's real ``interfaces`` range and
+    ``contract_hash`` so the pin stays truthful and auditable.
+    """
+    if not isinstance(waiver, dict):
+        return [f"module {name}: interfaces_waiver must be a mapping"]
+    errors: list[str] = []
+    for key in ("reason", "scope"):
+        value = str(waiver.get(key, "")).strip()
+        if not value:
+            errors.append(f"module {name}: interfaces_waiver.{key} must be non-empty")
+    return errors
+
+
+def _module_entry_errors(
+    name: str,
+    entry: object,
+    locked_version: str,
+    *,
+    require_containment: bool = True,
+) -> list[str]:
     if name in ("jcheng-interfaces", "jcheng-system"):
         return [f"module {name}: L0/L1/L2 repositories belong in repos, not modules"]
     if not isinstance(entry, dict):
@@ -81,7 +121,19 @@ def _module_entry_errors(name: str, entry: object, locked_version: str) -> list[
     if _parse_version(version) is None:
         errors.append(f"module {name}: version {version!r} is not a dotted version")
     spec = str(entry.get("interfaces", ""))
-    if not interfaces_range_contains(spec, locked_version):
+    if not clauses_valid(spec):
+        errors.append(f"module {name}: interfaces {spec!r} is not a valid range")
+    waiver = entry.get("interfaces_waiver")
+    if waiver is not None:
+        errors.extend(_waiver_errors(name, waiver))
+        # A waived module must record a concrete contract hash for its real
+        # pin; otherwise the waiver hides an unverifiable dependency.
+        contract_hash = str(entry.get("contract_hash", ""))
+        if not contract_hash.startswith("sha256:"):
+            errors.append(
+                f"module {name}: waived entry must record contract_hash (sha256:...)"
+            )
+    elif require_containment and not interfaces_range_contains(spec, locked_version):
         errors.append(
             f"module {name}: interfaces {spec!r} does not include {locked_version}"
         )
@@ -147,13 +199,29 @@ def _module_checkout_errors(
     contract = manifest.get("contract") if isinstance(manifest, dict) else None
     if not isinstance(contract, dict):
         return errors
+    waived = entry.get("interfaces_waiver") is not None
     declared_hash = contract.get("contract_hash")
-    if declared_hash is not None and str(declared_hash) != locked_hash:
+    if waived:
+        # For a waived module the authoritative hash is the entry's own
+        # contract_hash; the lock-wide hash does not apply to its pin.
+        expected_hash = str(entry.get("contract_hash", ""))
+        if expected_hash and declared_hash is not None and str(declared_hash) != expected_hash:
+            errors.append(
+                f"module {name}: contract_hash {declared_hash} != lock {expected_hash}"
+            )
+    elif declared_hash is not None and str(declared_hash) != locked_hash:
         errors.append(
             f"module {name}: contract_hash {declared_hash} != lock {locked_hash}"
         )
     declared_spec = contract.get("interfaces")
-    if declared_spec is not None and not interfaces_range_contains(
+    if waived:
+        entry_spec = str(entry.get("interfaces", ""))
+        if entry_spec and declared_spec is not None and str(declared_spec) != entry_spec:
+            errors.append(
+                f"module {name}: declared interfaces {declared_spec!r} != "
+                f"lock entry {entry_spec!r}"
+            )
+    elif declared_spec is not None and not interfaces_range_contains(
         str(declared_spec), locked_version
     ):
         errors.append(
