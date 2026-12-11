@@ -144,6 +144,35 @@ naming only, no behaviour change), and the RSH Generation-1 hardening from
 remain unverified; the RSH report itself still says the integration check was
 run pre-merge and that real-robot safety is **not** verified.
 
+## Main branch (2026-12-11)
+
+The ESS close-out work ([#166](https://github.com/JCHENG-Robotics/jcheng-system/pull/166))
+reconciled the ecosystem lock and hardened the interfaces waiver. It is offline
+only: no DDS, device, CAN, serial, servo or hardware motion ran.
+
+- **Stale consumer pins reconciled** (`locks/ecosystem.lock.yaml`):
+  `jcheng-applications`, `jcheng-studio` and `jcheng-teleop` now pin 0.9-range
+  commits, and their lock entries declare `interfaces >=0.9,<0.10` with the
+  v0.9.0 contract hash
+  (`sha256:e2688e93…`). `jcheng-mobile` keeps its truthful `>=0.8,<0.9` pin and
+  `sha256:bbaf1edc…` hash under an explicit `interfaces_waiver` instead of
+  overclaiming 0.9; the waiver records the reason, scope, evidence, a null
+  (unassigned) owner, a review condition and a `2027-06-30` expiry.
+- **Waiver integrity enforced** (`tools/verify_lock.py`): a waived entry must
+  carry non-empty reason/scope/evidence/review-condition/expiry-condition
+  fields, a present `owner` (null allowed), a concrete `sha256:` contract hash
+  and valid range clauses. Null fields are rejected before coercion, and a
+  module checkout's declared hash/spec must match the entry. `--as-of
+  YYYY-MM-DD` evaluates waiver expiry, and an invalid date is an error rather
+  than a silent skip.
+- **Result**: 10 new lockfile tests; the full offline suite is 696 passed
+  (local run 2026-12-11); the repository gate is OK; `tools/verify_lock.py
+  --root .` prints `LOCK OK`.
+
+The ESS feature-maturity matrix stays advisory and this change promotes no
+feature. Real-robot safety, physical stop latency and every motion conclusion
+remain unverified.
+
 ## 1. Deliverables
 
 | Package | Role |
@@ -341,7 +370,7 @@ source /opt/ros/jazzy/setup.bash
 colcon build --base-paths ros2_ws/src
 source install/setup.bash
 
-# 686 offline tests (core, scenarios, read-only, vendor, PiPER mock, SERVO, streaming, jobs, OCU faults, RSH)
+# 696 offline tests (core, scenarios, read-only, vendor, PiPER mock, SERVO, streaming, jobs, OCU faults, RSH, lockfile)
 python3 -m pytest -q
 
 # ROS transport tests (needs a built interfaces v0.9.0 + ROS install):

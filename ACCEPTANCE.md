@@ -1,6 +1,6 @@
 # Acceptance report — jcheng-system
 
-> Status: **inconclusive** as of 2026-12-10 for the v0.3.0 evidence set. The
+> Status: **inconclusive** as of 2026-12-11 for the v0.3.0 evidence set. The
 > dated L5 evidence was produced on `jcheng-interfaces` v0.8.0; main now pins
 > v0.9.0 and no L5 session has been run on v0.9.0.
 > Operator: JerichoCheng. Reviewer: pending.
@@ -51,6 +51,22 @@ authority of its own (#156); the OCU-E1 matrix passes 14/14 fault cases and a
 passed (2026-12-10). Real-robot safety remains **not verified**; the RSH report
 records that its cross-repository identity check ran pre-merge.
 
+## Main branch (2026-12-11)
+
+The ESS close-out ([#166](https://github.com/JCHENG-Robotics/jcheng-system/pull/166))
+is offline/L0–L1 only. `locks/ecosystem.lock.yaml` now pins
+`jcheng-applications`, `jcheng-studio` and `jcheng-teleop` at 0.9-range
+commits, with the lock entries declaring `interfaces >=0.9,<0.10` and the v0.9.0
+hash, while `jcheng-mobile` keeps a
+truthful `>=0.8,<0.9` pin under an explicit `interfaces_waiver` (reason, scope,
+evidence, null owner, review condition, `2027-06-30` expiry). The verifier
+requires those fields, a concrete `sha256:` contract hash and valid ranges,
+rejects null fields before coercion, matches the checkout against the entry, and
+evaluates expiry with `--as-of` (invalid dates are errors). The full offline
+suite is **696 passed** (local run 2026-12-11), the repository gate is OK and the
+lock reports `LOCK OK`. The feature-maturity matrix stays advisory and no
+feature is promoted. Real-robot safety remains **not verified**.
+
 ## 1. Acceptance layers
 
 | Level | Name | Environment | Hardware |
@@ -70,7 +86,7 @@ records that its cross-repository identity check ran pre-merge.
 | M3 pytest | L1 | pass — 16 tests | CI `m3-mock` |
 | Gateway WebSocket `/v1/ws/state` | L2 | pass — 6 tests (mock + read-only gateways, auth, upgrade, ping) | `tests/test_gateway_ws.py` |
 | M4 offline pytest | L1 | pass — 28 tests (27 pass, 1 conditional skip) | CI `m4-readonly` |
-| Full offline pytest suite | L1 | pass — 686 tests (local run 2026-12-10) | `tests/`; `python3 -m pytest -q` |
+| Full offline pytest suite | L1 | pass — 696 tests (local run 2026-12-11) | `tests/`; `python3 -m pytest -q` |
 | ROS transport pytest suite | L1–L2 | pass — 28 passed, 2 skipped (local Jazzy, 2026-11-30; interfaces v0.5.0 built) | `tests_ros/`; `python3 -m pytest -q tests_ros` |
 | M4 read-only probe | L2 | pass — `writes=0`, measured samples > 0 | `e2e/reports/m4-readonly.json` |
 | M4 hardware read-only | L5 | pass — 30 min, 1799/1799 `measured`, `writes=0` | `jcheng-manipulation/docs/ecosystem/evidence/m4-readonly-20261123/` |
