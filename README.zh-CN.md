@@ -79,6 +79,29 @@ JCHENG Robotics 的特权运行时与系统集成点。
 
 同窗口还包括 `docs/ocu/E1-FAULT-INJECTION.md`、AR5 文档/证据/URDF 来源注释与执行身份模块的 `JCR-MMR-002` 命名重命名（[#161](https://github.com/JCHENG-Robotics/jcheng-system/pull/161)，仅命名，无行为变化），以及 2026-12-07 说明中已列出的 RSH 第一代加固（[#159](https://github.com/JCHENG-Robotics/jcheng-system/pull/159)）。离线测试为 686 passed（2026-12-10 本地运行）。实机安全、物理停止延迟与所有运动结论仍未验证；RSH 报告本身仍写明其集成检查在合并前完成，且实机安全为**未验证**。
 
+## 主线进展（2026-12-11）
+
+ESS 收尾工作（[#166](https://github.com/JCHENG-Robotics/jcheng-system/pull/166)）
+核对生态锁并强化接口豁免（waiver），仅离线执行：未运行 DDS、设备、CAN、串口、
+servo 或实机运动。
+
+- **核对陈旧消费者锁定**（`locks/ecosystem.lock.yaml`）：`jcheng-applications`、
+  `jcheng-studio` 与 `jcheng-teleop` 现锁定在 0.9 范围的提交上，锁条目声明
+  `interfaces >=0.9,<0.10` 并记录 v0.9.0 契约哈希（`sha256:e2688e93…`）。`jcheng-mobile` 保留其真实的
+  `>=0.8,<0.9` 固定与 `sha256:bbaf1edc…` 哈希，并通过显式 `interfaces_waiver`
+  说明原因、范围、证据、空（未指派）owner、复审条件与 `2027-06-30` 到期条件，
+  不再虚标 0.9。
+- **强制豁免完整性**（`tools/verify_lock.py`）：被豁免条目必须提供非空的
+  reason/scope/evidence/review/expiry 字段、存在的 `owner`（可为 null）、具体的
+  `sha256:` 契约哈希与合法版本范围；在强制转换前拒绝 null 字段，并要求模块检出
+  的声明哈希/范围与条目一致。`--as-of YYYY-MM-DD` 检查豁免到期，非法日期视为
+  错误而非静默跳过。
+- **结果**：新增 10 项 lockfile 测试；完整离线套件 696 passed（2026-12-11 本地
+  运行）；仓库门禁 OK；`tools/verify_lock.py --root .` 输出 `LOCK OK`。
+
+ESS 特性成熟度矩阵仍为参考性，本次未提升任何特性。实机安全、物理停止延迟与所有
+运动结论仍未验证。
+
 ## 1. 当前交付
 
 | 包 | 作用 |
@@ -207,7 +230,7 @@ source /opt/ros/jazzy/setup.bash
 colcon build --base-paths ros2_ws/src
 source install/setup.bash
 
-# 686 项离线测试（核心、场景、只读、vendor、PiPER mock、SERVO、streaming、jobs、OCU 故障、RSH）
+# 696 项离线测试（核心、场景、只读、vendor、PiPER mock、SERVO、streaming、jobs、OCU 故障、RSH、lockfile）
 python3 -m pytest -q
 
 # ROS 传输测试（需要已构建的 interfaces v0.9.0 与 ROS 环境）：
