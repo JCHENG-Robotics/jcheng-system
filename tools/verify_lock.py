@@ -274,6 +274,15 @@ def verify(
 ) -> list[str]:
     root = Path(root)
     errors: list[str] = []
+    if as_of:
+        # An invalid date must not silently disable waiver expiry checks.
+        try:
+            from datetime import date as _date
+
+            _date.fromisoformat(as_of)
+        except ValueError:
+            errors.append(f"invalid --as-of date: {as_of!r}")
+            as_of = None
     lock_path = root / "locks" / "ecosystem.lock.yaml"
     if not lock_path.is_file():
         return [f"missing lockfile: {lock_path}"]

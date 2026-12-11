@@ -292,3 +292,24 @@ def test_null_waiver_fields_are_rejected() -> None:
     )
     for key in ("reason", "scope", "evidence", "review_condition", "expiry_condition"):
         assert any(f"interfaces_waiver.{key}" in error for error in errors)
+
+
+def test_invalid_as_of_is_an_error(tmp_path: Path) -> None:
+    # Build a minimal lock that passes the entry checks, then use an invalid date.
+    root = tmp_path / "repo"
+    root.mkdir()
+    (root / "locks").mkdir()
+    (root / "configs").mkdir()
+    (root / "configs" / "robots").mkdir(parents=True)
+    (root / "locks" / "ecosystem.lock.yaml").write_text(
+        "schema_version: 1\nrelease: '2026.12.3'\nchannel: dev\n"
+        "toolchain: {}\nrepos: {jcheng-interfaces: {version: '0.9.0', tag: v0.9.0, commit: '" + "a"*40 + "', contract_hash: 'sha256:" + "b"*64 + "'}}\n"
+        "modules: {}\nrobot: {name: armpi_ultra, profile_version: '1.0.0', profile_sha256: ''}\n"
+        "verification: {}\n", encoding="utf-8")
+    (root / "configs" / "contract.yaml").write_text(
+        "interfaces: {version: '0.9.0', tag: v0.9.0, commit: '" + "a"*40 + "', contract: {contract_hash: 'sha256:" + "b"*64 + "'}}\n",
+        encoding="utf-8")
+    (root / "configs" / "robots" / "armpi_ultra").mkdir()
+    (root / "configs" / "robots" / "armpi_ultra" / "profile.yaml").write_text("x\n", encoding="utf-8")
+    errors = verify(root, as_of="2028-02-30")
+    assert any("invalid --as-of" in e for e in errors)
