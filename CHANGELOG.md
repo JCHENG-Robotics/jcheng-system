@@ -6,6 +6,22 @@ All notable changes to this project are documented here. Format based on
 
 ## [Unreleased]
 
+- **2026-12-11 — ESS lock reconciliation and waiver integrity**
+  ([#166](https://github.com/JCHENG-Robotics/jcheng-system/pull/166), offline
+  only; no DDS, device, CAN, serial, servo or hardware motion):
+  `locks/ecosystem.lock.yaml` pins `jcheng-applications`, `jcheng-studio` and
+  `jcheng-teleop` at commits that declare `interfaces >=0.9,<0.10` and records
+  their `sha256:e2688e93…` contract hash. `jcheng-mobile` keeps its truthful
+  `>=0.8,<0.9` pin and `sha256:bbaf1edc…` hash under an explicit
+  `interfaces_waiver` (reason, scope, evidence, null owner, review condition,
+  `2027-06-30` expiry) instead of overclaiming 0.9. `tools/verify_lock.py`
+  requires non-empty reason/scope/evidence/review/expiry fields, a present
+  `owner`, a concrete `sha256:` contract hash and valid range clauses; it
+  rejects null fields before coercion, matches a module checkout's declared
+  hash/spec to the entry, and evaluates waiver expiry with `--as-of`
+  `YYYY-MM-DD` (an invalid date is an error). Tests: 10 new lockfile tests;
+  full offline suite 696 passed; repository gate OK; `LOCK OK`.
+
 - Main now pins `jcheng-interfaces` v0.9.0 (`sha256:e2688e93…`) in [configs/contract.yaml](configs/contract.yaml) ([#162](https://github.com/JCHENG-Robotics/jcheng-system/pull/162), 2026-12-07).
 
 - Naming: the AR5 execution docs, evidence, URDF provenance comments and the

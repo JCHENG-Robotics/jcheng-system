@@ -71,6 +71,23 @@ physical stop latency, S7/S9 and every supervised-motion claim keep their
 earlier status. The RSH report still states that its cross-repository identity
 check ran pre-merge and that `REAL-ROBOT SAFETY VERIFIED = NO`.
 
+## Main branch (2026-12-11)
+
+ESS close-out ([#166](https://github.com/JCHENG-Robotics/jcheng-system/pull/166)),
+offline only: the ecosystem lock now pins `jcheng-applications`, `jcheng-studio`
+and `jcheng-teleop` at 0.9-range commits and records `interfaces >=0.9,<0.10`
+for them, and keeps
+`jcheng-mobile` behind at its truthful `>=0.8,<0.9` pin under an explicit
+`interfaces_waiver` instead of overclaiming 0.9. `tools/verify_lock.py` now
+requires a waived entry to carry reason, scope, evidence, review condition,
+expiry condition, a present owner and a concrete contract hash, rejects null
+fields before coercion, checks the checkout against the entry, and evaluates
+waiver expiry with `--as-of` (an invalid date is an error). The full offline
+suite is 696 passed (2026-12-11); the repository gate is OK and the lock reports
+`LOCK OK`. The feature-maturity matrix remains advisory; nothing is promoted and
+the hardware matrix is unchanged (real-robot safety, physical stop latency,
+S7/S9 and every supervised-motion claim keep their earlier status).
+
 ## Current state
 
 | Item | State | Evidence |
