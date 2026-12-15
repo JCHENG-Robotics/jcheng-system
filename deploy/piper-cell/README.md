@@ -132,7 +132,20 @@ follower-only PiPER stack. It is **not** part of the read-only CAN profile and
 is never enabled at boot.
 
 - Starts `DISARMED`; a motion needs an explicit arm, a lease and an
-  `Idempotency-Key`. `/v1/motion/execute` accepts `JOINT_TRAJECTORY` only.
+  `Idempotency-Key`. The PiPER stack handles `JOINT_TRAJECTORY`,
+  `JOINT_STEP`, `GRIPPER` and `SERVO` subject to its configured gates.
+- For a single-axis `JOINT_STEP`, the absolute settle tolerance can exceed
+  the entire step. The executor also checks that the measured displacement
+  matches the requested displacement within 20% and that status and joint
+  samples postdate the last target write. A step that rounds to zero at bus
+  resolution is rejected before setup.
+- For single-axis steps up to 0.5°, the executor additionally requires an
+  unclamped start and fresh, unchanged gripper feedback. It checks for
+  reversal, overshoot beyond 20%, and drift over 0.1° in any other axis.
+  It does not repeat the target during settling. The [fake-bridge
+  tests](../../tests/test_piper_step_verification.py) cover ignored targets
+  and stale feedback. These checks do not establish physical joint limits,
+  collision clearance or hardware stopping performance.
 - The token is generated into `/etc/jcheng-piper/gateway.env` (0600). The unit
   runs as `ckw` with `HOME=/home/ckw` (rclpy needs a real log directory); the
   process is on domain 41 but joins no capability/vendor motion graph, and the

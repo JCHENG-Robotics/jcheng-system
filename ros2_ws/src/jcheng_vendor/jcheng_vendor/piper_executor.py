@@ -67,6 +67,62 @@ GRIPPER_KIND = "GRIPPER"
 GRIPPER_PROFILES = {"gripper"}
 
 
+@dataclass(frozen=True)
+class _StepFeedback:
+    """Compare a single-axis step to its measured start, in bus units.
+
+    The normal settle window can exceed the entire requested displacement.
+    For steps up to half a degree also require the other axes and the measured
+    gripper position to stay put. These checks can only veto completion.
+    """
+
+    start: tuple[int, ...]
+    axis: int
+    delta: int
+    gripper: float | None
+    max_age_s: float
+
+    @staticmethod
+    def grip(state: PiperChannelState, max_age_s: float) -> float | None:
+        stamp, grip = state.gripper_at, state.gripper
+        if (stamp is None or grip is None or not 0 <= time.monotonic() - stamp <= max_age_s
+                or not math.isfinite(grip.angle_deg) or grip.status_code & 0x3F):
+            return None
+        # Compare the same raw feedback field. Do not infer a physical stroke.
+        return grip.angle_deg
+
+    def violation(
+        self, state: PiperChannelState, measured: tuple[int, ...],
+        *, final_write: float | None = None,
+    ) -> str | None:
+        if state.status is None or state.status.ctrl_mode not in (
+            CTRL_MODE_STANDBY, CTRL_MODE_CAN
+        ):
+            return "step feedback lost standby/CAN mode"
+        moved = measured[self.axis] - self.start[self.axis]
+        if self.gripper is not None:
+            if self.grip(state, self.max_age_s) != self.gripper:
+                return "gripper changed or feedback unavailable during joint step"
+            if any(abs(value - self.start[i]) > 100
+                   for i, value in enumerate(measured) if i != self.axis):
+                return "unrequested joint drift during joint step"
+            if moved * self.delta < 0 or abs(moved) > abs(self.delta) + abs(self.delta) // 5:
+                return "joint step displacement reversed or overshot"
+        if final_write is not None:
+            oldest = state.oldest_required_at()
+            if oldest is None or oldest <= final_write:
+                return "joint or status feedback predates the last step write"
+            if self.gripper is not None and (
+                state.gripper_at is None or state.gripper_at <= final_write
+            ):
+                return "gripper feedback predates the last step write"
+            # Integer comparison keeps the 20% boundary exact at CAN resolution.
+            if 5 * abs(moved - self.delta) > abs(self.delta):
+                return (f"joint step displacement {moved} mdeg does not verify "
+                        f"the requested {self.delta} mdeg")
+        return None
+
+
 class _StopAbort(Exception):
     """Deferred terminal result raised by a stop-checked write helper.
 
@@ -198,7 +254,7 @@ class PiperTrajectoryExecutor:
         # exactly 0.50) as MOTION_OUTCOME_UNKNOWN, aborting every grasp
         # pre-position. The six-joint servo runs verify < 0.0005 rad
         # (0.03 deg), so 0.5 deg was not protecting anything the 3 cm
-        # grasp tolerance needs; 0.8 deg still catches a real stall.
+        # grasp tolerance needs. Small steps need an independent progress check.
         tolerance_deg: float = 0.8,
         settle_s: float = 0.5,
         max_commands_per_second: int = 5,
@@ -1232,6 +1288,26 @@ class PiperTrajectoryExecutor:
                     except Exception:
                         pass
 
+    def _step_feedback(
+        self, command: MotionCommand, state: PiperChannelState,
+        start: tuple[int, ...], clamped: tuple[int, ...],
+    ) -> _StepFeedback | None:
+        if command.kind != STEP_KIND or len(command.joint_names) != 1:
+            return None
+        axis = self.profile.joint_names.index(command.joint_names[0])
+        delta = self._rad_to_mdeg(command.target_positions[0]) - start[axis]
+        if not delta:
+            raise MotionRejected(ErrorCode.INVALID_COMMAND, "zero step at bus resolution")
+        age = self.safety.limits.state_timeout_s
+        grip = None
+        if abs(delta) <= 500:
+            if start != clamped:
+                raise MotionRejected(ErrorCode.START_STATE, "microstep requires an in-limit start")
+            grip = _StepFeedback.grip(state, age)
+            if grip is None:
+                raise MotionRejected(ErrorCode.STATE_STALE, "no reliable gripper feedback")
+        return _StepFeedback(start, axis, delta, grip, age)
+
     def _run(
         self, command: MotionCommand, now: float, report: ValidationReport
     ) -> MotionResult:
@@ -1252,16 +1328,15 @@ class PiperTrajectoryExecutor:
                 state,
                 report,
             )
-        previous = self._joint_mdeg(state)
+        start = previous = self._joint_mdeg(state)
         try:
             points = self._motion_points(command, state)
+            if command.kind in (STEP_KIND, SERVO_KIND):
+                previous = tuple(self._rad_to_mdeg(value) for value in points[0][0])
+            step = self._step_feedback(command, state, start, previous)
         except MotionRejected as exc:
+            self.safety.end_motion()
             return self._rejected(command, exc.code, exc.message, self._now())
-        if command.kind in (STEP_KIND, SERVO_KIND):
-            # Start from the clamped measured pose, not the raw out-of-envelope
-            # value, so the first outgoing frame and the interpolation agree
-            # with what the firmware will accept.
-            previous = tuple(self._rad_to_mdeg(value) for value in points[0][0])
         self._write_setup(command, "piper_enable_joints", self._now(now))
         self._write_setup(
             command,
@@ -1271,6 +1346,7 @@ class PiperTrajectoryExecutor:
         )
         self._write_target(command, previous, report, state)
 
+        last_write = time.monotonic()
         previous_time = 0.0
         period = 1.0 / self.rate_hz
         for positions, time_from_start in points[1:]:
@@ -1285,12 +1361,15 @@ class PiperTrajectoryExecutor:
                     for start, goal in zip(previous, target)
                 )
                 self._write_target(command, target_now, report)
+                last_write = time.monotonic()
                 try:
                     state = self._read()
                 except MotionRejected as exc:
                     return self._unknown(command, self._now(), str(exc), None, report)
                 self._update_safety(state, self._now())
                 measured = self._joint_mdeg(state)
+                if step is not None and (problem := step.violation(state, measured)):
+                    return self._unknown(command, self._now(), problem, state, report)
                 deviation = max(
                     abs(value - goal) / 1000.0
                     for value, goal in zip(measured, target_now)
@@ -1326,15 +1405,21 @@ class PiperTrajectoryExecutor:
 
         # Final bus-confirmed settle.
         deadline = time.monotonic() + self.settle_s + 0.5
-        state = self._read()
+        try:
+            state = self._read()
+        except MotionRejected as exc:
+            return self._unknown(command, self._now(), str(exc), None, report)
         if self._stop_pending():
             return self._aborted(command, self._now(), "software stop", report)
         deviation = max(
             abs(measured - goal) / 1000.0
             for measured, goal in zip(self._joint_mdeg(state), previous)
         )
-        while deviation > self.tolerance_deg and time.monotonic() < deadline:
+        # A guarded microstep is single-shot. Do not keep writing a missed target.
+        while (deviation > self.tolerance_deg and time.monotonic() < deadline
+               and (step is None or step.gripper is None)):
             self._write_target(command, previous, report, state)
+            last_write = time.monotonic()
             try:
                 state = self._read()
             except MotionRejected as exc:
@@ -1363,6 +1448,10 @@ class PiperTrajectoryExecutor:
                 state,
                 report,
             )
+        if step is not None:
+            problem = step.violation(state, self._joint_mdeg(state), final_write=last_write)
+            if problem:
+                return self._unknown(command, self._now(), problem, state, report)
         self._write_final_hold(command, report)
         self.safety.end_motion()
         return self._result(
