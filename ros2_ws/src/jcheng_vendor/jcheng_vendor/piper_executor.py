@@ -1200,6 +1200,15 @@ class PiperTrajectoryExecutor:
         idempotency_key = command.idempotency_key
         report: ValidationReport | None = None
         with self._active_lock:
+            # Retain the state used for admission before a new bus read
+            # replaces it. Each execution owns its reference, including when
+            # two callers race for the same idempotency key.
+            reference = None
+            if command.kind == STEP_KIND and len(command.joint_names or ()) == 1:
+                measured = self.safety.last_state
+                if measured is not None:
+                    reference = replace(measured, joint_names=list(measured.joint_names),
+                                        positions=list(measured.positions))
             report, rejected = self._admit_locked(
                 command, now, idempotency_key, payload_hash
             )
@@ -1210,7 +1219,7 @@ class PiperTrajectoryExecutor:
                 if command.kind == GRIPPER_KIND:
                     result = self._run_gripper(command, now, report)
                 else:
-                    result = self._run(command, now, report)
+                    result = self._run(command, now, report, reference)
             except _StopAbort as exc:
                 result = exc.action()
             except MotionRejected as exc:
@@ -1290,14 +1299,27 @@ class PiperTrajectoryExecutor:
 
     def _step_feedback(
         self, command: MotionCommand, state: PiperChannelState,
-        start: tuple[int, ...], clamped: tuple[int, ...],
+        start: tuple[int, ...], clamped: tuple[int, ...], reference: RobotState | None,
     ) -> _StepFeedback | None:
         if command.kind != STEP_KIND or len(command.joint_names) != 1:
             return None
         axis = self.profile.joint_names.index(command.joint_names[0])
-        delta = self._rad_to_mdeg(command.target_positions[0]) - start[axis]
+        if (reference is None or reference.joint_names != list(self.profile.joint_names)
+                or not all(math.isfinite(v) for v in reference.positions)):
+            raise MotionRejected(ErrorCode.START_STATE, "missing joint step reference")
+        anchor = tuple(self._rad_to_mdeg(x) for x in reference.positions)
+        target = self._rad_to_mdeg(command.target_positions[0])
+        if (len(anchor) != len(start)
+                or any(abs(a - b) > 100 for a, b in zip(anchor, start))):
+            raise MotionRejected(ErrorCode.START_STATE, "joint pose changed before step")
+        delta = target - start[axis]
+        planned = target - anchor[axis]
         if not delta:
             raise MotionRejected(ErrorCode.INVALID_COMMAND, "zero step at bus resolution")
+        # Never silently stretch the approved displacement or downgrade
+        # a microstep to a less restrictive step after an axis has drifted.
+        if abs(delta) > abs(planned) or 5 * abs(delta - planned) > abs(planned):
+            raise MotionRejected(ErrorCode.START_STATE, "step displacement changed before setup")
         age = self.safety.limits.state_timeout_s
         grip = None
         if abs(delta) <= 500:
@@ -1309,7 +1331,8 @@ class PiperTrajectoryExecutor:
         return _StepFeedback(start, axis, delta, grip, age)
 
     def _run(
-        self, command: MotionCommand, now: float, report: ValidationReport
+        self, command: MotionCommand, now: float, report: ValidationReport,
+        reference: RobotState | None,
     ) -> MotionResult:
         # Freshness must be proven before the first motion-enabling write.
         try:
@@ -1333,7 +1356,7 @@ class PiperTrajectoryExecutor:
             points = self._motion_points(command, state)
             if command.kind in (STEP_KIND, SERVO_KIND):
                 previous = tuple(self._rad_to_mdeg(value) for value in points[0][0])
-            step = self._step_feedback(command, state, start, previous)
+            step = self._step_feedback(command, state, start, previous, reference)
         except MotionRejected as exc:
             self.safety.end_motion()
             return self._rejected(command, exc.code, exc.message, self._now())

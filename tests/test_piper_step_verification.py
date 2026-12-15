@@ -121,3 +121,46 @@ def test_changed_or_unconfirmed_feedback_prevents_success(fault):
     bridge.read_state = corrupted
     result = executor.execute(command)
     assert_unverified(executor, bridge, command, result)
+
+
+@pytest.mark.parametrize("delta,axis,change", [
+    (0.5, "joint1", -0.215),  # unloaded reference changed before enabling
+    (-0.5, "joint4", 0.101),
+    (0.5, "joint6", -0.001),  # would silently become a larger step
+    (0.05, "joint6", 0.04),   # already moved through most of the step
+    (0.05, "joint6", 0.06),   # requested direction reversed
+    (0.9, "joint1", 0.215),
+])
+def test_start_change_rejected_before_any_write(delta, axis, change):
+    executor, bridge, cmd = station(delta)
+    bridge.joints[axis] += change
+    result = executor.execute(cmd)
+    assert result.outcome == "REJECTED" and not result.bus_verified
+    assert result.reason_code == "START_STATE"
+    assert not bridge.sent and not bridge.gripper_sent
+    assert not bridge.enable_calls and not bridge.mode_calls
+    assert not bridge.quick_stops and not bridge.hold_poses
+    assert not executor.active
+
+
+def test_unchanged_anchor_rechecked_against_fresh_bus_sample():
+    executor, bridge, cmd = station()
+    bridge.joints["joint1"] += 0.025
+    assert executor.execute(cmd).outcome == "COMPLETED"
+    assert all(p[0] == round((START_DEG["joint1"] + 0.025) * 1000)
+               for p in bridge.sent)
+
+
+def test_start_reference_is_not_a_mutable_alias():
+    executor, bridge, cmd = station()
+    last = executor.safety.last_state
+    read = bridge.read_state
+
+    def changed(timeout_s=0.2):
+        last.positions[0] -= math.radians(0.215)
+        bridge.joints["joint1"] -= 0.215
+        return read(timeout_s)
+
+    bridge.read_state = changed
+    assert executor.execute(cmd).outcome == "REJECTED"
+    assert not bridge.enable_calls and not bridge.sent and not bridge.gripper_sent

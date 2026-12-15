@@ -125,6 +125,46 @@ Small-range calibration evidence:
 Still unmeasured: joint extremes, velocity/acceleration at speed, and the
 gripper direction/stroke/effort.
 
+### Offline tool clearance and feedback review
+
+[The review script](../../scripts/piper_offline_review.py) reads saved data
+only. It emits sample counts, heights and warnings. It does not acquire a
+lease, produce a trajectory or grant permission to move. From the repo root,
+provide a measured cell registry with both wrist and TCP transforms, a saved
+receive-only JSONL window and one proposed single-axis endpoint in degrees.
+
+```sh
+python3 scripts/piper_offline_review.py --cell "$CELL" --samples "$WINDOW" \
+  --joint "$JOINT" --end-deg "$END_DEG"
+```
+
+- The window starts with a `begin` event and ends with `end`. All rows have
+  elapsed seconds and a host TX counter. The intervening `bus` events carry
+  six ordered millidegree readings, raw gripper feedback, status, drive flags,
+  observed control counters and maximum feedback age. The [fixture
+  builder](../../tests/test_piper_offline_review.py) shows the exact fields.
+  The screen reports transient motion even when the final pose matches the
+  first. It cannot explain changes between disconnected observation windows.
+- Optional `--survey` takes JSON with the registry's `cell_id`, frame `cell`,
+  units `mm` and an `obstacles` array. Each box requires a unique `name` and
+  three-element `lower` and `upper` corners. The names `support` and `cables`
+  are tracked for missing coverage. Box overlap indicates a possible hazard.
+  Supplied data is unverified. Do not fabricate coordinates for missing objects.
+- Optional `--inference` reads a single historical 50 × 7 inference audit
+  with one `observation` and one `verified` event. This compares the recorded
+  input against the new pose and flags invalid counts. Historical observations
+  never qualify for execution.
+- The generic [Gemini 305 dimensions](https://www.orbbec.com/gemini-305/)
+  and the measured 150 mm tool offset only support a sensitivity check.
+  The nominal housing uses the [RGB reference and drawing, pp. 28–29 and
+  44](https://mm.digikey.com/Volume0/opasdata/d220001/medias/docus/8888/Orbbec_Gemini-305-Datasheet.pdf#page=44).
+  The larger proxy preserves uncertainty about the installed camera.
+  The finger proxy spans the inner jaw radius at full opening and excludes
+  exterior material. The table plane extends to infinity. Mesh self-collision,
+  fixtures, moving cables, bracket, braking and continuous path clearance
+  require additional evaluation. The simulation profile still applies.
+  A successful script run only indicates that an analysis was computed.
+
 ## 7. P3 3c HTTP gateway (manual start)
 
 `piper-gateway.service` serves `/v1/motion/*` on `127.0.0.1:8768` over the
@@ -134,6 +174,11 @@ is never enabled at boot.
 - Starts `DISARMED`; a motion needs an explicit arm, a lease and an
   `Idempotency-Key`. The PiPER stack handles `JOINT_TRAJECTORY`,
   `JOINT_STEP`, `GRIPPER` and `SERVO` subject to its configured gates.
+- Before enabling a single-axis step, the executor compares the fresh bus
+  pose against the measurement captured immediately before admission. A shift
+  over 0.1° on any joint, a larger displacement or a change over 20% in the
+  intended displacement rejects the step. This check covers that admission
+  interval only. A later command needs a separate review of the start pose.
 - For a single-axis `JOINT_STEP`, the absolute settle tolerance can exceed
   the entire step. The executor also checks that the measured displacement
   matches the requested displacement within 20% and that status and joint
