@@ -151,6 +151,23 @@ class GatewayApp:
             raise MotionRejected(ErrorCode.INVALID_COMMAND, "contract is required")
         return ContractVersion.from_dict(value)
 
+    def _bind_holder(self, command: MotionCommand) -> MotionCommand:
+        """Bind an absent HTTP holder from the lease id.
+
+        The published v0.9 ``MotionCommand`` schema has no ``holder`` property
+        and forbids additional properties. The DDS runtime node derives the
+        holder from ``lease_id``; the HTTP gateway does the same before
+        validation, while an explicitly supplied holder is still checked
+        against the lease by ``LeaseManager`` (a mismatch stays
+        ``NOT_LEASE_HOLDER``).
+        """
+        if not command.holder and command.lease_id:
+            authority = getattr(self.stack, "authority", None)
+            holder_for = getattr(authority, "holder_for", None)
+            if callable(holder_for):
+                command.holder = holder_for(command.lease_id) or ""
+        return command
+
     # ---- read-only WebSocket stream ----
 
     def ws_hello(self) -> dict[str, Any]:
@@ -320,7 +337,7 @@ class GatewayApp:
                     )
                     return 200, {"revoked": revoked}
         if method == "POST" and path == "/v1/motion/validate":
-            command = MotionCommand.from_dict(self._body(body))
+            command = self._bind_holder(MotionCommand.from_dict(self._body(body)))
             report = stack.arbiter.validate(command, now)
             validation_id = f"val-{uuid.uuid4().hex[:12]}"
             return 200, {
@@ -340,7 +357,7 @@ class GatewayApp:
             if header_key and body_key and header_key != body_key:
                 raise MotionRejected(ErrorCode.INVALID_COMMAND, "Idempotency-Key does not match body")
             payload["idempotency_key"] = header_key or body_key
-            command = MotionCommand.from_dict(payload)
+            command = self._bind_holder(MotionCommand.from_dict(payload))
             result = stack.arbiter.execute(command, now)
             return 200, result.to_dict(stack.clock)
         if method == "POST" and path == "/v1/motion/stop":

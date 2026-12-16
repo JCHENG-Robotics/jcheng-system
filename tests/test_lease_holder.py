@@ -186,20 +186,34 @@ def test_deadman_opt_out_requires_the_config_flag() -> None:
     assert exc.value.code == ErrorCode.INVALID_COMMAND.value
 
 
-def test_http_motion_requires_the_holder() -> None:
+def test_http_motion_binds_missing_holder_from_the_lease() -> None:
     stack = MockStack.build(ROOT, clock=ManualClock())
     stack.arm()
     lease = stack.lease(holder="operator")
     app = GatewayApp(stack, TOKEN, max_requests_per_second=100)
+    # A schema-shaped command carries no holder; the HTTP gateway binds it
+    # from lease_id, matching the DDS runtime node.
     command = stack.command(lease_id=lease.lease_id, holder="")
+    body = command.to_dict()
+    assert "holder" not in body
     status, payload = app.handle(
-        "POST",
-        "/v1/motion/execute",
-        _headers(),
-        _json(command.to_dict()),
+        "POST", "/v1/motion/validate", _headers(), _json(body)
     )
     assert status == 200, payload
-    assert payload["outcome"] == "REJECTED"
+    assert payload["approved"] is True, payload
+    status, payload = app.handle(
+        "POST", "/v1/motion/execute", _headers(), _json(body)
+    )
+    assert status == 200, payload
+    assert payload["reason_code"] != ErrorCode.NOT_LEASE_HOLDER.value
+
+    # An explicit mismatched holder is still rejected.
+    wrong = stack.command(lease_id=lease.lease_id, holder="mallory").to_dict()
+    status, payload = app.handle(
+        "POST", "/v1/motion/validate", _headers(), _json(wrong)
+    )
+    assert status == 200, payload
+    assert payload["approved"] is False
     assert payload["reason_code"] == ErrorCode.NOT_LEASE_HOLDER.value
 
 

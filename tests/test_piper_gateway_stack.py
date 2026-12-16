@@ -56,6 +56,58 @@ def test_validate_accepts_a_joint_trajectory() -> None:
     assert payload["report"]["point_count"] == 2
 
 
+def _schema_shaped_command(stack: PiperStack, lease) -> dict:
+    """The Studio v0.9 command shape: no non-contract ``holder`` field."""
+    payload = stack.command(lease.lease_id).to_dict()
+    payload.pop("holder", None)
+    assert "holder" not in payload
+    return payload
+
+
+def test_validate_accepts_schema_shaped_command_without_holder() -> None:
+    stack, _, app = _stack()
+    stack.arm()
+    lease = stack.lease()
+    status, payload = app.handle(
+        "POST",
+        "/v1/motion/validate",
+        _headers(),
+        json.dumps(_schema_shaped_command(stack, lease)).encode(),
+    )
+    assert status == 200, payload
+    assert payload["approved"] is True, payload
+
+
+def test_validate_rejects_wrong_explicit_holder() -> None:
+    stack, _, app = _stack()
+    stack.arm()
+    lease = stack.lease()
+    command = _schema_shaped_command(stack, lease)
+    command["holder"] = "mallory"
+    status, payload = app.handle(
+        "POST", "/v1/motion/validate", _headers(), json.dumps(command).encode()
+    )
+    assert status == 200, payload
+    assert payload["approved"] is False
+    assert payload["reason_code"] == "NOT_LEASE_HOLDER"
+
+
+def test_execute_accepts_schema_shaped_command_without_holder() -> None:
+    stack, bridge, app = _stack()
+    stack.arm()
+    lease = stack.lease()
+    status, payload = app.handle(
+        "POST",
+        "/v1/motion/execute",
+        _headers(),
+        json.dumps(_schema_shaped_command(stack, lease)).encode(),
+    )
+    assert status == 200, payload
+    assert payload["outcome"] == "COMPLETED", payload
+    assert payload["bus_verified"] is True
+    assert bridge.sent
+
+
 def test_execute_over_http_reaches_the_piper_executor() -> None:
     stack, bridge, app = _stack()
     stack.arm()
