@@ -6,6 +6,12 @@ All notable changes to this project are documented here. Format based on
 
 ## [Unreleased]
 
+- **2026-12-16 — Documentation sync through 2026-12-16**: records the offline
+  HTTP gateway holder fix ([#168](https://github.com/JCHENG-Robotics/jcheng-system/pull/168))
+  in the five-document set. No ROS/DDS, device, CAN or hardware run; the full
+  offline suite is 699 passed (local run 2026-12-16), repository gate OK and
+  `LOCK OK`. Real-robot safety and all motion claims remain unverified.
+
 - **2026-12-16 — HTTP gateway binds a missing holder from the lease id**
   (offline only; no ROS/DDS, device, CAN or hardware run): found by the
   jcheng-studio v0.13 supervised replay preflight against the deployed v0.8.0

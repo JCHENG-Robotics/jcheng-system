@@ -1,6 +1,6 @@
 # Acceptance report — jcheng-system
 
-> Status: **inconclusive** as of 2026-12-11 for the v0.3.0 evidence set. The
+> Status: **inconclusive** as of 2026-12-16 for the v0.3.0 evidence set. The
 > dated L5 evidence was produced on `jcheng-interfaces` v0.8.0; main now pins
 > v0.9.0 and no L5 session has been run on v0.9.0.
 > Operator: JerichoCheng. Reviewer: pending.
@@ -67,6 +67,27 @@ suite is **696 passed** (local run 2026-12-11), the repository gate is OK and th
 lock reports `LOCK OK`. The feature-maturity matrix stays advisory and no
 feature is promoted. Real-robot safety remains **not verified**.
 
+## Main branch (2026-12-16)
+
+The HTTP gateway holder fix ([#168](https://github.com/JCHENG-Robotics/jcheng-system/pull/168))
+is offline only: no ROS/DDS, device, CAN, serial, servo or hardware motion ran.
+
+- **Missing holder bound from the lease id.** The published v0.9 `MotionCommand`
+  schema has no `holder` property and forbids additional properties, while
+  `LeaseManager` requires a holder. `POST /v1/motion/validate` and
+  `POST /v1/motion/execute` now derive an absent `holder` from `lease_id` before
+  validation, matching the DDS runtime node's `_bind_holder`. An explicitly
+  supplied mismatched holder is still rejected with `NOT_LEASE_HOLDER`, and
+  `require_holder` stays enabled.
+- **Origin and scope.** The gap was found by a jcheng-studio v0.13 supervised
+  replay preflight against the deployed v0.8.0 gateway. No ROS/DDS or hardware
+  run exercises the fix; real-robot safety, physical stop latency and every
+  motion conclusion remain unverified.
+- **Result.** Regression tests in `tests/test_lease_holder.py` and
+  `tests/test_piper_gateway_stack.py`; the full offline suite is **699 passed**
+  (local run 2026-12-16), the repository gate is OK and `tools/verify_lock.py
+  --root .` reports `LOCK OK`.
+
 ## 1. Acceptance layers
 
 | Level | Name | Environment | Hardware |
@@ -86,7 +107,7 @@ feature is promoted. Real-robot safety remains **not verified**.
 | M3 pytest | L1 | pass — 16 tests | CI `m3-mock` |
 | Gateway WebSocket `/v1/ws/state` | L2 | pass — 6 tests (mock + read-only gateways, auth, upgrade, ping) | `tests/test_gateway_ws.py` |
 | M4 offline pytest | L1 | pass — 28 tests (27 pass, 1 conditional skip) | CI `m4-readonly` |
-| Full offline pytest suite | L1 | pass — 696 tests (local run 2026-12-11) | `tests/`; `python3 -m pytest -q` |
+| Full offline pytest suite | L1 | pass — 699 tests (local run 2026-12-16) | `tests/`; `python3 -m pytest -q` |
 | ROS transport pytest suite | L1–L2 | pass — 28 passed, 2 skipped (local Jazzy, 2026-11-30; interfaces v0.5.0 built) | `tests_ros/`; `python3 -m pytest -q tests_ros` |
 | M4 read-only probe | L2 | pass — `writes=0`, measured samples > 0 | `e2e/reports/m4-readonly.json` |
 | M4 hardware read-only | L5 | pass — 30 min, 1799/1799 `measured`, `writes=0` | `jcheng-manipulation/docs/ecosystem/evidence/m4-readonly-20261123/` |

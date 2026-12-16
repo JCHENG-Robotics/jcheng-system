@@ -88,6 +88,22 @@ suite is 696 passed (2026-12-11); the repository gate is OK and the lock reports
 the hardware matrix is unchanged (real-robot safety, physical stop latency,
 S7/S9 and every supervised-motion claim keep their earlier status).
 
+## Main branch (2026-12-16)
+
+The HTTP gateway holder fix ([#168](https://github.com/JCHENG-Robotics/jcheng-system/pull/168)),
+offline only: `POST /v1/motion/validate` and `POST /v1/motion/execute` bind an
+absent `holder` from `lease_id` before validation, matching the DDS runtime
+node and the v0.9 `MotionCommand` schema (no `holder` property, additional
+properties forbidden). `LeaseManager` still requires a holder, an explicit
+mismatched holder fails with `NOT_LEASE_HOLDER`, and `require_holder` stays
+enabled. The gap was found by a jcheng-studio v0.13 supervised replay preflight
+against the deployed v0.8.0 gateway; no ROS/DDS, device, CAN or hardware run
+exercises the fix. Regression tests are in `tests/test_lease_holder.py` and
+`tests/test_piper_gateway_stack.py`; the full offline suite is 699 passed
+(2026-12-16), the repository gate is OK and the lock reports `LOCK OK`. The
+hardware matrix is unchanged: real-robot safety, physical stop latency, S7/S9
+and every supervised-motion claim keep their earlier status.
+
 ## Current state
 
 | Item | State | Evidence |
