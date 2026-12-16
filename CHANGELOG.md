@@ -6,6 +6,8 @@ All notable changes to this project are documented here. Format based on
 
 ## [Unreleased]
 
+- **2026-12-16 — Studio integration evidence.** [Studio #81](https://github.com/JCHENG-Robotics/jcheng-studio/pull/81) separately records one supervised PiPER X follower-arm replay and software stop on 2026-12-16 using System `9011a28` and the v0.9.0 contract. The hardware evidence covers that session. Physical e-stop, gripper or payload, UNKNOWN recovery and production deployment remain unverified.
+
 - **2026-12-16 — Documentation sync through 2026-12-16**: records the offline
   HTTP gateway holder fix ([#168](https://github.com/JCHENG-Robotics/jcheng-system/pull/168))
   in the five-document set. No ROS/DDS, device, CAN or hardware run; the full
