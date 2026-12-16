@@ -87,8 +87,12 @@ HTTP changes (intentional hardening):
 - `POST /v1/leases` defaults `deadman_required=true`. An explicit
   `deadman_required=false` is rejected with `INVALID_COMMAND` unless the
   server's manager has `allow_deadman_opt_out=True`.
-- `POST /v1/motion/execute` commands must include `holder` matching the lease
-  holder; a missing or wrong holder is rejected with `NOT_LEASE_HOLDER`.
+- `POST /v1/motion/validate` and `POST /v1/motion/execute` bind an absent
+  `holder` from `lease_id` before validation, matching the DDS runtime node and
+  the published v0.9 `MotionCommand` schema (which has no `holder` field and
+  forbids additional properties). An explicitly supplied holder must match the
+  lease; a wrong holder is rejected with `NOT_LEASE_HOLDER`, and
+  `require_holder` stays enabled.
 - `DELETE /v1/leases/{id}` and `POST /v1/leases/{id}/renew` require
   `holder` or `client_id` in the JSON body or query. Missing → 403, mismatch →
   403. `DELETE` with an empty body is no longer accepted.
@@ -250,11 +254,11 @@ retained for an explicitly authorized deployment. The read-only
 `validate_motion`, `get_state` and `capabilities` services remain available so
 observability does not require the privileged surface.
 
-The current `ExecuteMotion` command schema has no holder field. Even with the
-gate enabled, an arm command over DDS therefore fails closed with
-`NOT_LEASE_HOLDER`; HTTP `/v1/motion/*` (which carries `holder`) is the usable
-motion entry. Adding a holder to the DDS contract requires an interfaces
-proposal.
+The current motion command schema has no holder field. The DDS runtime node
+binds an absent holder from `lease_id`; the HTTP gateway does the same for
+`/v1/motion/validate` and `/v1/motion/execute`. Both keep `require_holder` on,
+and an explicit mismatched holder fails with `NOT_LEASE_HOLDER`. Adding a
+holder to the command contract still requires an interfaces proposal.
 
 ## 7. Stop responsibilities
 
@@ -276,7 +280,7 @@ remains `unverified`.
 | File | Focus |
 |---|---|
 | `tests/test_hardware_authority.py` | no lease, missing/wrong holder, holder opt-out, scope, expiry/revoke, deadman, contract, unknown state/kind, base limits, stop coupling |
-| `tests/test_lease_holder.py` | default deadman + opt-out flag, gateway default, missing/wrong holder, renew/release holder, unknown/expired/revoked, deadman heartbeat, revoke hook, HTTP holder, stop reachability |
+| `tests/test_lease_holder.py` | default deadman + opt-out flag, gateway default, missing/wrong holder, renew/release holder, unknown/expired/revoked, deadman heartbeat, revoke hook, HTTP missing-holder binding and explicit mismatch, stop reachability |
 | `tests/test_base_authority.py` | full base state machine and fault matrix, shared-safety tick latch/fault, concurrency, restart, link loss, legacy intent |
 | `tests/test_watchdog.py` | trip latch, blocked upper loop, gateway-exit heartbeat loss, callback failure, base zero output |
 | `tests/test_dds_gate.py` | default deny, opt-in/domain/SROS2/topic, privileged-service surface, node wiring order |

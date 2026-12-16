@@ -6,6 +6,18 @@ All notable changes to this project are documented here. Format based on
 
 ## [Unreleased]
 
+- **2026-12-16 — HTTP gateway binds a missing holder from the lease id**
+  (offline only; no ROS/DDS, device, CAN or hardware run): found by the
+  jcheng-studio v0.13 supervised replay preflight against the deployed v0.8.0
+  gateway. The published v0.9 `MotionCommand` schema has no `holder` property
+  and forbids additional properties, while `LeaseManager` requires a holder;
+  `POST /v1/motion/validate` and `/v1/motion/execute` now derive an absent
+  `holder` from `lease_id` before validation, matching the DDS runtime node's
+  `_bind_holder`. An explicitly supplied mismatched holder is still rejected
+  with `NOT_LEASE_HOLDER` and `require_holder` stays enabled. Tests:
+  `tests/test_lease_holder.py`, `tests/test_piper_gateway_stack.py`; full
+  offline test suite passed; repository gate OK.
+
 - **2026-12-11 — ESS lock reconciliation and waiver integrity**
   ([#166](https://github.com/JCHENG-Robotics/jcheng-system/pull/166), offline
   only; no DDS, device, CAN, serial, servo or hardware motion):
