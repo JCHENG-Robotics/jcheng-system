@@ -102,6 +102,24 @@ servo 或实机运动。
 ESS 特性成熟度矩阵仍为参考性，本次未提升任何特性。实机安全、物理停止延迟与所有
 运动结论仍未验证。
 
+## 主线进展（2026-12-16）
+
+HTTP 网关 holder 修复（[#168](https://github.com/JCHENG-Robotics/jcheng-system/pull/168)）
+仅离线执行：未运行 ROS/DDS、设备、CAN、串口、servo 或实机运动。
+
+- **从租约 id 绑定缺失 holder。** 已发布的 v0.9 `MotionCommand` schema 没有
+  `holder` 字段且禁止额外属性，而 `LeaseManager` 要求 holder。
+  `POST /v1/motion/validate` 与 `POST /v1/motion/execute` 现会在校验前从
+  `lease_id` 推导缺失的 `holder`，与 DDS 运行时节点的 `_bind_holder` 一致。
+  显式提供且不匹配的 holder 仍以 `NOT_LEASE_HOLDER` 拒绝，`require_holder`
+  保持启用。
+- **来源与范围。** 该缺口由 jcheng-studio v0.13 针对已部署 v0.8.0 网关的受监督
+  回放预检发现。没有 ROS/DDS 或实机运行验证该修复；实机安全、物理停止延迟与所有
+  运动结论仍未验证。
+- **结果。** 回归测试位于 `tests/test_lease_holder.py` 与
+  `tests/test_piper_gateway_stack.py`；完整离线套件 **699 passed**（2026-12-16
+  本地运行），仓库门禁 OK，`tools/verify_lock.py --root .` 输出 `LOCK OK`。
+
 ## 1. 当前交付
 
 | 包 | 作用 |
@@ -230,7 +248,7 @@ source /opt/ros/jazzy/setup.bash
 colcon build --base-paths ros2_ws/src
 source install/setup.bash
 
-# 696 项离线测试（核心、场景、只读、vendor、PiPER mock、SERVO、streaming、jobs、OCU 故障、RSH、lockfile）
+# 699 项离线测试（核心、场景、只读、vendor、PiPER mock、SERVO、streaming、jobs、OCU 故障、RSH、lockfile、gateway holder）
 python3 -m pytest -q
 
 # ROS 传输测试（需要已构建的 interfaces v0.9.0 与 ROS 环境）：

@@ -173,6 +173,27 @@ The ESS feature-maturity matrix stays advisory and this change promotes no
 feature. Real-robot safety, physical stop latency and every motion conclusion
 remain unverified.
 
+## Main branch (2026-12-16)
+
+The HTTP gateway holder fix ([#168](https://github.com/JCHENG-Robotics/jcheng-system/pull/168))
+is offline only: no ROS/DDS, device, CAN, serial, servo or hardware motion ran.
+
+- **Missing holder bound from the lease id.** The published v0.9 `MotionCommand`
+  schema has no `holder` property and forbids additional properties, while
+  `LeaseManager` requires a holder. `POST /v1/motion/validate` and
+  `POST /v1/motion/execute` now derive an absent `holder` from `lease_id` before
+  validation, matching the DDS runtime node's `_bind_holder`. An explicitly
+  supplied mismatched holder is still rejected with `NOT_LEASE_HOLDER`, and
+  `require_holder` stays enabled.
+- **Origin and scope.** The gap was found by a jcheng-studio v0.13 supervised
+  replay preflight against the deployed v0.8.0 gateway. No ROS/DDS or hardware
+  run exercises the fix; real-robot safety, physical stop latency and every
+  motion conclusion remain unverified.
+- **Result.** Regression tests in `tests/test_lease_holder.py` and
+  `tests/test_piper_gateway_stack.py`; the full offline suite is **699 passed**
+  (local run 2026-12-16), the repository gate is OK and `tools/verify_lock.py
+  --root .` reports `LOCK OK`.
+
 ## 1. Deliverables
 
 | Package | Role |
@@ -370,7 +391,7 @@ source /opt/ros/jazzy/setup.bash
 colcon build --base-paths ros2_ws/src
 source install/setup.bash
 
-# 696 offline tests (core, scenarios, read-only, vendor, PiPER mock, SERVO, streaming, jobs, OCU faults, RSH, lockfile)
+# 699 offline tests (core, scenarios, read-only, vendor, PiPER mock, SERVO, streaming, jobs, OCU faults, RSH, lockfile, gateway holder)
 python3 -m pytest -q
 
 # ROS transport tests (needs a built interfaces v0.9.0 + ROS install):
