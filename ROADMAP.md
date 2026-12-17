@@ -97,14 +97,42 @@ node and the v0.9 `MotionCommand` schema (no `holder` property, additional
 properties forbidden). `LeaseManager` still requires a holder, an explicit
 mismatched holder fails with `NOT_LEASE_HOLDER`, and `require_holder` stays
 enabled. The gap was found by a jcheng-studio v0.13 supervised replay preflight
-against the deployed v0.8.0 gateway; no ROS/DDS, device, CAN or hardware run
-exercises the fix. Regression tests are in `tests/test_lease_holder.py` and
+against the deployed v0.8.0 gateway; the System test run did not exercise
+ROS/DDS or hardware. See the separate Studio integration evidence below.
+Regression tests are in `tests/test_lease_holder.py` and
 `tests/test_piper_gateway_stack.py`; the full offline suite is 699 passed
 (2026-12-16), the repository gate is OK and the lock reports `LOCK OK`. The
 hardware matrix is unchanged: real-robot safety, physical stop latency, S7/S9
 and every supervised-motion claim keep their earlier status.
 
 [Studio #81](https://github.com/JCHENG-Robotics/jcheng-studio/pull/81) separately records one supervised PiPER X follower-arm replay and software stop on 2026-12-16 using System `9011a28` and the v0.9.0 contract. The hardware evidence covers that session. Physical e-stop, gripper or payload, UNKNOWN recovery and production deployment remain unverified.
+
+## Main branch (2026-12-17)
+
+The offline stop-measurement parser ([#171](https://github.com/JCHENG-Robotics/jcheng-system/pull/171)),
+offline only: no ROS/DDS, device, CAN, serial, servo or hardware access. It adds
+`scripts/stop_measurement.py` as an E10 draft helper that separates the four
+event layers — `ui_trigger`, `gateway_accepted`, `backend_confirmed` and
+`physical_stop` — instead of collapsing them into one duration. Each event must
+carry a timestamp and clock id; cross-clock durations require a declared clock
+alignment (`base_clock`, `offsets_ms`) or the trial is rejected as
+`clock_unsynchronized`. Trials with missing events, missing
+`instrument_resolution_ms`, negative durations, insufficient instrument
+resolution for the declared bound, missing `post_stop_displacement` or
+duplicate `trial_id` values are rejected. Aggregation reports per-duration
+max/p95/mean against a configurable threshold (default 100 ms) with
+`pass`/`exceeded`/`inconclusive`/`insufficient_samples` verdicts; a missing or
+insufficient sample set is never reported as a pass. The final start/end
+events, sample count and statistic remain to be frozen with the site and
+independent QA before E10. Tests: `tests/test_stop_measurement.py` (10 passed)
+with fixtures under `tests/fixtures/stop_measurement/`; the full offline suite
+is **709 passed** (local run 2026-12-17), the repository gate is OK and
+`tools/verify_lock.py --root .` reports `LOCK OK`.
+
+This parser is offline tooling only and makes **no** hardware or physical
+stop-latency claim. Physical stop latency, real-robot safety and the E10
+hardware measurement remain unverified; the separately authorized 2026-12-16
+Studio supervised replay software stop is a different, scoped session record.
 
 ## Current state
 

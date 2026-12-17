@@ -6,6 +6,19 @@ All notable changes to this project are documented here. Format based on
 
 ## [Unreleased]
 
+- **2026-12-17 — Offline stop measurement parser (#171), offline only:** adds
+  `scripts/stop_measurement.py`, an E10 draft helper separating `ui_trigger`,
+  `gateway_accepted`, `backend_confirmed` and `physical_stop` with clock-id and
+  declared-alignment checks, rejection reasons for missing events, negative
+  durations, insufficient instrument resolution, missing post-stop displacement
+  and duplicate trial ids, plus per-duration max/p95/mean aggregation against a
+  configurable threshold (default 100 ms) with pass/exceeded/inconclusive
+  verdicts. Tests: `tests/test_stop_measurement.py` (10 passed); fixtures in
+  `tests/fixtures/stop_measurement/`; full offline suite 709 passed (local run
+  2026-12-17), repository gate OK and `LOCK OK`. No ROS/DDS, device, CAN, serial,
+  servo or hardware access; physical stop latency and E10 hardware measurement
+  remain unverified.
+
 - **2026-12-16 — Studio integration evidence.** [Studio #81](https://github.com/JCHENG-Robotics/jcheng-studio/pull/81) separately records one supervised PiPER X follower-arm replay and software stop on 2026-12-16 using System `9011a28` and the v0.9.0 contract. The hardware evidence covers that session. Physical e-stop, gripper or payload, UNKNOWN recovery and production deployment remain unverified.
 
 - **2026-12-16 — Documentation sync through 2026-12-16**: records the offline

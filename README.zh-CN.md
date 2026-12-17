@@ -105,7 +105,7 @@ ESS 特性成熟度矩阵仍为参考性，本次未提升任何特性。实机�
 ## 主线进展（2026-12-16）
 
 HTTP 网关 holder 修复（[#168](https://github.com/JCHENG-Robotics/jcheng-system/pull/168)）
-仅离线执行：未运行 ROS/DDS、设备、CAN、串口、servo 或实机运动。
+在本地离线测试，该次测试运行未涉及 ROS/DDS、设备、CAN、串口、servo 或实机活动。
 
 - **从租约 id 绑定缺失 holder。** 已发布的 v0.9 `MotionCommand` schema 没有
   `holder` 字段且禁止额外属性，而 `LeaseManager` 要求 holder。
@@ -114,13 +114,34 @@ HTTP 网关 holder 修复（[#168](https://github.com/JCHENG-Robotics/jcheng-sys
   显式提供且不匹配的 holder 仍以 `NOT_LEASE_HOLDER` 拒绝，`require_holder`
   保持启用。
 - **来源与范围。** 该缺口由 jcheng-studio v0.13 针对已部署 v0.8.0 网关的受监督
-  回放预检发现。没有 ROS/DDS 或实机运行验证该修复；实机安全、物理停止延迟与所有
-  运动结论仍未验证。
+  回放预检发现。本次 System 测试运行未涉及 ROS/DDS 或实机；单独的 Studio 集成
+  证据见下。实机安全、物理停止延迟与所有运动结论仍未验证。
 - **结果。** 回归测试位于 `tests/test_lease_holder.py` 与
   `tests/test_piper_gateway_stack.py`；完整离线套件 **699 passed**（2026-12-16
   本地运行），仓库门禁 OK，`tools/verify_lock.py --root .` 输出 `LOCK OK`。
 
 [Studio #81](https://github.com/JCHENG-Robotics/jcheng-studio/pull/81) 另记录了 12 月 16 日以 System `9011a28` 和 v0.9.0 契约运行的一次 PiPER X 单从臂受监督回放及软件停止。实机证据限于该会话，物理急停、夹爪或负载、UNKNOWN 恢复和生产部署仍待验证。
+
+## 主线进展（2026-12-17）
+
+离线停止测量解析器（[#171](https://github.com/JCHENG-Robotics/jcheng-system/pull/171)），仅离线：
+未访问 ROS/DDS、设备、CAN、串口、servo 或实机。新增 `scripts/stop_measurement.py`
+作为 E10 草稿辅助工具，将四个事件层——`ui_trigger`、`gateway_accepted`、
+`backend_confirmed` 与 `physical_stop`——分开记录，而不是合并成单个时长。每个事件
+必须带时间戳与时钟 id；跨时钟时长需要声明的时钟对齐（`base_clock`、`offsets_ms`），
+否则该次 trial 以 `clock_unsynchronized` 拒绝。缺少事件、缺少
+`instrument_resolution_ms`、负时长、仪器分辨率不足以分辨声明上限、缺少
+`post_stop_displacement` 或 `trial_id` 重复的 trial 都会被拒绝。聚合结果按可配置阈值
+（默认 100 ms）给出各时长的 max/p95/mean，以及
+`pass`/`exceeded`/`inconclusive`/`insufficient_samples` 结论；样本缺失或不足绝不
+报告为通过。最终起止事件、样本数与统计量仍需在 E10 前与现场及独立 QA 冻结。测试：
+`tests/test_stop_measurement.py`（10 通过），fixtures 位于
+`tests/fixtures/stop_measurement/`；完整离线套件 **709 passed**（2026-12-17 本地
+运行），仓库门禁 OK，`tools/verify_lock.py --root .` 输出 `LOCK OK`。
+
+该解析器仅为离线工具，**不**主张任何实机或物理停止延迟结论。物理停止延迟、实机
+安全与 E10 实机测量仍未验证；2026-12-16 单独授权的 Studio 受监督回放软件停止是
+另一项范围受限的会话记录。
 
 ## 1. 当前交付
 
