@@ -1,0 +1,32 @@
+{
+  "trials": [
+    {
+      "trial_id": "trial-101",
+      "instrument_resolution_ms": 1.0,
+      "max_resolution_ms": 20.0,
+      "events": {
+        "ui_trigger": {
+          "t_ms": 0.0,
+          "clock": "host",
+          "source": "studio_ui"
+        },
+        "gateway_accepted": {
+          "t_ms": 20.0,
+          "clock": "host",
+          "source": "gateway_http"
+        },
+        "backend_confirmed": {
+          "t_ms": 25.0,
+          "clock": "host",
+          "source": "gateway_receipt"
+        }
+      },
+      "post_stop_displacement": [
+        {
+          "joint": "joint1",
+          "deg": 0.0
+        }
+      ]
+    }
+  ]
+}
