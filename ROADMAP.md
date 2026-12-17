@@ -104,6 +104,8 @@ exercises the fix. Regression tests are in `tests/test_lease_holder.py` and
 hardware matrix is unchanged: real-robot safety, physical stop latency, S7/S9
 and every supervised-motion claim keep their earlier status.
 
+[Studio #81](https://github.com/JCHENG-Robotics/jcheng-studio/pull/81) separately records one supervised PiPER X follower-arm replay and software stop on 2026-12-16 using System `9011a28` and the v0.9.0 contract. The hardware evidence covers that session. Physical e-stop, gripper or payload, UNKNOWN recovery and production deployment remain unverified.
+
 ## Current state
 
 | Item | State | Evidence |

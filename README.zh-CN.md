@@ -120,6 +120,8 @@ HTTP 网关 holder 修复（[#168](https://github.com/JCHENG-Robotics/jcheng-sys
   `tests/test_piper_gateway_stack.py`；完整离线套件 **699 passed**（2026-12-16
   本地运行），仓库门禁 OK，`tools/verify_lock.py --root .` 输出 `LOCK OK`。
 
+[Studio #81](https://github.com/JCHENG-Robotics/jcheng-studio/pull/81) 另记录了 12 月 16 日以 System `9011a28` 和 v0.9.0 契约运行的一次 PiPER X 单从臂受监督回放及软件停止。实机证据限于该会话，物理急停、夹爪或负载、UNKNOWN 恢复和生产部署仍待验证。
+
 ## 1. 当前交付
 
 | 包 | 作用 |

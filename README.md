@@ -176,7 +176,7 @@ remain unverified.
 ## Main branch (2026-12-16)
 
 The HTTP gateway holder fix ([#168](https://github.com/JCHENG-Robotics/jcheng-system/pull/168))
-is offline only: no ROS/DDS, device, CAN, serial, servo or hardware motion ran.
+was tested locally offline, with no ROS/DDS, device, CAN, serial or servo activity in that test run.
 
 - **Missing holder bound from the lease id.** The published v0.9 `MotionCommand`
   schema has no `holder` property and forbids additional properties, while
@@ -186,13 +186,13 @@ is offline only: no ROS/DDS, device, CAN, serial, servo or hardware motion ran.
   supplied mismatched holder is still rejected with `NOT_LEASE_HOLDER`, and
   `require_holder` stays enabled.
 - **Origin and scope.** The gap was found by a jcheng-studio v0.13 supervised
-  replay preflight against the deployed v0.8.0 gateway. No ROS/DDS or hardware
-  run exercises the fix; real-robot safety, physical stop latency and every
-  motion conclusion remain unverified.
+  replay preflight against the deployed v0.8.0 gateway. The System test run did not exercise ROS/DDS or hardware. See the separate Studio integration evidence below.
 - **Result.** Regression tests in `tests/test_lease_holder.py` and
   `tests/test_piper_gateway_stack.py`; the full offline suite is **699 passed**
   (local run 2026-12-16), the repository gate is OK and `tools/verify_lock.py
   --root .` reports `LOCK OK`.
+
+[Studio #81](https://github.com/JCHENG-Robotics/jcheng-studio/pull/81) separately records one supervised PiPER X follower-arm replay and software stop on 2026-12-16 using System `9011a28` and the v0.9.0 contract. The hardware evidence covers that session. Physical e-stop, gripper or payload, UNKNOWN recovery and production deployment remain unverified.
 
 ## 1. Deliverables
 
