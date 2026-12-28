@@ -254,6 +254,10 @@ a read-only CAN profile (the leader never receives a command frame) and a
 separate, manual-start HTTP gateway unit. The gateway is never enabled at boot
 and needs an operator arm, a lease and an `Idempotency-Key` before any motion.
 
+The dual NERO host has a CAN profile in [`deploy/nero-cell/`](deploy/nero-cell/README.md):
+interface names fixed by adapter serial and automatic 1 Mbps bring-up. It sends
+no CAN frame, and this repository has no NERO motion backend.
+
 ## 2. Architecture
 
 ```text

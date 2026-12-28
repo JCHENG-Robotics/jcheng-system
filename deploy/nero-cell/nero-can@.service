@@ -1,0 +1,10 @@
+[Unit]
+Description=Bring up NERO CAN interface %i at 1 Mbps
+BindsTo=sys-subsystem-net-devices-%i.device
+After=sys-subsystem-net-devices-%i.device
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/ip link set %i up type can bitrate 1000000
+ExecStop=-/usr/sbin/ip link set %i down

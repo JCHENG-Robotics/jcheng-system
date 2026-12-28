@@ -1,0 +1,14 @@
+# NERO 双臂 USB-CAN 适配器: 按序列号固定接口名, 出现时自动启动 (1 Mbps)
+# 名称只在设备接入 (add) 时设置, 不会影响正在使用的接口
+SUBSYSTEM!="net", GOTO="nero_can_end"
+ACTION=="remove", GOTO="nero_can_end"
+
+# 第一台臂 (原 can0)
+ACTION=="add", ATTRS{idVendor}=="1d50", ATTRS{idProduct}=="606f", ATTRS{serial}=="0045003F4648571620303731", NAME="can_arm1"
+ATTRS{idVendor}=="1d50", ATTRS{idProduct}=="606f", ATTRS{serial}=="0045003F4648571620303731", TAG+="systemd", ENV{SYSTEMD_WANTS}+="nero-can@can_arm1.service"
+
+# 第二台臂 (原 can1)
+ACTION=="add", ATTRS{idVendor}=="1d50", ATTRS{idProduct}=="606f", ATTRS{serial}=="003A00464648571620303731", NAME="can_arm2"
+ATTRS{idVendor}=="1d50", ATTRS{idProduct}=="606f", ATTRS{serial}=="003A00464648571620303731", TAG+="systemd", ENV{SYSTEMD_WANTS}+="nero-can@can_arm2.service"
+
+LABEL="nero_can_end"
