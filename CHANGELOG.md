@@ -6,6 +6,12 @@ All notable changes to this project are documented here. Format based on
 
 ## [Unreleased]
 
+- **2026-12-28 — Dual NERO CAN profile**: adds `deploy/nero-cell/`, a udev rule
+  that names the two USB-CAN adapters `can_arm1`/`can_arm2` by serial, a
+  device-bound `nero-can@.service` that brings each one up at 1 Mbps, and an
+  installer. Host configuration only; it sends no CAN frame and adds no motion
+  path. Tests: `tests/test_nero_cell_can.py`.
+
 - **2026-12-17 — Offline stop measurement parser (#171), offline only:** adds
   `scripts/stop_measurement.py`, an E10 draft helper separating `ui_trigger`,
   `gateway_accepted`, `backend_confirmed` and `physical_stop` with clock-id and

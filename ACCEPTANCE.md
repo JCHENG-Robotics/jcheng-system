@@ -156,6 +156,7 @@ Studio supervised replay software stop is a different, scoped session record.
 | Teleop simulation bridge (ArmPi/Gate-2) | L3 | pass — ArmPi joint1 0→0.205 rad; Gate-2 both joints ≈±0.125 rad on domain 42 | `e2e/reports/20261126_teleop_sim/`; `e2e/reports/20261126_teleop_sim_gate2/`; `e2e/reports/20261126_teleop_domain42/` |
 | P0 concurrency probe C1–C5 | L3 | pass — zero double terminals; 30-iteration stop/execute stress | `e2e/reports/20261126_concurrency_probe_r2/` |
 | PiPER X P2 read-only CAN | L5 | partial, read-only — 30 min, `tx_packets=0` on both channels, decoded joints match `piper_sdk` 0.6.2 | `e2e/reports/20261128_piper_readonly/` |
+| Dual NERO CAN profile | L5 | partial, host configuration only — two driver re-binds restored both names, services and feedback frames; host reboot not tested; no CAN frame sent by the profile | `deploy/nero-cell/README.md`; `tests/test_nero_cell_can.py` |
 | PiPER HTTP gateway start (Orin) | L5 | pass, read-only — unit `active`, `/v1/health` 200, `DISARMED`, fresh `/v1/state`, tx unchanged | `deploy/piper-cell/evidence/20261129_gateway_start/` |
 | First system-layer PiPER trajectory | L5 | partial — joint2 0→+0.02→0 rad, `COMPLETED`, `bus_verified=true` | `deploy/piper-cell/evidence/20261129_system_trajectory/` |
 | R38 small-range calibration | L5 | partial — j2/j3/j4 ±2° tracked 1:1, settle errors 0.003–0.084° | `deploy/piper-cell/evidence/20261129_r38_calibration/` |

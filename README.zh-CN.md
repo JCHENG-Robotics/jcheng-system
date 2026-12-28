@@ -174,6 +174,10 @@ ArmPi Ultra 运行时规格、flatten/publish 脚本与已发布的
 只读 CAN 配置（leader 永不接收命令帧）与独立的手动启动 HTTP 网关单元。网关
 不会开机自启；任何运动都需要操作员使能、租约与 `Idempotency-Key`。
 
+双臂 NERO 主机的 CAN 配置位于 [`deploy/nero-cell/`](deploy/nero-cell/README.md)：
+按适配器序列号固定接口名，并自动以 1 Mbps 启动。它不发送任何 CAN 帧；本仓库没有
+NERO 运动后端。
+
 ## 2. 架构
 
 ```text
