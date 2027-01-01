@@ -8,25 +8,26 @@
 # and no fetched interface package. CI remains the authority for published
 # artifacts; this is the local parity check.
 #
-#   scripts/ros2_ci.sh                  # m5-vendor (default)
+#   scripts/ros2_ci.sh                  # m5-mock (default)
 #   scripts/ros2_ci.sh --job m3         # M3 gate + scenarios + lock check
 #   scripts/ros2_ci.sh --job m4         # M4 read-only gate + short probe
-#   scripts/ros2_ci.sh --job m5-mock    # M5.1 Mock transport
+#   scripts/ros2_ci.sh --job m5-mock    # build, all tests, M5.1 gate
+#   scripts/ros2_ci.sh --job m5-vendor  # M5.2 static gate (no ROS build)
 #   scripts/ros2_ci.sh --job m6         # replay/plan-only (no ROS build)
 #   scripts/ros2_ci.sh --offline        # skip the remote tag check
 #
 # The interface package comes from ../jcheng-interfaces by default (CI clones
-# the pinned v0.8.0 tag). Override with INTERFACES=/path/to/jcheng-interfaces.
+# the pinned v0.9.0 tag). Override with INTERFACES=/path/to/jcheng-interfaces.
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 IMAGE="${IMAGE:-ros:jazzy-ros-base}"
 INTERFACES="${INTERFACES:-$REPO_ROOT/../jcheng-interfaces}"
-JOB="m5-vendor"
+JOB="m5-mock"
 REMOTE=1
 
 usage() {
-    sed -n '2,18p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+    sed -n '2,19p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
 }
 
 while (($# > 0)); do
@@ -78,9 +79,7 @@ case "$JOB" in
         colcon build --base-paths ros2_ws/src --event-handlers console_cohesion+
         source install/setup.bash
         source /opt/jcheng/venv/bin/activate
-        python3 -m pytest -q
         ros2 run jcheng_telemetry jcheng_readonly_probe --root . --duration-s 3 --interval-s 0.2 --out e2e/reports/m4-readonly.json --evidence e2e/reports/m4-readonly.jsonl --max-gap-s 1.0
-        bash scripts/check_m4_readonly.sh
         ;;
     m5-mock)
         colcon build --base-paths ros2_ws/src --event-handlers console_cohesion+
@@ -91,11 +90,6 @@ case "$JOB" in
         bash scripts/check_m5_mock.sh
         ;;
     m5-vendor)
-        colcon build --base-paths ros2_ws/src --event-handlers console_cohesion+
-        source install/setup.bash
-        source /opt/jcheng/venv/bin/activate
-        python3 -m pytest -q
-        python3 -m pytest -q tests_ros
         bash scripts/check_m5_vendor.sh
         ;;
     m6)

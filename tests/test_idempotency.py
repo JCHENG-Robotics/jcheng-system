@@ -43,11 +43,14 @@ def test_cache_state_machine_and_capacity() -> None:
     cache.complete("a", "h1", "result-a")
     assert cache.admit("a", "h1").status == "terminal"
     assert cache.admit("b", "h2").status == "admitted"
-    assert cache.admit("c", "h3").status == "full"
-    # terminal/in-progress entries are never evicted by admission
-    assert len(cache) == 2
-    cache.cancel("b", "h2")
+    # a full table evicts the oldest terminal entry, never an in-progress one
     assert cache.admit("c", "h3").status == "admitted"
+    assert len(cache) == 2
+    assert cache.admit("b", "h2").status == "in_progress"
+    # only in-progress entries left: a new key is refused
+    assert cache.admit("d", "h4").status == "full"
+    cache.cancel("b", "h2")
+    assert cache.admit("d", "h4").status == "admitted"
     assert len(cache) == 2
 
 
@@ -153,19 +156,17 @@ def test_piper_same_key_different_payload_conflicts() -> None:
     assert bridge.enable_calls == 1
 
 
-def test_piper_cache_full_rejects_before_execution() -> None:
+def test_piper_cache_full_of_in_progress_rejects_before_execution() -> None:
     profile, contract, executor, bridge, lease = _piper_setup()
     executor._idempotency = IdempotencyCache(max_entries=1)
-    first = _command(profile, contract, lease)
-    first.idempotency_key = "t04-piper-full-1"
-    assert executor.execute(first).outcome == "COMPLETED"
+    executor._idempotency.admit("t04-piper-full-1", "other-payload")
     second = _command(profile, contract, lease, target_rad=0.06)
     second.idempotency_key = "t04-piper-full-2"
     result = executor.execute(second)
     assert result.outcome == "REJECTED"
     assert result.reason_code == "MOTION_BUSY"
     assert "capacity exhausted" in result.message
-    assert bridge.enable_calls == 1
+    assert bridge.enable_calls == 0
 
 
 def test_piper_post_write_unknown_is_terminal_and_not_retried() -> None:
@@ -349,17 +350,19 @@ def test_unknown_failure_falls_back_to_terminal() -> None:
     assert retry.reason_code == "MOTION_OUTCOME_UNKNOWN"
 
 
-def test_capacity_full_still_returns_existing_key_result() -> None:
+def test_executor_keeps_accepting_motion_past_the_cache_capacity() -> None:
     profile, contract, executor, bridge, lease = _piper_setup()
     executor._idempotency = IdempotencyCache(max_entries=1)
     first = _command(profile, contract, lease)
     first.idempotency_key = "t04-piper-full-existing"
-    result = executor.execute(first)
+    assert executor.execute(first).outcome == "COMPLETED"
     second = _command(profile, contract, lease, target_rad=0.06)
     second.idempotency_key = "t04-piper-full-new"
-    assert executor.execute(second).reason_code == "MOTION_BUSY"
-    assert executor.execute(first) is result
-    assert bridge.enable_calls == 1
+    result = executor.execute(second)
+    assert result.outcome == "COMPLETED"
+    # the newest terminal result is still returned, not executed again
+    assert executor.execute(second) is result
+    assert bridge.enable_calls == 2
 
 
 def test_command_mutation_does_not_strand_in_progress() -> None:

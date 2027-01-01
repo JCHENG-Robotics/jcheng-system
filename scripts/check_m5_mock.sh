@@ -6,28 +6,6 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "${ROOT}"
 
 fail=0
-require_file() {
-  if [[ ! -f "$1" ]]; then
-    echo "MISSING: $1" >&2
-    fail=1
-  fi
-}
-
-for f in \
-  docs/M5-SCOPE.md \
-  ros2_ws/src/jcheng_runtime/package.xml \
-  ros2_ws/src/jcheng_runtime/jcheng_runtime/node.py \
-  ros2_ws/src/jcheng_runtime/jcheng_runtime/conversions.py \
-  ros2_ws/src/jcheng_bringup/launch/motion_mock.launch.py \
-  tests_ros/test_runtime.py
-do
-  require_file "$f"
-done
-if [[ "$fail" -ne 0 ]]; then
-  echo "M5.1 gate FAILED: missing assets" >&2
-  exit 1
-fi
-
 runtime_paths=("ros2_ws/src/jcheng_runtime/jcheng_runtime")
 
 if grep -RInE \
@@ -98,21 +76,6 @@ print(
     f"publishers={sorted(publishers)} topics={sorted(topics)} clients=[]"
 )
 PY
-
-if grep -RInE \
-  --exclude-dir=.git \
-  --exclude-dir=build \
-  --exclude-dir=install \
-  --exclude-dir=log \
-  --exclude='check_repo_gate.sh' \
-  --exclude='check_m3_gate.sh' \
-  --exclude='check_m4_readonly.sh' \
-  --exclude='check_m5_mock.sh' \
-  'ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY-----' \
-  . >/dev/null 2>&1; then
-  echo "ERROR: possible secret material found." >&2
-  fail=1
-fi
 
 if [[ "$fail" -ne 0 ]]; then
   echo "M5.1 gate FAILED" >&2

@@ -6,11 +6,14 @@ The cache is deliberately conservative:
 * An in-progress duplicate is rejected, never executed again.
 * A terminal duplicate returns the first result for the same payload.
 * A different payload for the same key is a conflict.
-* Terminal entries are retained for the lifetime of the executor instance;
-  there is no TTL eviction, because evicting a terminal key would let a late
-  retry execute the physical action again.
-* At ``max_entries`` new keys are rejected before admission. In-progress and
-  terminal entries are never evicted.
+* At ``max_entries`` the oldest *terminal* entry is evicted to admit a new key.
+  In-progress entries are never evicted; only a table full of in-progress
+  entries rejects a new key.
+
+Terminal entries used to be kept until restart, which turned the table into an
+outage: after ``max_entries`` motions the executor refused every new command.
+The bound now limits how far back a duplicate is recognised instead. At the
+PiPER rate limit (5 commands/s) 4096 entries cover more than 13 minutes.
 
 This is a process-local guarantee, not cross-process exactly-once. A new
 executor instance (restart) starts with an empty cache; callers must use a new
@@ -23,7 +26,7 @@ from dataclasses import dataclass
 from threading import RLock
 from typing import Any
 
-DEFAULT_MAX_ENTRIES = 1024
+DEFAULT_MAX_ENTRIES = 4096
 
 
 @dataclass
@@ -61,10 +64,18 @@ class IdempotencyCache:
                 if entry.in_progress:
                     return Admission("in_progress")
                 return Admission("terminal", entry.result)
-            if len(self._entries) >= self.max_entries:
+            if len(self._entries) >= self.max_entries and not self._evict_terminal():
                 return Admission("full")
             self._entries[key] = _Entry(payload_hash=payload_hash)
             return Admission("admitted")
+
+    def _evict_terminal(self) -> bool:
+        """Drop the oldest terminal entry (dicts keep insertion order)."""
+        for key, entry in self._entries.items():
+            if not entry.in_progress:
+                del self._entries[key]
+                return True
+        return False
 
     def complete(self, key: str, payload_hash: str, result: Any) -> Any:
         with self._lock:

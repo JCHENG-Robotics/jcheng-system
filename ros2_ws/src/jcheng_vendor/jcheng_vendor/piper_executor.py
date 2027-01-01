@@ -58,13 +58,10 @@ from .piper_supplementary_stop import (
 )
 
 TRAJECTORY_KIND = "JOINT_TRAJECTORY"
-TRAJECTORY_PROFILES = {"moveit", "fast"}
 STEP_KIND = "JOINT_STEP"
-STEP_PROFILES = {"step", "pose"}
 SERVO_KIND = "SERVO"
-SERVO_PROFILES = {"pose"}
 GRIPPER_KIND = "GRIPPER"
-GRIPPER_PROFILES = {"gripper"}
+SUPPORTED_KINDS = (TRAJECTORY_KIND, STEP_KIND, SERVO_KIND, GRIPPER_KIND)
 
 
 class _StopAbort(Exception):
@@ -959,115 +956,22 @@ class PiperTrajectoryExecutor:
     # ---- validation ------------------------------------------------------
 
     def _check_command(self, command: MotionCommand) -> None:
-        if command.kind == TRAJECTORY_KIND:
-            self._check_trajectory(command)
-            return
-        if command.kind == STEP_KIND:
-            self._check_step(command)
-            return
-        if command.kind == SERVO_KIND:
-            if command.profile not in SERVO_PROFILES:
-                raise MotionRejected(
-                    ErrorCode.UNKNOWN_PROFILE,
-                    f"profile {command.profile!r} is not a servo profile",
-                )
-            self._check_step(command)
-            return
-        if command.kind == GRIPPER_KIND:
-            self._check_gripper(command)
-            return
-        raise MotionRejected(
-            ErrorCode.UNKNOWN_KIND,
-            f"PiPER executor supports {TRAJECTORY_KIND}, {STEP_KIND}, {SERVO_KIND} and {GRIPPER_KIND} only",
-        )
+        """Executor-specific checks only.
 
-    def _check_gripper(self, command: MotionCommand) -> None:
-        """A gripper command is one travel target with the profile effort."""
-        if command.profile not in GRIPPER_PROFILES:
+        ``SafetySupervisor.validate`` owns profiles, joint names, limits,
+        durations and bus verification. This adds what it cannot know: the
+        kinds this executor can run and the two points interpolation needs.
+        """
+        if command.kind not in SUPPORTED_KINDS:
             raise MotionRejected(
-                ErrorCode.UNKNOWN_PROFILE,
-                f"profile {command.profile!r} is not a gripper profile",
+                ErrorCode.UNKNOWN_KIND,
+                f"PiPER executor supports {', '.join(SUPPORTED_KINDS)} only",
             )
-        if self.profile.gripper is None:
-            raise MotionRejected(
-                ErrorCode.CONFIG_INVALID, "robot profile has no gripper"
-            )
-        gripper = command.gripper
-        if gripper is None:
-            raise MotionRejected(
-                ErrorCode.INVALID_COMMAND, "gripper command is required"
-            )
-        config = self.profile.profiles.get("gripper", {})
-        lower = float(config.get("min_rad", self.profile.gripper_closed_rad))
-        upper = float(config.get("max_rad", self.profile.gripper_open_rad))
-        position = float(gripper.position_rad)
-        if not math.isfinite(position) or not (
-            lower - 1e-9 <= position <= upper + 1e-9
+        if command.kind == TRAJECTORY_KIND and (
+            command.trajectory is None or len(command.trajectory.points) < 2
         ):
             raise MotionRejected(
-                ErrorCode.JOINT_LIMIT, "gripper position outside limits"
-            )
-        if not math.isfinite(float(gripper.duration_s)) or gripper.duration_s <= 0:
-            raise MotionRejected(
-                ErrorCode.INVALID_COMMAND, "gripper duration_s must be positive"
-            )
-        if not gripper.verify_bus:
-            raise MotionRejected(
-                ErrorCode.INVALID_COMMAND, "gripper requires bus verification"
-            )
-
-    def _check_trajectory(self, command: MotionCommand) -> None:
-        if command.profile not in TRAJECTORY_PROFILES:
-            raise MotionRejected(
-                ErrorCode.UNKNOWN_PROFILE,
-                f"profile {command.profile!r} is not a trajectory profile",
-            )
-        trajectory = command.trajectory
-        if trajectory is None or len(trajectory.points) < 2:
-            raise MotionRejected(
                 ErrorCode.INVALID_COMMAND, "trajectory needs at least two points"
-            )
-        if trajectory.joint_names != self.profile.joint_names:
-            raise MotionRejected(
-                ErrorCode.INVALID_COMMAND, "joint order must match the robot profile"
-            )
-
-    def _check_step(self, command: MotionCommand) -> None:
-        """A joint step is a measured-start, single-target move.
-
-        The safety supervisor owns the step magnitude, duration and limit
-        checks; this local check keeps the shape and joint names sound so the
-        executor can build the two-point move after it reads the bus.
-        """
-        if command.profile not in STEP_PROFILES:
-            raise MotionRejected(
-                ErrorCode.UNKNOWN_PROFILE,
-                f"profile {command.profile!r} is not a step profile",
-            )
-        names = list(command.joint_names or [])
-        targets = list(command.target_positions or [])
-        if not names or len(names) != len(targets):
-            raise MotionRejected(
-                ErrorCode.INVALID_COMMAND, "joint names and targets must align"
-            )
-        if command.profile == "step" and len(names) != 1:
-            raise MotionRejected(
-                ErrorCode.INVALID_COMMAND, "step requires exactly one joint"
-            )
-        if len(set(names)) != len(names):
-            raise MotionRejected(ErrorCode.INVALID_COMMAND, "duplicate joint")
-        for name, value in zip(names, targets):
-            if name not in self.profile.joint_names:
-                raise MotionRejected(
-                    ErrorCode.INVALID_COMMAND, f"unknown joint {name}"
-                )
-            if not math.isfinite(float(value)):
-                raise MotionRejected(
-                    ErrorCode.INVALID_COMMAND, f"{name} target must be finite"
-                )
-        if command.duration_s is None or float(command.duration_s) <= 0:
-            raise MotionRejected(
-                ErrorCode.INVALID_COMMAND, "duration_s is required for a step"
             )
 
     # ---- execution -------------------------------------------------------
@@ -1106,8 +1010,7 @@ class PiperTrajectoryExecutor:
             return None, self._rejected(
                 command,
                 ErrorCode.MOTION_BUSY.value,
-                "idempotency capacity exhausted; existing keys remain queryable, "
-                "new keys unavailable until executor restart",
+                "idempotency capacity exhausted by in-progress requests",
                 now,
             )
         if self._active is not None:
@@ -1470,12 +1373,6 @@ class PiperTrajectoryExecutor:
         its own status/effort and 0x2A8 feedback.
         """
         now = self._now(now)
-        if command.kind not in (TRAJECTORY_KIND, STEP_KIND, SERVO_KIND, GRIPPER_KIND):
-            return self._rejected_report(
-                now,
-                ErrorCode.UNKNOWN_KIND.value,
-                f"PiPER executor supports {TRAJECTORY_KIND}, {STEP_KIND}, {SERVO_KIND} and {GRIPPER_KIND} only",
-            )
         try:
             self._check_command(command)
         except MotionRejected as exc:

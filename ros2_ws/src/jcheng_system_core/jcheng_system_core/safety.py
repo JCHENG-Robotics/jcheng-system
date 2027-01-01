@@ -675,6 +675,10 @@ class SafetySupervisor:
             for index, point in enumerate(trajectory.points):
                 if len(point.positions) != len(self.profile.joint_names):
                     return self._reject(now, ErrorCode.INVALID_COMMAND, f"point {index}: position length mismatch", checks)
+                # NaN compares false with everything, so it would pass every
+                # ordering and limit check below.
+                if not math.isfinite(point.time_from_start):
+                    return self._reject(now, ErrorCode.INVALID_COMMAND, f"point {index}: time must be finite", checks)
                 if index == 0 and abs(point.time_from_start) > 1e-9:
                     return self._reject(now, ErrorCode.INVALID_COMMAND, "first point time must be 0", checks)
                 if index > 0 and point.time_from_start <= trajectory.points[index - 1].time_from_start:
@@ -717,8 +721,12 @@ class SafetySupervisor:
                         f"{name} must be finite",
                         checks,
                     )
-            if command.duration_s is None or command.duration_s <= 0:
-                return self._reject(now, ErrorCode.DURATION_LIMIT, "duration_s is required", checks)
+            if (
+                command.duration_s is None
+                or not math.isfinite(command.duration_s)
+                or command.duration_s <= 0
+            ):
+                return self._reject(now, ErrorCode.DURATION_LIMIT, "a finite positive duration_s is required", checks)
             profile_config = self.profile.profile(command.profile)
             if command.kind == "SERVO":
                 if command.profile != "pose":
@@ -789,8 +797,8 @@ class SafetySupervisor:
             max_velocity = float(config.get("max_velocity_rad_s", 0.0))
             if max_velocity > 0 and gripper.max_velocity_rad_s > max_velocity + 1e-9:
                 return self._reject(now, ErrorCode.VELOCITY_LIMIT, "gripper velocity outside profile", checks)
-            if gripper.duration_s <= 0:
-                return self._reject(now, ErrorCode.DURATION_LIMIT, "gripper duration must be positive", checks)
+            if not math.isfinite(gripper.duration_s) or gripper.duration_s <= 0:
+                return self._reject(now, ErrorCode.DURATION_LIMIT, "gripper duration must be finite and positive", checks)
             if not gripper.verify_bus:
                 return self._reject(now, ErrorCode.INVALID_COMMAND, "gripper requires bus verification", checks)
             duration = gripper.duration_s

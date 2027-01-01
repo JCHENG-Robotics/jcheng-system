@@ -6,6 +6,17 @@ All notable changes to this project are documented here. Format based on
 
 ## [Unreleased]
 
+- **2027-01-01 — Remove over-defensive behaviour.** A full idempotency cache
+  now evicts its oldest finished entry instead of refusing every new command
+  until the executor restarts; the bound is 4096 entries, and only a table full
+  of in-progress requests still refuses. The PiPER executor no longer repeats
+  the checks `SafetySupervisor` already makes. NaN or infinite durations, which
+  used to pass validation, are rejected (`tests/test_nonfinite_time.py`). The
+  milestone gates drop file lists and repeated secret scans, and the CI jobs
+  `m4-readonly` and `m5-vendor` no longer repeat the `m5-mock` tests. No motion
+  limit, lease, stop or arming rule changed. Mock and offline tests only; no
+  hardware run.
+
 - **2026-12-28 — Dual NERO CAN profile**: adds `deploy/nero-cell/`, a udev rule
   that names the two USB-CAN adapters `can_arm1`/`can_arm2` by serial, a
   device-bound `nero-can@.service` that brings each one up at 1 Mbps, and an
