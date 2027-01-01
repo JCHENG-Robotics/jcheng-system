@@ -463,7 +463,8 @@ Studio supervised replay software stop is a different, scoped session record.
 - The telemetry runs in vendor domain 0; domain isolation is not yet complete.
 - No e-stop, brake, independent encoder or self-collision model.
 - The base is open-loop with no odometry.
-- The license review is pending; no `LICENSE` exists.
+- The repository is MIT; third-party redistribution obligations are not yet
+  verified.
 
 ## 5.1 Post-acceptance note — skill-intent intake and contract pins (2026-12-01)
 
