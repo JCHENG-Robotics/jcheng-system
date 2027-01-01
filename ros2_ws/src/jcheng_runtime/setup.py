@@ -15,7 +15,7 @@ setup(
     maintainer="JerichoCheng",
     maintainer_email="chengkewei77@gmail.com",
     description="ROS transport runtime for JCHENG services and ExecuteMotion (M5.1 Mock)",
-    license="Proprietary (license review pending)",
+    license="MIT",
     tests_require=["pytest"],
     entry_points={"console_scripts": ["jcheng_runtime = jcheng_runtime.node:main"]},
 )

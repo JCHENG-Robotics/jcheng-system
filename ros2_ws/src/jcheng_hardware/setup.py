@@ -15,7 +15,7 @@ setup(
     maintainer="JerichoCheng",
     maintainer_email="chengkewei77@gmail.com",
     description="Read-only hardware bridge and Mock diagnostics",
-    license="Proprietary (license review pending)",
+    license="MIT",
     tests_require=["pytest"],
     entry_points={"console_scripts": ["jcheng_hardware_check = jcheng_hardware.node:main"]},
 )

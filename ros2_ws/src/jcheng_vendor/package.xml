@@ -5,7 +5,7 @@
   <version>0.1.0</version>
   <description>Supervised vendor hardware runtime for M5.2 single-joint and gripper motion</description>
   <maintainer email="chengkewei77@gmail.com">JerichoCheng</maintainer>
-  <license>Proprietary (license review pending; no LICENSE file)</license>
+  <license>MIT</license>
 
   <exec_depend>rclpy</exec_depend>
   <exec_depend>jcheng_interfaces</exec_depend>

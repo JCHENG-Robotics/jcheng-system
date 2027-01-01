@@ -5,7 +5,7 @@
   <version>0.1.0</version>
   <description>VMR AMR chassis bridge: read-only telemetry plus a disabled-by-default gated twist executor.</description>
   <maintainer email="chengkewei77@gmail.com">JerichoCheng</maintainer>
-  <license>Proprietary</license>
+  <license>MIT</license>
 
   <buildtool_depend>ament_cmake</buildtool_depend>
 

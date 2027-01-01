@@ -15,7 +15,7 @@ setup(
     maintainer="JerichoCheng",
     maintainer_email="chengkewei77@gmail.com",
     description="Pure-Python mock core for the JCHENG system",
-    license="Proprietary (license review pending)",
+    license="MIT",
     tests_require=["pytest"],
     entry_points={
         "console_scripts": [

@@ -15,7 +15,7 @@ setup(
     maintainer="JerichoCheng",
     maintainer_email="chengkewei77@gmail.com",
     description="Supervised vendor hardware runtime for M5.2 single-joint and gripper motion",
-    license="Proprietary (license review pending)",
+    license="MIT",
     tests_require=["pytest"],
     entry_points={
         "console_scripts": [

@@ -15,6 +15,6 @@ setup(
     maintainer="JerichoCheng",
     maintainer_email="chengkewei77@gmail.com",
     description="MoveIt plan-only goal construction and validation for M6/S17",
-    license="Proprietary (license review pending)",
+    license="MIT",
     tests_require=["pytest"],
 )
