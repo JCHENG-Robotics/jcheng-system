@@ -3,7 +3,7 @@
 This is the system-side boundary that consumes a high-rate teleoperation
 sample and turns it into bounded, lease-gated multi-joint steps through the
 existing MotionArbiter. It does not add a second motion origin: every step
-goes through the arbiter's lease, safety, guard and evidence path.
+goes through the arbiter's lease, safety and evidence path.
 
 The M2 profile uses JOINT_STEP/profile=pose because the mock supports
 multi-joint steps; the vendor executor does not (M6 remains blocked).

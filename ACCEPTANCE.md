@@ -404,7 +404,7 @@ Studio supervised replay software stop is a different, scoped session record.
 | Item | Reason | Risk |
 |---|---|---|
 | S7 stale-state injection | Not run on hardware | Stale state may not be rejected as designed |
-| S9 runtime unauthorized publisher | Not run on hardware | Publisher guard is not proven at runtime |
+| S9 runtime unauthorized publisher | Not implemented (2027-01-01) | A foreign hardware publisher is not detected |
 | Trajectory execution via MoveIt | Plan-only was requested; no controller server exists | Execution integration is unproven |
 | Pose/Cartesian goals and obstacles | Only one joint-space goal was planned | Planner behavior may differ for other goals |
 | S14 hardware base | Not run | Base intent path unproven |

@@ -10,7 +10,6 @@ from .authority import LeaseManager
 from .config import ContractConfig, RobotProfile, load_contract
 from .durable_ledger import DurableCommandLedger
 from .evidence import EvidenceStore
-from .guard import PublisherGuard
 from .mock_hardware import MockHardwareBridge
 from .models import ContractVersion, MotionCommand
 from .motion import MotionArbiter
@@ -26,7 +25,6 @@ class MockStack:
     safety: SafetySupervisor
     authority: LeaseManager
     hardware: MockHardwareBridge
-    guard: PublisherGuard
     evidence: EvidenceStore
     arbiter: MotionArbiter
     mode: str = "mock"
@@ -64,7 +62,6 @@ class MockStack:
         # under; a stop or reset makes every older lease stale.
         authority.set_generation_source(safety.current_generation)
         hardware = hardware or MockHardwareBridge(profile, clock)
-        guard = PublisherGuard()
         evidence = EvidenceStore(clock, evidence_path)
         ledger = (
             DurableCommandLedger(ledger_path) if ledger_path is not None else None
@@ -76,7 +73,6 @@ class MockStack:
             safety=safety,
             authority=authority,
             hardware=hardware,
-            guard=guard,
             evidence=evidence,
             ledger=ledger,
         )
@@ -87,7 +83,6 @@ class MockStack:
             safety=safety,
             authority=authority,
             hardware=hardware,
-            guard=guard,
             evidence=evidence,
             arbiter=arbiter,
         )

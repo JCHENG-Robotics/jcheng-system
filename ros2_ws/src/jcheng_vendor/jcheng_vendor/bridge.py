@@ -26,8 +26,6 @@ from .executor import BusSample
 
 
 class VendorBridge:
-    publishers = {"jcheng_hardware"}
-
     def __init__(
         self,
         node: Node,

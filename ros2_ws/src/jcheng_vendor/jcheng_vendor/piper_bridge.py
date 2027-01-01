@@ -30,8 +30,6 @@ FIXED_CELL_FOLLOWER = PiperChannel(
 
 
 class PiperCanBridge(PiperBridge):
-    publishers = {"jcheng_hardware"}
-
     def __init__(
         self,
         channel: PiperChannel,

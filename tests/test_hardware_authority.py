@@ -16,7 +16,6 @@ from jcheng_system_core.authority import LeaseManager
 from jcheng_system_core.base import BaseCommand, BaseIntent
 from jcheng_system_core.config import RobotProfile, load_contract
 from jcheng_system_core.errors import ErrorCode, MotionRejected
-from jcheng_system_core.guard import PublisherGuard
 from jcheng_system_core.hardware_authority import HardwareAuthority
 from jcheng_system_core.mock_hardware import MockHardwareBridge
 from jcheng_system_core.models import ContractVersion, MotionCommand
@@ -127,7 +126,6 @@ def _setup(
         safety=safety,
         clock=clock,
         bridge=bridge,
-        guard=PublisherGuard(),
         max_base_duty=0.10,
         base_writes_enabled=base_writes_enabled,
         base_output_mode=base_output_mode,

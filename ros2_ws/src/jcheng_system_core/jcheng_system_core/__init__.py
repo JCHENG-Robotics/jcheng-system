@@ -37,7 +37,6 @@ from .config import ContractConfig, JointLimit, RobotProfile, load_contract
 from .errors import BusReadFailed, ErrorCode, MotionRejected
 from .evidence import EvidenceStore
 from .gateway import GatewayApp, GatewayServer
-from .guard import GuardResult, PublisherGuard
 from .hardware_authority import HardwareAuthority, HardwareDecision
 from .mock_hardware import MockHardwareBridge
 from .models import BasePulse, ContractVersion, Lease
@@ -81,7 +80,6 @@ __all__ = [
     "GatewayApp",
     "GatewayLeaseView",
     "GatewayServer",
-    "GuardResult",
     "HardwareAuthority",
     "HardwareDecision",
     "HeartbeatWatchdog",
@@ -98,7 +96,6 @@ __all__ = [
     "MockStack",
     "MotionArbiter",
     "MotionRejected",
-    "PublisherGuard",
     "RejectAllLeaseView",
     "RobotProfile",
     "STOP_LATCHED",

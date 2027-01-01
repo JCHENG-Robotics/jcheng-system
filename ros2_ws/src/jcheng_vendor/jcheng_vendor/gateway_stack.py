@@ -21,7 +21,6 @@ from typing import Any
 from jcheng_system_core.authority import LeaseManager
 from jcheng_system_core.config import ContractConfig, RobotProfile, load_contract
 from jcheng_system_core.evidence import EvidenceStore
-from jcheng_system_core.guard import PublisherGuard
 from jcheng_system_core.hardware_authority import HardwareAuthority
 from jcheng_system_core.models import ContractVersion, MotionCommand
 from jcheng_system_core.safety import SafetyLimits, SafetySupervisor
@@ -39,7 +38,6 @@ class VendorGatewayHardware:
 
     def __init__(self, bridge: HardwareBridge) -> None:
         self._bridge = bridge
-        self.publishers = set(bridge.publishers)
         self._bus_failed = False
         # RSH-01: health is unknown until this process has read the bus once.
         self._bus_verified = False
@@ -93,7 +91,6 @@ class VendorStack:
     safety: SafetySupervisor
     authority: LeaseManager
     hardware: VendorGatewayHardware
-    guard: PublisherGuard
     evidence: EvidenceStore
     arbiter: HardwareExecutor
     mode: str = "hardware"
@@ -133,7 +130,6 @@ class VendorStack:
             require_holder=require_holder,
         )
         authority.set_generation_source(safety.current_generation)
-        guard = PublisherGuard()
         evidence = EvidenceStore(clock, evidence_path)
         hardware = VendorGatewayHardware(bridge)
         hardware_authority = HardwareAuthority(
@@ -142,7 +138,6 @@ class VendorStack:
             safety=safety,
             clock=clock,
             bridge=hardware,
-            guard=guard,
             max_base_duty=float(
                 profile.profiles.get("base", {}).get("max_abs_duty_normalized", 0.10)
             ),
@@ -153,7 +148,6 @@ class VendorStack:
             clock=clock,
             safety=safety,
             authority=authority,
-            guard=guard,
             evidence=evidence,
             bridge=hardware,
             settle_s=settle_s,
@@ -173,7 +167,6 @@ class VendorStack:
             safety=safety,
             authority=authority,
             hardware=hardware,
-            guard=guard,
             evidence=evidence,
             arbiter=arbiter,
             hardware_authority=hardware_authority,

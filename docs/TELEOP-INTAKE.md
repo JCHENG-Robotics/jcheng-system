@@ -10,8 +10,8 @@
 `jcheng_system_core.teleop.TeleopIntake` is the system-side consumer for the
 reserved teleoperation stream. It validates a high-rate `TeleopSample`, holds
 the latest setpoint, and at a bounded period converts it into a multi-joint
-`JOINT_STEP` that goes through the existing `MotionArbiter` lease, safety,
-publisher guard and evidence path.
+`JOINT_STEP` that goes through the existing `MotionArbiter` lease, safety
+and evidence path.
 
 ```text
 TeleopCommand (domain 42, 50 Hz)
@@ -24,7 +24,7 @@ TeleopIntake.tick               measured state + velocity × dt
         │
         ▼
 MotionArbiter.execute(JOINT_STEP, profile=pose)
-        │  lease · SafetySupervisor · PublisherGuard · EvidenceStore
+        │  lease · SafetySupervisor · EvidenceStore
         ▼
 mock hardware / future simulation bridge
 ```

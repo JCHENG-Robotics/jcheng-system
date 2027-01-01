@@ -26,18 +26,11 @@ class MockHardwareBridge:
         self.verification = "bus"
         self.fresh = True
         self.stamp = self.clock.now()
-        self.publishers: set[str] = {"jcheng_hardware"}
         self.commands: list[dict[str, Any]] = []
         self.bus_reads: list[dict[str, Any]] = []
         self.bus_failed = False
         self.base_until = 0.0
         self.last_command: MotionCommand | None = None
-
-    def add_publisher(self, name: str) -> None:
-        self.publishers.add(name)
-
-    def remove_publisher(self, name: str) -> None:
-        self.publishers.discard(name)
 
     def set_bus_failure(self, failed: bool = True) -> None:
         self.bus_failed = failed
@@ -70,7 +63,6 @@ class MockHardwareBridge:
                 "kind": command.kind,
                 "intent_id": command.intent_id,
                 "at": now,
-                "publishers": sorted(self.publishers),
             }
         )
         if self.bus_failed:
@@ -106,7 +98,6 @@ class MockHardwareBridge:
                 "kind": "SET_MOTOR_SPEEDS",
                 "duty": [float(value) for value in duty],
                 "at": now,
-                "publishers": sorted(self.publishers),
             }
         )
         if self.bus_failed:

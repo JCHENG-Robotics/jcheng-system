@@ -48,7 +48,6 @@ from jcheng_system_core.base_intake import (
     resolve_lease_source,
 )
 from jcheng_system_core.errors import ErrorCode
-from jcheng_system_core.guard import PublisherGuard
 from jcheng_system_core.hardware_authority import HardwareAuthority
 from jcheng_system_core.stack import MockStack
 from jcheng_system_core.timebase import ManualClock
@@ -423,7 +422,6 @@ def test_refusing_sink_does_not_fabricate_a_base_output() -> None:
         safety=stack.safety,
         clock=clock,
         bridge=UnavailableBaseBridge(),
-        guard=PublisherGuard(allowed={"jcheng_base"}),
         max_base_duty=0.10,
         base_writes_enabled=True,
     )

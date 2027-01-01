@@ -27,7 +27,6 @@ from jcheng_system_core.authority import LeaseManager
 from jcheng_system_core.config import ContractConfig, RobotProfile, load_contract
 from jcheng_system_core.evidence import EvidenceStore
 from jcheng_system_core.errors import ErrorCode, MotionRejected
-from jcheng_system_core.guard import PublisherGuard
 from jcheng_system_core.hardware_authority import HardwareAuthority
 from jcheng_system_core.models import ContractVersion, MotionCommand, RobotState
 from jcheng_system_core.safety import SafetyLimits, SafetySupervisor
@@ -63,7 +62,6 @@ class PiperGatewayHardware:
         self.feedback_timeout_s = float(feedback_timeout_s)
         if self.feedback_timeout_s < 0:
             raise ValueError("feedback_timeout_s must be non-negative")
-        self.publishers = set(getattr(bridge, "publishers", {"jcheng_hardware"}))
         self._last_state: PiperChannelState | None = None
         self._bus_failed = False
         # RSH-01: health is unknown until this process has read the bus once.
@@ -191,7 +189,6 @@ class PiperStack:
     safety: SafetySupervisor
     authority: LeaseManager
     hardware: PiperGatewayHardware
-    guard: PublisherGuard
     evidence: EvidenceStore
     arbiter: PiperDispatcher
     mode: str = "hardware"
@@ -232,7 +229,6 @@ class PiperStack:
             require_holder=require_holder,
         )
         authority.set_generation_source(safety.current_generation)
-        guard = PublisherGuard()
         evidence = EvidenceStore(clock, evidence_path)
         hardware = PiperGatewayHardware(
             bridge,
@@ -246,7 +242,6 @@ class PiperStack:
             safety=safety,
             clock=clock,
             bridge=hardware,
-            guard=guard,
             max_base_duty=0.0,
         )
         trajectory = PiperTrajectoryExecutor(
@@ -283,7 +278,6 @@ class PiperStack:
             safety=safety,
             authority=authority,
             hardware=hardware,
-            guard=guard,
             evidence=evidence,
             arbiter=arbiter,
             hardware_authority=hardware_authority,

@@ -31,7 +31,6 @@ from jcheng_system_core.base_intake import (
     resolve_lease_source,
 )
 from jcheng_system_core.config import RobotProfile, find_repo_root, load_contract
-from jcheng_system_core.guard import PublisherGuard
 from jcheng_system_core.hardware_authority import HardwareAuthority
 from jcheng_system_core.safety import SafetyLimits, SafetySupervisor
 from jcheng_system_core.timebase import Clock
@@ -131,7 +130,6 @@ class BaseIntakeNode(Node):
             safety=self.safety,
             clock=self.clock,
             bridge=bridge,
-            guard=PublisherGuard(allowed={"jcheng_base"}),
             max_base_duty=max_duty,
             base_writes_enabled=True,
             base_output_mode=self.base_output_mode,

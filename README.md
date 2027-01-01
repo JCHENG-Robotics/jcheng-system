@@ -270,13 +270,12 @@ HTTP client
   → jcheng_system_core.MotionArbiter
       → LeaseManager
       → SafetySupervisor
-      → PublisherGuard
       → HardwareBridge (mock or vendor)
       → EvidenceStore
 ```
 
-- Only the hardware bridge publishes commands; the guard allowlist permits
-  `jcheng_hardware`.
+- Only the hardware bridge publishes commands. Nothing detects a foreign
+  publisher at runtime (S9).
 - Completion comes from a bus read, not from the command cache; a bus failure
   latches `UNKNOWN`.
 - The contract hash is pinned to interfaces v0.9.0:
@@ -332,7 +331,7 @@ HTTP/CLI client
 ```text
 operator over an SSH tunnel
   → 127.0.0.1:8768 (token, enable_motion, DISARMED at start)
-  → PiperStack → LeaseManager / SafetySupervisor / PublisherGuard
+  → PiperStack → LeaseManager / SafetySupervisor
   → PiperCanBridge (follower channel only)
   → PiperTrajectoryExecutor → SocketCAN can_follower1
 ```
@@ -436,11 +435,11 @@ python3 -m pytest -q tests_ros
 # M5.1 mock runtime (lease, safety, validation, action; no hardware)
 ros2 launch jcheng_bringup motion_mock.launch.py root:="$PWD"
 
-# S1–S17 (15 pass / 2 skipped)
+# S1–S17 (14 pass / 3 skipped)
 ros2 run jcheng_testkit jcheng_scenarios --root . \
   --out e2e/reports/m3-mock.json
 
-# S1–S17 on another robot profile (piper_x: 14 pass / 3 skipped;
+# S1–S17 on another robot profile (piper_x: 13 pass / 4 skipped;
 # S14 is base-only and skipped for a fixed-cell profile)
 ros2 run jcheng_testkit jcheng_scenarios --root . --robot piper_x \
   --out e2e/reports/20261129_v2_mock_scenarios/scenarios.json
@@ -519,7 +518,7 @@ has no lease, motion, event or write path.
 
 | Claim | Status | Evidence |
 |---|---|---|
-| Mock scenarios S1–S17 (required) | Verified (L2–L3) | 15 pass, 2 skipped; `e2e/reports/m3-mock.json` |
+| Mock scenarios S1–S17 (required) | Verified (L2–L3) | 14 pass, 3 skipped; `e2e/reports/m3-mock.json` |
 | Read-only integration writes nothing | Verified (L5) | 30 min, 1799/1799 `measured`, `writes=0` |
 | Mock ROS lease/safety/action/stop | Verified (L2–L3) | 5 `tests_ros`; CI `m5-mock` |
 | Supervised joint/gripper motion | Verified, core (L5) | 505 vs 512 pulses; gripper 183→645 / 647→183 |
@@ -557,7 +556,8 @@ has no lease, motion, event or write path.
 | JCR-MMR-002 naming in AR5 docs/evidence | Complete, documentation only (L0) | #161; URDF provenance comments and execution-identity module; no behaviour change |
 | D19 identity, R5 observation masks, R6 CAN health, R8 refill | Verified, offline/mock (L1) | `tests/test_execution_identity.py`, `test_observation_mask.py`, `test_can_health.py`, `test_refill*.py`; no runtime wiring |
 | S14 base, full G8 | Unverified | Not run |
-| S7 stale-state injection, S9 runtime publisher | Unverified | Not run on hardware |
+| S7 stale-state injection | Unverified | Not run on hardware |
+| S9 runtime publisher detection | Not implemented | `PublisherGuard` only checked a constant and was removed on 2027-01-01 |
 
 Three earlier gripper attempts, made under the exact ±8 pulse criterion before
 the baseline timed-completion semantics were adopted, latched `UNKNOWN`

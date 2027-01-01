@@ -8,7 +8,7 @@ the bridge. Before a bridge write it checks, in order:
    requested scope;
 3. the deadman window is satisfied for deadman leases;
 4. the safety supervisor is not stop-latched and is not in an unknown state;
-5. the publisher guard and the kind/limit validation pass.
+5. the kind/limit validation passes.
 
 Anything unknown or unsupported fails closed: no bridge write is attempted and
 a ``MotionRejected`` is raised (or ``False`` returned on the stop-output path
@@ -30,7 +30,6 @@ from typing import Any
 from .authority import LeaseCheck, LeaseView
 from .base import BASE_DUTY_CHANNELS, BaseCommand, BaseIntent
 from .errors import ErrorCode, MotionRejected
-from .guard import PublisherGuard
 from .models import ContractVersion, MotionCommand, SafetyState, StopResult
 from .safety import SafetySupervisor
 from .timebase import Clock
@@ -57,7 +56,6 @@ class HardwareAuthority:
         safety: SafetySupervisor,
         clock: Clock,
         bridge: Any,
-        guard: PublisherGuard | None = None,
         max_base_duty: float = 0.10,
         base_writes_enabled: bool = False,
         base_output_mode: str = "duty",
@@ -69,7 +67,6 @@ class HardwareAuthority:
         self.safety = safety
         self.clock = clock
         self.bridge = bridge
-        self.guard = guard or PublisherGuard()
         self.max_base_duty = float(max_base_duty)
         self.base_writes_enabled = bool(base_writes_enabled)
         if base_output_mode not in ("duty", "twist"):
@@ -128,7 +125,7 @@ class HardwareAuthority:
     def validate_arm(
         self, command: MotionCommand, now: float | None = None
     ) -> Any:
-        """Guard + lease + safety/limit validation for an arm command.
+        """Lease + safety/limit validation for an arm command.
 
         This is the same validation the executors used before the authority
         existed, with holder and deadman enforcement added.
@@ -139,10 +136,7 @@ class HardwareAuthority:
             # Contract mismatch is reported by safety.validate as a rejected
             # report, preserving the executor's existing HTTP result shape.
             self._check_safety_state()
-            bridge = self._require_bridge()
-            guard = self.guard.enforce(
-                self.safety, getattr(bridge, "publishers", {"jcheng_hardware"})
-            )
+            self._require_bridge()
             lease = self.authority.check(
                 command.lease_id,
                 self.scope_for_kind(command.kind),
@@ -150,10 +144,6 @@ class HardwareAuthority:
                 holder=command.holder or None,
                 touch=True,
             )
-            if not guard.ok:
-                return self.safety.validate(
-                    command, False, ErrorCode.SAFETY_FAULT.value, now
-                )
             return self.safety.validate(command, lease.ok, lease.code, now)
 
     def execute_arm(self, command: MotionCommand, now: float | None = None) -> int:
@@ -235,7 +225,7 @@ class HardwareAuthority:
     #
     # A JOINT_TRAJECTORY is validated by SafetySupervisor like any other
     # trajectory. These helpers keep the bridge reachable only after the same
-    # contract/lease/deadman/stop/guard/limit checks as execute_arm.
+    # contract/lease/deadman/stop/limit checks as execute_arm.
 
     def _piper_write(
         self,

@@ -144,8 +144,6 @@ def _settle_tolerance(default: float) -> float:
 class PiperBridge:
     """Bridge interface used by the executor; a fake implements the same API."""
 
-    publishers: set[str] = {"jcheng_hardware"}
-
     def enable_joints(self) -> int:
         raise NotImplementedError
 
@@ -448,10 +446,10 @@ class PiperTrajectoryExecutor:
         """Resolve a command to ``(positions_rad, time_from_start)`` points.
 
         A JOINT_STEP has no explicit trajectory: its start is the measured pose
-        and its single target is applied at ``duration_s``. Both are clamped to
-        the profile limits so a start that sits just outside the envelope does
-        not produce a target the firmware silently clamps. The safety
-        supervisor has already checked the step magnitude and duration.
+        and its single target is applied at ``duration_s``. Every point, of a
+        step or of a trajectory, is clamped to the profile limits so the
+        executor never streams a target the firmware silently clamps. Clamping
+        cannot raise a joint speed, so the supervisor's rate check still holds.
         """
         if command.kind in (STEP_KIND, SERVO_KIND):
             start = self._clamp_positions(self._positions_rad(state))
@@ -466,7 +464,7 @@ class PiperTrajectoryExecutor:
                 ErrorCode.INVALID_COMMAND, "trajectory is missing"
             )
         return [
-            (list(point.positions), float(point.time_from_start))
+            (self._clamp_positions(point.positions), float(point.time_from_start))
             for point in trajectory.points
         ]
 
@@ -1061,7 +1059,7 @@ class PiperTrajectoryExecutor:
             except _StopAbort as exc:
                 result = exc.action()
             except MotionRejected as exc:
-                # A mid-run authority rejection (lease, guard, safety) aborts
+                # A mid-run authority rejection (lease, safety) aborts
                 # the motion; the outcome is unknown only if frames were sent.
                 result = self._aborted(
                     command, self._now(), str(exc), report
@@ -1155,16 +1153,17 @@ class PiperTrajectoryExecutor:
                 state,
                 report,
             )
-        previous = self._joint_mdeg(state)
         try:
             points = self._motion_points(command, state)
         except MotionRejected as exc:
             return self._rejected(command, exc.code, exc.message, self._now())
-        if command.kind in (STEP_KIND, SERVO_KIND):
-            # Start from the clamped measured pose, not the raw out-of-envelope
-            # value, so the first outgoing frame and the interpolation agree
-            # with what the firmware will accept.
-            previous = tuple(self._rad_to_mdeg(value) for value in points[0][0])
+        # Start from the clamped measured pose, not the raw out-of-envelope
+        # value, so the first outgoing frame and the interpolation agree with
+        # what the firmware will accept.
+        previous = tuple(
+            self._rad_to_mdeg(value)
+            for value in self._clamp_positions(self._positions_rad(state))
+        )
         self._write_setup(command, "piper_enable_joints", self._now(now))
         self._write_setup(
             command,

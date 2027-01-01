@@ -58,8 +58,6 @@ def _status() -> PiperStatus:
 
 
 class FakeBridge:
-    publishers = {"jcheng_hardware"}
-
     def __init__(self) -> None:
         self.joints = dict(START_DEG)
         self.sent: list[tuple[int, ...]] = []

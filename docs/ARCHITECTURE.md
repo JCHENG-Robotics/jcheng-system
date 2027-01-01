@@ -11,7 +11,6 @@ HTTP client
   → MotionArbiter
       ├─ LeaseManager        租约/优先级/抢占/TTL
       ├─ SafetySupervisor    状态机/限位/速率/工作空间/桌面/锁存
-      ├─ PublisherGuard      发布者白名单
       ├─ MockHardwareBridge  Mock 总线/命令/状态/总线读失败
       └─ EvidenceStore       证据与事件
 ```
