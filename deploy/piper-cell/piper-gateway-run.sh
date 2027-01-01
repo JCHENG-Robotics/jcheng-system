@@ -11,7 +11,7 @@
 #   (cd ~/jcheng-interfaces && colcon build --base-paths ros2_ws/src --packages-select jcheng_interfaces)
 #   cd ~/jcheng-system
 #   source ~/jcheng-interfaces/install/setup.bash
-#   colcon build --base-paths ros2_ws/src --packages-select jcheng_system_core jcheng_runtime
+#   colcon build --base-paths ros2_ws/src --packages-select jcheng_rt_executor_msgs jcheng_system_core jcheng_runtime
 #
 # jcheng_vendor is deliberately run from source: its colcon metadata depends on
 # jcheng_hardware (ArmPi vendor msgs), which the PiPER gateway never imports.
@@ -19,6 +19,8 @@
 set -euo pipefail
 
 : "${JCHENG_PIPER_GATEWAY_TOKEN:?JCHENG_PIPER_GATEWAY_TOKEN must be set (see /etc/jcheng-piper/gateway.env)}"
+# No default: a site can have several arms, and a guess would move the wrong one.
+: "${JCHENG_PIPER_CAN_INTERFACE:?JCHENG_PIPER_CAN_INTERFACE must name the one arm to move (see /etc/jcheng-piper/gateway.env)}"
 
 WS="${JCHENG_WS:-/home/ckw/jcheng-system}"
 ROOT="${JCHENG_ROOT:-${WS}}"
@@ -45,4 +47,5 @@ exec python3 -m jcheng_vendor.piper_gateway_node --ros-args \
     -p host:=127.0.0.1 \
     -p port:="${PORT}" \
     -p enable_motion:=true \
+    -p can_interface:="${JCHENG_PIPER_CAN_INTERFACE}" \
     -p evidence_path:="${EVIDENCE}"

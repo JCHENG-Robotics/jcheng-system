@@ -19,7 +19,7 @@
 | `ros2_ws/src/jcheng_vendor/jcheng_vendor/piper_bridge.py` | Follower-only `PiperCanBridge`: adapts `PiperControlBus` to the executor protocol and caches the last feedback state |
 | `ros2_ws/src/jcheng_vendor/jcheng_vendor/piper_stack.py` | HTTP gateway composition root: `PiperStack` / `PiperGatewayHardware` over `GatewayApp` |
 | `ros2_ws/src/jcheng_vendor/jcheng_vendor/piper_supplementary_stop.py` | Host-side label for the non-certified external `0x150` stop; sends no frames |
-| `ros2_ws/src/jcheng_vendor/jcheng_vendor/piper_gateway_node.py` | Executable HTTP gateway process (`jcheng_piper_gateway`): token + `enable_motion` gate, loopback only, `DISARMED` at start |
+| `ros2_ws/src/jcheng_vendor/jcheng_vendor/piper_gateway_node.py` | Executable HTTP gateway process (`jcheng_piper_gateway`): token + `enable_motion` + `can_interface` gate, loopback only, `DISARMED` at start |
 | `ros2_ws/src/jcheng_vendor/jcheng_vendor/piper_runtime_node.py` | Domain-41 DDS runtime: `ExecuteMotion` action + authority/safety services over `PiperStack`, gated by `vendor_gate` |
 | `deploy/piper-cell/piper-gateway*.{service,sh}` | Manual-start unit, run script and installer; never enabled at boot |
 | `jcheng_system_core/hardware_authority.py` | PiPER write helpers; the bridge stays reachable only through the authority |
@@ -261,7 +261,7 @@ External controller requirements (supplementary channel only):
    apply.
 4. **Done in this change (HTTP process/deploy):** `PiperGatewayNode`
    (`jcheng_piper_gateway`) serves the stack on loopback and refuses to start
-   without `enable_motion:=true` and a token. `deploy/piper-cell/` gains a
+   without `enable_motion:=true`, a token and an explicit `can_interface`. `deploy/piper-cell/` gains a
    manual-start unit, run script and installer; the installer never enables
    the unit at boot, and the stack starts `DISARMED`. On the Orin the unit
    runs `python3 -m jcheng_vendor.piper_gateway_node` from source because the
@@ -314,7 +314,7 @@ External controller requirements (supplementary channel only):
   joint step, validate/execute a trajectory, `UNKNOWN_KIND` for a step,
   `/safety_stop` latches, capabilities do not claim `/servo_controller`.
 - `tests_ros/test_piper_gateway_node.py`: refuses to start without the motion
-  flag or token, serves `/v1/health` on loopback, and executes a trajectory
+  flag, token or CAN interface, serves `/v1/health` on loopback, and executes a trajectory
   through the node's `GatewayApp`.
 - `test_validate_exposes_the_authority_report` and
   `test_operator_stop_latches_safety_and_reports_unverified`: gateway surface.

@@ -333,7 +333,7 @@ operator over an SSH tunnel
   → 127.0.0.1:8768 (token, enable_motion, DISARMED at start)
   → PiperStack → LeaseManager / SafetySupervisor
   → PiperCanBridge (follower channel only)
-  → PiperTrajectoryExecutor → SocketCAN can_follower1
+  → PiperTrajectoryExecutor → SocketCAN (the configured can_interface)
 ```
 
 - The leader channel is a read-only teach input; no command frame is sent to it.

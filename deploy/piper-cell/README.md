@@ -48,6 +48,15 @@ Observed firmware state at rest on 2026-11-28:
 | `can_leader1` | `0x02` teaching | free to hand-guide |
 | `can_follower1` | `0x01` CAN control, `MOVE J` | holds position |
 
+**Site change (2026-12-21).** The Orin now runs two independent arms and its own
+udev rule, so the names above no longer exist there. The files in this directory
+still describe the original teach/follower cell.
+
+| Name on the Orin | Adapter serial | Former name |
+|---|---|---|
+| `can_arm1` | `0042001F4648571220363032` | `can_follower1` |
+| `can_arm2` | `002900324148570B20343133` | `can_leader1` |
+
 ## 3. Install
 
 Copy the two files and enable the oneshot unit:
@@ -141,8 +150,13 @@ is never enabled at boot.
   (`0x150=0x01`) is only the feedback-loss fallback. It is not a physical
   e-stop. R38 calibration is still required before a supervised hardware run.
 - The installer does **not** start or enable the unit by default.
-- **Second-writer warning:** stop the `piper_web` / `piper-capture` tmux
-  process before an armed session. It opens the follower channel too; the
+- One gateway moves one arm. `JCHENG_PIPER_CAN_INTERFACE` names its CAN interface
+  and has no default: the installer, the run script and the process all refuse to
+  continue without it, and `can_leader*` is always refused.
+- **Second-writer warning:** stop every other program that writes to the selected
+  interface before an armed session: the `piper_web` / `piper-capture` tmux
+  process, or the `piper_bridge` that drives the arms on the Orin since
+  2026-12-21 (agree with its owner first). The
   gateway has no way to detect another CAN writer, and the `tx_packets` counter
   is the only tell.
 
@@ -152,13 +166,16 @@ source /opt/ros/jazzy/setup.bash
 (cd ~/jcheng-interfaces && colcon build --base-paths ros2_ws/src --packages-select jcheng_interfaces)
 cd ~/jcheng-system
 source ~/jcheng-interfaces/install/setup.bash
-colcon build --base-paths ros2_ws/src --packages-select jcheng_system_core jcheng_runtime
+colcon build --base-paths ros2_ws/src --packages-select jcheng_rt_executor_msgs jcheng_system_core jcheng_runtime
 
-# install only
-sudo ./install-piper-gateway.sh
+# the one arm this gateway may move (required, no default)
+export JCHENG_PIPER_CAN_INTERFACE=can_arm1
+
+# install only (the script calls sudo itself and keeps the variable)
+./install-piper-gateway.sh
 
 # install + start in an operator-authorized session
-sudo ./install-piper-gateway.sh --start
+./install-piper-gateway.sh --start
 
 # health / state through an SSH tunnel
 curl -s http://127.0.0.1:8768/v1/health

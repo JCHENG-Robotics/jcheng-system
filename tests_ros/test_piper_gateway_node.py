@@ -10,7 +10,9 @@ import pytest
 import rclpy
 from rclpy.parameter import Parameter
 
+from jcheng_vendor import piper_gateway_node, piper_runtime_node
 from jcheng_vendor.piper_gateway_node import PiperGatewayNode
+from jcheng_vendor.piper_runtime_node import PiperRuntimeNode
 
 from test_piper_runtime import FakeBridge
 
@@ -76,6 +78,47 @@ def test_gateway_refuses_to_start_without_a_token(
     finally:
         if rclpy.ok():
             rclpy.shutdown()
+
+
+def _start_without_bridge(node_type: type) -> None:
+    if node_type is PiperRuntimeNode:
+        PiperRuntimeNode()
+        return
+    PiperGatewayNode(
+        parameter_overrides=[
+            Parameter("enable_motion", value=True),
+            Parameter("token", value=TOKEN),
+        ]
+    )
+
+
+@pytest.mark.parametrize("node_type", [PiperGatewayNode, PiperRuntimeNode])
+@pytest.mark.parametrize("interface", ["", "can_arm2"])
+def test_the_can_interface_is_required_and_used(
+    root: Path, monkeypatch: pytest.MonkeyPatch, node_type: type, interface: str
+) -> None:
+    opened: list[str] = []
+
+    def fake_bridge(channel):
+        opened.append(channel.interface)
+        return FakeBridge()
+
+    monkeypatch.setattr(piper_gateway_node, "PiperCanBridge", fake_bridge)
+    monkeypatch.setattr(piper_runtime_node, "PiperCanBridge", fake_bridge)
+    monkeypatch.setenv("JCHENG_ROOT", str(root))
+    monkeypatch.setenv("JCHENG_PIPER_CAN_INTERFACE", interface)
+    if not rclpy.ok():
+        rclpy.init()
+    try:
+        if interface:
+            _start_without_bridge(node_type)
+        else:
+            with pytest.raises(ValueError, match="no CAN interface selected"):
+                _start_without_bridge(node_type)
+    finally:
+        if rclpy.ok():
+            rclpy.shutdown()
+    assert opened == ([interface] if interface else [])
 
 
 def test_gateway_serves_health_on_loopback(gateway: PiperGatewayNode) -> None:

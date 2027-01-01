@@ -10,6 +10,8 @@ Safety defaults:
 
 * refuses to start unless ``enable_motion:=true`` (an explicit operator flag);
 * refuses to start without a token (parameter or ``JCHENG_PIPER_GATEWAY_TOKEN``);
+* refuses to start without an explicit CAN interface (``can_interface`` or
+  ``JCHENG_PIPER_CAN_INTERFACE``); there is no default arm;
 * starts ``DISARMED`` and needs an explicit arm + lease before any frame;
 * binds ``127.0.0.1`` only; the operator reaches it through an SSH tunnel;
 * the stop is a software quick stop plus hold, not a physical e-stop.
@@ -25,7 +27,7 @@ from jcheng_system_core.gateway import GatewayApp, GatewayServer, TickThread
 from jcheng_system_core.timebase import Clock
 from rclpy.node import Node
 
-from .piper_bridge import FIXED_CELL_FOLLOWER, PiperCanBridge
+from .piper_bridge import CAN_INTERFACE_ENV, PiperCanBridge, follower_channel
 from .piper_executor import PiperBridge
 from .piper_servo_host import PiperServoStreamHost
 from .piper_stack import PiperStack
@@ -45,6 +47,8 @@ class PiperGatewayNode(Node):
         self.declare_parameter("port", 8768)
         self.declare_parameter("token", "")
         self.declare_parameter("enable_motion", False)
+        # The one arm this process may move. Empty refuses to start.
+        self.declare_parameter("can_interface", "")
         self.declare_parameter("evidence_path", "")
         self.declare_parameter("poll_s", 0.05)
         # "Did the arm reach the commanded pose?" tolerance, in degrees. The
@@ -86,9 +90,15 @@ class PiperGatewayNode(Node):
         self.root = Path(root_value).expanduser() if root_value else find_repo_root()
         evidence_path = str(self.get_parameter("evidence_path").value or "") or None
         self.clock = Clock()
+        can_interface = str(
+            self.get_parameter("can_interface").value
+            or os.environ.get(CAN_INTERFACE_ENV, "")
+        )
+        if bridge is None:
+            bridge = PiperCanBridge(follower_channel(can_interface))
         self.stack = PiperStack.build(
             self.root,
-            bridge if bridge is not None else PiperCanBridge(FIXED_CELL_FOLLOWER),
+            bridge,
             clock=self.clock,
             evidence_path=evidence_path,
             settle_tolerance_deg=float(
@@ -107,7 +117,7 @@ class PiperGatewayNode(Node):
         self.servo_stream: PiperServoStreamHost | None = None
         self.get_logger().info(
             "PiPER gateway configured: DISARMED, follower "
-            f"{FIXED_CELL_FOLLOWER.interface}, HTTP {self._host}:{self._port}"
+            f"{can_interface or 'an injected bridge'}, HTTP {self._host}:{self._port}"
         )
 
     def start(self) -> None:

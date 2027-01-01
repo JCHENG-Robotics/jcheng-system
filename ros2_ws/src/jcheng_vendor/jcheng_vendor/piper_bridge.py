@@ -12,21 +12,41 @@ for status reads.
 
 from __future__ import annotations
 
+import re
 import threading
 
 from .piper_control import PiperControlBus
 from .piper_executor import PiperBridge
 from .piper_readonly import PiperChannel, PiperChannelState
 
-# Fixed cell: right arm is the leader on can_leader1, left arm is the follower
-# on can_follower1. Every write path uses this pinned follower channel; a raw
-# interface string is never accepted from a caller.
-FIXED_CELL_FOLLOWER = PiperChannel(
-    interface="can_follower1",
-    role="follower",
-    serial="0042001F4648571220363032",
-    usb_path="1-4.4.4",
-)
+CAN_INTERFACE_ENV = "JCHENG_PIPER_CAN_INTERFACE"
+
+# Linux interface names are at most 15 characters.
+_CAN_INTERFACE = re.compile(r"can[A-Za-z0-9_]{1,12}")
+
+
+def follower_channel(interface: str) -> PiperChannel:
+    """Return the motion channel the deployment selected, or refuse.
+
+    There is no default: a site can have several arms, and a guessed interface
+    moves the wrong one. The name comes from process configuration only, never
+    from a motion request. ``can_leader*`` stays refused because a teach arm
+    never receives a command frame.
+    """
+    if not interface:
+        raise ValueError(
+            "no CAN interface selected; set the can_interface parameter or "
+            f"{CAN_INTERFACE_ENV} to the one arm this process may move"
+        )
+    if not _CAN_INTERFACE.fullmatch(interface):
+        raise ValueError(f"not a CAN interface name: {interface!r}")
+    if interface.startswith("can_leader"):
+        raise ValueError(f"{interface} is a teach input; it never receives commands")
+    # The site's udev rule binds the name to an adapter serial; this process
+    # does not check the serial itself.
+    return PiperChannel(
+        interface=interface, role="follower", serial="site-udev", usb_path=""
+    )
 
 
 class PiperCanBridge(PiperBridge):

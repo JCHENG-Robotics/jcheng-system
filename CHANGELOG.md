@@ -6,6 +6,15 @@ All notable changes to this project are documented here. Format based on
 
 ## [Unreleased]
 
+- **2027-01-01 — PiPER gateway CAN interface is configurable.** The gateway and
+  the DDS runtime no longer pin `can_follower1`. Each needs an explicit
+  `can_interface` parameter or `JCHENG_PIPER_CAN_INTERFACE`; there is no default,
+  and both refuse to start without it. `can_leader*` is still refused.
+  **Breaking for deployments:** set the variable when running
+  `deploy/piper-cell/install-piper-gateway.sh`. The build instructions now include
+  `jcheng_rt_executor_msgs`, which `jcheng_runtime` needs. Offline tests only; no
+  hardware run.
+
 - **2027-01-01 — PiPER trajectory limits; PublisherGuard removed.** The PiPER
   executor clamps every `JOINT_TRAJECTORY` point and the measured start to the
   profile joint limits, as it already did for steps and servo targets (owner
