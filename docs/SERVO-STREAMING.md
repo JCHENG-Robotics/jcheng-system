@@ -95,6 +95,7 @@ as before.
    python3 -m jcheng_vendor.piper_gateway_node --ros-args \
      -p root:=$HOME/jcheng-system-servo-20261202 \
      -p enable_motion:=true \
+     -p can_interface:=<can-interface-of-the-arm> \
      -p evidence_path:=$HOME/jcheng-piper-servo-20261202.jsonl \
      -p servo_stream_target:=/tmp/p4_target.json \
      -p servo_stream_cell:=$HOME/shadow-20261202-perception/config/cell_piper_x.yaml \

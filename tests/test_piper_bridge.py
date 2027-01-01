@@ -6,7 +6,7 @@ import time
 
 import pytest
 
-from jcheng_vendor.piper_bridge import PiperCanBridge
+from jcheng_vendor.piper_bridge import PiperCanBridge, follower_channel
 from jcheng_vendor.piper_readonly import (
     ARM_STATUS_NORMAL,
     CTRL_MODE_CAN,
@@ -133,3 +133,25 @@ def test_bridge_close_is_idempotent() -> None:
     bridge.close()
     assert bus.closed is True
     assert bus.calls.count("close") == 1
+
+
+@pytest.mark.parametrize("interface", ["can_arm1", "can_follower1", "can0"])
+def test_follower_channel_uses_the_selected_interface(interface: str) -> None:
+    channel = follower_channel(interface)
+    assert (channel.interface, channel.role) == (interface, "follower")
+
+
+@pytest.mark.parametrize(
+    ("interface", "reason"),
+    [
+        ("", "no CAN interface selected"),
+        ("can", "not a CAN interface name"),
+        ("eth0", "not a CAN interface name"),
+        ("can_arm1\n", "not a CAN interface name"),
+        ("can_arm1_too_long", "not a CAN interface name"),
+        ("can_leader1", "teach input"),
+    ],
+)
+def test_follower_channel_refuses(interface: str, reason: str) -> None:
+    with pytest.raises(ValueError, match=reason):
+        follower_channel(interface)

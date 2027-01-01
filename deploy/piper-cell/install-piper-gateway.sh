@@ -6,6 +6,7 @@
 # does not build the workspace, does not start the unit unless --start is
 # given, and never enables it at boot.
 #
+#   export JCHENG_PIPER_CAN_INTERFACE=can_arm1   # required: the one arm to move
 #   ./install-piper-gateway.sh           # install only (default)
 #   ./install-piper-gateway.sh --start   # install + start (operator-authorized)
 #
@@ -34,7 +35,7 @@ for arg in "$@"; do
 done
 
 if [[ "${EUID}" -ne 0 ]]; then
-    exec sudo --preserve-env=PATH,JCHENG_WS,JCHENG_ROOT,JCHENG_INTERFACES_WS,JCHENG_PIPER_PORT,JCHENG_EVIDENCE,JCHENG_DOMAIN_ID,JCHENG_PIPER_GATEWAY_TOKEN \
+    exec sudo --preserve-env=PATH,JCHENG_WS,JCHENG_ROOT,JCHENG_INTERFACES_WS,JCHENG_PIPER_PORT,JCHENG_PIPER_CAN_INTERFACE,JCHENG_EVIDENCE,JCHENG_DOMAIN_ID,JCHENG_PIPER_GATEWAY_TOKEN \
         bash "$0" "$@"
 fi
 
@@ -45,17 +46,25 @@ PORT="${JCHENG_PIPER_PORT:-8768}"
 EVIDENCE="${JCHENG_EVIDENCE:-/home/ckw/jcheng-piper-gateway.jsonl}"
 DOMAIN="${JCHENG_DOMAIN_ID:-41}"
 
+CAN="${JCHENG_PIPER_CAN_INTERFACE:-}"
+
 echo "== preflight"
+# Same rule as follower_channel() in piper_bridge.py.
+if [[ ! "${CAN}" =~ ^can[A-Za-z0-9_]{1,12}$ || "${CAN}" == can_leader* ]]; then
+    echo "ERROR: set JCHENG_PIPER_CAN_INTERFACE to the CAN interface of the one arm to move (got '${CAN}')." >&2
+    echo "       There is no default; a can_leader* teach input is refused." >&2
+    exit 2
+fi
 if systemctl is-active --quiet "${UNIT}"; then
     echo "ERROR: ${UNIT} is already active; stop it before reinstalling." >&2
     exit 1
 fi
-if ! ip link show can_follower1 >/dev/null 2>&1; then
-    echo "ERROR: can_follower1 is missing; install and start piper-can-up.service first." >&2
+if ! ip link show "${CAN}" >/dev/null 2>&1; then
+    echo "ERROR: ${CAN} is missing; check the udev rule and the CAN bring-up unit." >&2
     exit 1
 fi
-if ! ip -brief link show can_follower1 2>/dev/null | grep -q "UP"; then
-    echo "ERROR: can_follower1 is not UP; start piper-can-up.service first." >&2
+if ! ip -brief link show "${CAN}" 2>/dev/null | grep -q "UP"; then
+    echo "ERROR: ${CAN} is not UP; start the CAN bring-up unit first." >&2
     exit 1
 fi
 if ss -ltn 2>/dev/null | grep -q ":${PORT} "; then
@@ -74,7 +83,7 @@ if [[ ! -f "${WS}/install/setup.bash" ]]; then
     echo "       Build the runtime packages first:" >&2
     echo "         source /opt/ros/jazzy/setup.bash" >&2
     echo "         source ${INTERFACES_WS}/setup.bash" >&2
-    echo "         (cd ${WS} && colcon build --base-paths ros2_ws/src --packages-select jcheng_system_core jcheng_runtime)" >&2
+    echo "         (cd ${WS} && colcon build --base-paths ros2_ws/src --packages-select jcheng_rt_executor_msgs jcheng_system_core jcheng_runtime)" >&2
     echo "       jcheng_vendor is run from source; do not build it (its" >&2
     echo "       colcon metadata pulls the ArmPi-only jcheng_hardware package)." >&2
     exit 1
@@ -96,6 +105,7 @@ JCHENG_WS=${WS}
 JCHENG_ROOT=${ROOT}
 JCHENG_INTERFACES_WS=${INTERFACES_WS}
 JCHENG_PIPER_PORT=${PORT}
+JCHENG_PIPER_CAN_INTERFACE=${CAN}
 JCHENG_EVIDENCE=${EVIDENCE}
 JCHENG_DOMAIN_ID=${DOMAIN}
 EOF
@@ -115,4 +125,5 @@ else
     echo "start only in an authorized session:"
     echo "  sudo systemctl start ${UNIT}"
 fi
+echo "arm: ${CAN}; no other program may write to this interface while the gateway runs"
 echo "token: ${ENV_FILE} (root-only); loopback: http://127.0.0.1:${PORT}"

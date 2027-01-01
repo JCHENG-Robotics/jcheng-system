@@ -242,7 +242,7 @@ HTTP/CLI client
   → 127.0.0.1:8768（token、enable_motion、启动即 DISARMED）
   → PiperStack → LeaseManager / SafetySupervisor
   → PiperCanBridge（仅 follower 通道）
-  → PiperTrajectoryExecutor → SocketCAN can_follower1
+  → PiperTrajectoryExecutor → SocketCAN（启动时指定的 can_interface）
 ```
 
 - leader 通道只是只读示教输入，不向其发送任何命令帧。

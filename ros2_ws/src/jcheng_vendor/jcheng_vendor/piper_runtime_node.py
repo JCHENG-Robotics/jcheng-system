@@ -4,7 +4,7 @@ This node exposes the same ``ExecuteMotion`` action and authority/safety
 services as the M5.2 vendor runtime, but the backend is the follower-only
 PiPER stack:
 
-* ``PiperCanBridge`` on the pinned ``can_follower1`` channel (role follower);
+* ``PiperCanBridge`` on the configured ``can_interface`` (role follower, no default);
 * ``PiperTrajectoryExecutor`` for ``JOINT_TRAJECTORY`` only;
 * the DDS gate is evaluated before any privileged service or the action server
   is created, and deny leaves them unadvertised.
@@ -60,7 +60,7 @@ from jcheng_system_core.vendor_gate import (
     evaluate_dds_execute_gate,
 )
 
-from .piper_bridge import FIXED_CELL_FOLLOWER, PiperCanBridge
+from .piper_bridge import CAN_INTERFACE_ENV, PiperCanBridge, follower_channel
 from .piper_executor import STEP_KIND, TRAJECTORY_KIND, PiperBridge
 from .piper_stack import PiperStack
 
@@ -74,14 +74,22 @@ class PiperRuntimeNode(Node):
         self.declare_parameter("require_holder", True)
         # RSH-03: explicit per-run opt-in for the privileged DDS surface.
         self.declare_parameter("enable_motion", False)
+        # The one arm this process may move. Empty refuses to start.
+        self.declare_parameter("can_interface", "")
         root_value = str(
             self.get_parameter("root").value or os.environ.get("JCHENG_ROOT", "")
         )
         self.root = Path(root_value).expanduser() if root_value else find_repo_root()
         evidence_path = str(self.get_parameter("evidence_path").value or "") or None
+        can_interface = str(
+            self.get_parameter("can_interface").value
+            or os.environ.get(CAN_INTERFACE_ENV, "")
+        )
+        if bridge is None:
+            bridge = PiperCanBridge(follower_channel(can_interface))
         self.stack = PiperStack.build(
             self.root,
-            bridge if bridge is not None else PiperCanBridge(FIXED_CELL_FOLLOWER),
+            bridge,
             evidence_path=evidence_path,
             allow_deadman_opt_out=bool(
                 self.get_parameter("allow_deadman_opt_out").value
@@ -193,7 +201,7 @@ class PiperRuntimeNode(Node):
         )
         self.get_logger().info(
             "P3 3c PiPER runtime started: JOINT_TRAJECTORY only on "
-            f"{FIXED_CELL_FOLLOWER.interface}; stop latches and holds"
+            f"{can_interface or 'an injected bridge'}; stop latches and holds"
         )
 
     def _create_privileged_service(self, srv_type, name, handler, callback_group):
