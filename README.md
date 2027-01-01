@@ -4,6 +4,10 @@
 
 The privileged runtime and system integration point for JCHENG Robotics.
 
+> **Active Platform Focus (2027-01-01)**:
+> - **Active**: **AgileX NERO** (`deploy/nero-cell`) and **PiPER X** (`deploy/piper-cell`, `configs/robots/piper_x`).
+> - **Frozen**: **ArmPi Ultra** (`deploy/armpi-ultra`, `configs/robots/armpi_ultra`), **Rokae AR5/AR5L/AR5R** (`configs/robots/ar5`), and `gate2_arm` — kept read-only for historical tests/regression; no new feature work.
+>
 > Status: **Experimental** — v0.3.0 release candidate; main pins `jcheng-interfaces` v0.9.0 as of
 > 2026-12-06. M4 read-only hardware, M5.2 core motion, M6 offline
 > replay/real MoveIt plan-only, the teleop intake and the test-only domain-43

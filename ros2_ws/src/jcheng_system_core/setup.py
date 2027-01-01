@@ -17,4 +17,10 @@ setup(
     description="Pure-Python mock core for the JCHENG system",
     license="Proprietary (license review pending)",
     tests_require=["pytest"],
+    entry_points={
+        "console_scripts": [
+            "jcheng_gateway = jcheng_system_core.gateway:main",
+            "jcheng_scenarios = jcheng_system_core.scenarios:main",
+        ],
+    },
 )

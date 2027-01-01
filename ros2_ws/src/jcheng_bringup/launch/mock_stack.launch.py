@@ -26,7 +26,7 @@ def generate_launch_description():
                 cmd=[
                     "ros2",
                     "run",
-                    "jcheng_gateway",
+                    "jcheng_system_core",
                     "jcheng_gateway",
                     "--port",
                     port,

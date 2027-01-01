@@ -7,7 +7,6 @@
   <maintainer email="chengkewei77@gmail.com">JerichoCheng</maintainer>
   <license>Proprietary (license review pending; no LICENSE file)</license>
   <exec_depend>jcheng_system_core</exec_depend>
-  <exec_depend>jcheng_gateway</exec_depend>
   <test_depend>python3-pytest</test_depend>
 
   <export>

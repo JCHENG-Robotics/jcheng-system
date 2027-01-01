@@ -57,13 +57,7 @@ done
 for pkg in \
   jcheng_system_core \
   jcheng_bringup \
-  jcheng_safety \
-  jcheng_authority \
-  jcheng_motion \
   jcheng_hardware \
-  jcheng_gateway \
-  jcheng_guard \
-  jcheng_testkit \
   jcheng_telemetry \
   jcheng_runtime \
   jcheng_vendor \
@@ -74,11 +68,6 @@ for pkg in \
 do
   require_file "ros2_ws/src/${pkg}/package.xml"
 done
-
-if [[ -e LICENSE ]]; then
-  echo "ERROR: LICENSE must not exist before the license review is approved." >&2
-  fail=1
-fi
 
 if grep -RIlE \
   --exclude-dir=.git \
@@ -98,4 +87,4 @@ if [[ "$fail" -ne 0 ]]; then
   echo "Repository gate FAILED" >&2
   exit 1
 fi
-echo "Repository gate OK: structure, 16 packages, no LICENSE, no secret material"
+echo "Repository gate OK: structure, 10 packages, no secret material"

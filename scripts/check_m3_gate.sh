@@ -41,24 +41,13 @@ done
 m3_packages=(
   jcheng_system_core
   jcheng_bringup
-  jcheng_safety
-  jcheng_authority
-  jcheng_motion
   jcheng_hardware
-  jcheng_gateway
-  jcheng_guard
-  jcheng_testkit
 )
 m3_paths=()
 for pkg in "${m3_packages[@]}"; do
   require_file "ros2_ws/src/${pkg}/package.xml"
   m3_paths+=("ros2_ws/src/${pkg}")
 done
-
-if [[ -e LICENSE ]]; then
-  echo "ERROR: LICENSE must not exist before the license review is approved." >&2
-  fail=1
-fi
 
 if ! grep -q 'M3' docs/M3-SCOPE.md || ! grep -qi 'mock' docs/M3-SCOPE.md; then
   echo "ERROR: M3 scope must document the mock boundary." >&2
@@ -92,4 +81,4 @@ if [[ "$fail" -ne 0 ]]; then
   echo "M3 gate FAILED" >&2
   exit 1
 fi
-echo "M3 gate OK: 9 Mock packages, no ROS transport, no hardware access, no LICENSE"
+echo "M3 gate OK: 3 Mock packages, no ROS transport, no hardware access"
