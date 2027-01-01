@@ -5,7 +5,7 @@
   <version>0.1.0</version>
   <description>Pure-Python mock core for JCHENG system: safety, leases, arbitration, mock hardware, gateway and scenarios.</description>
   <maintainer email="chengkewei77@gmail.com">JerichoCheng</maintainer>
-  <license>Proprietary (license review pending; no LICENSE file)</license>
+  <license>MIT</license>
 
   <exec_depend>python3-yaml</exec_depend>
   <test_depend>python3-pytest</test_depend>

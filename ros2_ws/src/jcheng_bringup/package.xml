@@ -5,7 +5,7 @@
   <version>0.1.0</version>
   <description>Launch files for the JCHENG mock system</description>
   <maintainer email="chengkewei77@gmail.com">JerichoCheng</maintainer>
-  <license>Proprietary (license review pending; no LICENSE file)</license>
+  <license>MIT</license>
   <exec_depend>jcheng_system_core</exec_depend>
   <test_depend>python3-pytest</test_depend>
 

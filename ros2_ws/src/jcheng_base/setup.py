@@ -15,7 +15,7 @@ setup(
     maintainer="JerichoCheng",
     maintainer_email="chengkewei77@gmail.com",
     description="Gated base intent intake (provisional, disabled by default)",
-    license="Proprietary (license review pending)",
+    license="MIT",
     tests_require=["pytest"],
     entry_points={
         "console_scripts": ["jcheng_base_intake = jcheng_base.node:main"]

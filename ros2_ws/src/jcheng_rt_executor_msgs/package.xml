@@ -5,7 +5,7 @@
   <version>0.1.0</version>
   <description>Internal domain-41 messages for the R3 hybrid executor boundary (not a public contract)</description>
   <maintainer email="chengkewei77@gmail.com">JerichoCheng</maintainer>
-  <license>Proprietary (license review pending; no LICENSE file)</license>
+  <license>MIT</license>
 
   <buildtool_depend>ament_cmake</buildtool_depend>
   <build_depend>rosidl_default_generators</build_depend>
