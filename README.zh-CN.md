@@ -388,5 +388,5 @@ pong；客户端 close 结束流；其他客户端数据被忽略。该流没有
 
 ## 8. 许可
 
-许可证审查进行中；本仓库没有 `LICENSE`，默认版权保留。
-详见 [LICENSE-REVIEW.md](LICENSE-REVIEW.md)。
+MIT，见 [LICENSE](LICENSE)。第三方依赖保留各自的许可证，清单见
+[LICENSE-REVIEW.md](LICENSE-REVIEW.md)。

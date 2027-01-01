@@ -576,5 +576,5 @@ Full report: [ACCEPTANCE.md](ACCEPTANCE.md).
 
 ## 8. License
 
-The license review is in progress; this repository has no `LICENSE` and all
-rights are reserved. See [LICENSE-REVIEW.md](LICENSE-REVIEW.md).
+MIT; see [LICENSE](LICENSE). Third-party dependencies keep their own
+licenses; the inventory is in [LICENSE-REVIEW.md](LICENSE-REVIEW.md).
