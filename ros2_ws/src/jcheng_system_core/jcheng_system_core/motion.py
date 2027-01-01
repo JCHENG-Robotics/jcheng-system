@@ -175,8 +175,7 @@ class MotionArbiter:
             return None, self._rejected(
                 command,
                 ErrorCode.MOTION_BUSY.value,
-                "idempotency capacity exhausted; existing keys remain queryable, "
-                "new keys unavailable until executor restart",
+                "idempotency capacity exhausted by in-progress requests",
                 now,
             )
         if self._active is not None:

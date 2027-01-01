@@ -71,8 +71,9 @@ silently changed, because each touches safety semantics or a governed contract:
    state.
 5. The platform has no hardware e-stop, brake or self-collision model; the
    emergency case is a software latch.
-6. The idempotency cache is process-local and rejects new keys when full; a
-   restart forgets prior terminal results.
+6. The idempotency cache is process-local; a restart forgets prior terminal
+   results. (It also rejected new keys when full until 2027-01-01; it now evicts
+   the oldest finished entry.)
 
 ## 5. What this proves and does not prove
 

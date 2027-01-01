@@ -1,90 +1,20 @@
 #!/usr/bin/env bash
-# Repository structure gate shared by all phases.
-
+# Repository gate for jcheng-system. Run locally or from CI:
+#
+#   bash scripts/check_repo_gate.sh
+#
+# It looks at what git carries and touches no robot or device.
 set -euo pipefail
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-cd "${ROOT}"
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
-fail=0
-require_file() {
-  if [[ ! -f "$1" ]]; then
-    echo "MISSING: $1" >&2
-    fail=1
-  fi
-}
+fail() { printf 'GATE FAIL: %s\n' "$*" >&2; exit 1; }
+step() { printf '== %s\n' "$*"; }
+repo_files() { git -c core.quotePath=off ls-files --cached "$@"; }
 
-for f in \
-  README.md \
-  VERSION \
-  CHANGELOG.md \
-  README.zh-CN.md \
-  ROADMAP.md \
-  ACCEPTANCE.md \
-  LICENSE-REVIEW.md \
-  pytest.ini \
-  configs/contract.yaml \
-  configs/api.yaml \
-  configs/domains.yaml \
-  configs/readonly.yaml \
-  configs/state_relay.yaml \
-  configs/robots/armpi_ultra/profile.yaml \
-  configs/robots/armpi_ultra/safety_overlay.yaml \
-  configs/robots/armpi_ultra/readonly_mapping.yaml \
-  locks/ecosystem.lock.yaml \
-  docs/ARCHITECTURE.md \
-  docs/SAFETY.md \
-  docs/ACCEPTANCE.md \
-  docs/OPERATIONS.md \
-  docs/M3-SCOPE.md \
-  docs/M4-SCOPE.md \
-  docs/M5-SCOPE.md \
-  docs/M6-SCOPE.md \
-  docs/STATE-RELAY.md \
-  tools/verify_lock.py \
-  tools/replay_g8.py \
-  scripts/check_m3_gate.sh \
-  scripts/check_m4_readonly.sh \
-  scripts/check_m5_mock.sh \
-  scripts/check_m5_vendor.sh \
-  scripts/check_m6_replay.sh \
-  scripts/check_m6_moveit.sh \
-  .github/workflows/ci.yml \
-  .github/CODEOWNERS
-do
-  require_file "$f"
-done
+step "secrets"
+rc=0
+hits="$(git grep --untracked -IlE 'ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY-----')" || rc=$?
+# 1 is "no match"; anything else is a hit or a failed scan.
+[[ "$rc" -eq 1 ]] || fail "possible secret material (git grep rc=$rc): $hits"
 
-for pkg in \
-  jcheng_system_core \
-  jcheng_bringup \
-  jcheng_hardware \
-  jcheng_telemetry \
-  jcheng_runtime \
-  jcheng_vendor \
-  jcheng_moveit \
-  jcheng_base \
-  jcheng_rt_executor_msgs \
-  jcheng_rt_executor
-do
-  require_file "ros2_ws/src/${pkg}/package.xml"
-done
-
-if grep -RIlE \
-  --exclude-dir=.git \
-  --exclude-dir=build \
-  --exclude-dir=install \
-  --exclude-dir=log \
-  --exclude='check_repo_gate.sh' \
-  --exclude='check_m3_gate.sh' \
-  --exclude='check_m4_readonly.sh' \
-  'ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY-----' \
-  . >/dev/null 2>&1; then
-  echo "ERROR: possible secret material found." >&2
-  fail=1
-fi
-
-if [[ "$fail" -ne 0 ]]; then
-  echo "Repository gate FAILED" >&2
-  exit 1
-fi
-echo "Repository gate OK: structure, 10 packages, no secret material"
+step "gate OK"

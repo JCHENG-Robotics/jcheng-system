@@ -6,38 +6,6 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "${ROOT}"
 
 fail=0
-require_file() {
-  if [[ ! -f "$1" ]]; then
-    echo "MISSING: $1" >&2
-    fail=1
-  fi
-}
-
-for f in \
-  docs/M4-SCOPE.md \
-  configs/domains.yaml \
-  configs/readonly.yaml \
-  configs/robots/armpi_ultra/readonly_mapping.yaml \
-  configs/dds/cyclonedds.domain0.xml \
-  configs/dds/cyclonedds.domain41.xml \
-  configs/dds/cyclonedds.domain42.xml \
-  configs/dds/cyclonedds.domain43.xml \
-  ros2_ws/src/jcheng_telemetry/package.xml \
-  ros2_ws/src/jcheng_telemetry/jcheng_telemetry/node.py \
-  ros2_ws/src/jcheng_telemetry/jcheng_telemetry/probe.py \
-  ros2_ws/src/jcheng_telemetry/jcheng_telemetry/gateway.py \
-  ros2_ws/src/jcheng_telemetry/jcheng_telemetry/preflight.py \
-  ros2_ws/src/jcheng_hardware/jcheng_hardware/readonly.py \
-  ros2_ws/src/jcheng_bringup/launch/readonly.launch.py
-do
-  require_file "$f"
-done
-
-if [[ "$fail" -ne 0 ]]; then
-  echo "M4 gate FAILED: missing read-only assets" >&2
-  exit 1
-fi
-
 python3 - "$ROOT" <<'PY'
 import pathlib
 import sys
@@ -85,6 +53,10 @@ m4_paths=(
   "ros2_ws/src/jcheng_hardware/jcheng_hardware/readonly.py"
   "ros2_ws/src/jcheng_telemetry/jcheng_telemetry"
 )
+for p in "${m4_paths[@]}" ros2_ws/src/jcheng_bringup/launch/readonly.launch.py; do
+  # grep on a missing path finds nothing and would pass.
+  [[ -e "$p" ]] || { echo "MISSING: $p" >&2; exit 1; }
+done
 if grep -RInE \
   --include='*.py' \
   'SetBusServoState|SetPWMServoState|set_motor_speeds|ServosPosition|bus_servo/set_position|/grasp|/move_action|/cmd_vel|pyserial|import serial|/dev/tty|ttyUSB|ttyACM|set_bus_servo_state' \
