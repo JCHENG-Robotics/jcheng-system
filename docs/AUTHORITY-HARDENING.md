@@ -46,8 +46,7 @@ Check order before any write (any unknown → fail closed):
 4. the lease scope covers the command kind (`arm`, `gripper`, `base`);
 5. the deadman window is satisfied for every default-issued lease;
 6. the safety state is known and the stop latch is clear;
-7. the publisher guard passes;
-8. the existing safety limits/kinds/profile checks pass.
+7. the existing safety limits/kinds/profile checks pass.
 
 `jcheng_vendor.executor.HardwareExecutor` now validates and writes through
 `self.hardware_authority`; it no longer calls `send_step`/`send_gripper`/`hold`

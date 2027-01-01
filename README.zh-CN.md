@@ -147,7 +147,7 @@ HTTP 网关 holder 修复（[#168](https://github.com/JCHENG-Robotics/jcheng-sys
 
 | 包 | 作用 |
 |---|---|
-| `jcheng_system_core` | 纯 Python Mock 核心：配置、安全状态机、租约、仲裁、Mock 硬件、guard、网关、证据、场景 |
+| `jcheng_system_core` | 纯 Python Mock 核心：配置、安全状态机、租约、仲裁、Mock 硬件、网关、证据、场景 |
 | `jcheng_safety` | 安全诊断 CLI |
 | `jcheng_authority` | 租约诊断 CLI |
 | `jcheng_motion` | 仲裁器诊断 CLI |
@@ -186,12 +186,11 @@ HTTP client
   → jcheng_system_core.MotionArbiter
       → LeaseManager
       → SafetySupervisor
-      → PublisherGuard
       → HardwareBridge (mock 或 vendor)
       → EvidenceStore
 ```
 
-- 只有硬件桥发布命令；guard 允许的发布者为 `jcheng_hardware`。
+- 只有硬件桥发布命令；运行时不检测外来发布者（S9）。
 - 完成判定来自总线读数，不来自命令缓存；总线失败锁存 `UNKNOWN`。
 - 契约哈希固定为 interfaces v0.9.0：
   `sha256:e2688e9370382127d5886f3d50bfae37caed244a1eb8ce24cf27e94be44cd74f`。
@@ -241,7 +240,7 @@ HTTP/CLI client
 ```text
 操作员（SSH 隧道）
   → 127.0.0.1:8768（token、enable_motion、启动即 DISARMED）
-  → PiperStack → LeaseManager / SafetySupervisor / PublisherGuard
+  → PiperStack → LeaseManager / SafetySupervisor
   → PiperCanBridge（仅 follower 通道）
   → PiperTrajectoryExecutor → SocketCAN can_follower1
 ```
@@ -285,7 +284,7 @@ python3 -m pytest -q tests_ros
 # M5.1 Mock 运行时（租约/安全/校验/action；不连接硬件）
 ros2 launch jcheng_bringup motion_mock.launch.py root:="$PWD"
 
-# S1–S17（15 pass / 2 skipped）
+# S1–S17（14 pass / 3 skipped）
 ros2 run jcheng_testkit jcheng_scenarios --root . \
   --out e2e/reports/m3-mock.json
 
@@ -346,7 +345,7 @@ pong；客户端 close 结束流；其他客户端数据被忽略。该流没有
 
 | 结论 | 状态 | 证据 |
 |---|---|---|
-| Mock 场景 S1–S17（必选） | 已验证（L2–L3） | 15 pass、2 skipped；`e2e/reports/m3-mock.json` |
+| Mock 场景 S1–S17（必选） | 已验证（L2–L3） | 14 pass、3 skipped；`e2e/reports/m3-mock.json` |
 | 只读链路不写入 | 已验证（L5） | 30 分钟、1799/1799 `measured`、`writes=0` |
 | Mock ROS 租约/安全/action/停止 | 已验证（L2–L3） | 5 项 `tests_ros`；CI `m5-mock` |
 | 受监督单关节/夹爪运动 | 已验证，核心（L5） | 505 vs 512 pulse；夹爪 183→645 / 647→183 |
@@ -375,7 +374,8 @@ pong；客户端 close 结束流；其他客户端数据被忽略。该流没有
 | PiPER 域 41 运行时与停止路径修复 | 仅离线 | `tests_ros/test_piper_runtime.py`、mock 保持/回退/故障测试；无干净的实机运行 |
 | PiPER 补充外部停止（非认证） | 仅离线 | `tests/test_piper_supplementary_stop.py`、`tests/test_piper_gateway_stack.py`、`tests/test_piper_executor.py`；`docs/PIPER-EXECUTOR.md` §6.2；无实机、无认证 |
 | S14 底盘、完整 G8 | 未验证 | 未执行 |
-| S7 状态过期注入、S9 运行时发布者检测 | 未验证 | 未在实机执行 |
+| S7 状态过期注入 | 未验证 | 未在实机执行 |
+| S9 运行时发布者检测 | 未实现 | `PublisherGuard` 只检查常量，已于 2027-01-01 删除 |
 
 完整报告：[ACCEPTANCE.md](ACCEPTANCE.md)。
 

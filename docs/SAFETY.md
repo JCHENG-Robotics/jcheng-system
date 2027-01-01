@@ -31,10 +31,10 @@
 - 轨迹时间递增、时长/点数、速度/加速度。
 - 起点 0.08 rad；单步/pose 步长。
 - 工作空间、桌面间隙（POSE）。
-- 契约/profile 哈希；租约；guard。
+- 契约/profile 哈希；租约。
 - 校验不能被调用方放宽；包络策略只能由 owner 决定。2026-12-02：profile
   关节包络不再是否决项（越界目标/路径不再报 `JOINT_LIMIT`），执行器把
-  step/servo 目标和实测起点 clamp 到限位后下发。
+  step/servo 目标和实测起点 clamp 到限位后下发；2027-01-01 起 PiPER 轨迹点同样 clamp。
 
 ## 4. 真值与完成
 
@@ -127,7 +127,7 @@
 | S6 停止锁存/复位 | pass |
 | S7 状态过期 | pass |
 | S8 限位/工作空间/桌面 | pass |
-| S9 未授权发布者 | pass |
+| S9 未授权发布者 | skipped（未实现运行时检测） |
 | S12 总线读失败/UNKNOWN | pass |
 | S14 底盘脉冲/标定失效 | pass |
 | S16 profile 哈希 | pass |

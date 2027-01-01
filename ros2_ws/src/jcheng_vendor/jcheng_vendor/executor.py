@@ -19,7 +19,6 @@ from jcheng_system_core.authority import LeaseManager
 from jcheng_system_core.config import RobotProfile
 from jcheng_system_core.errors import ErrorCode, MotionRejected
 from jcheng_system_core.evidence import EvidenceStore
-from jcheng_system_core.guard import PublisherGuard
 from jcheng_system_core.hardware_authority import HardwareAuthority
 from jcheng_system_core.idempotency import IdempotencyCache
 from jcheng_system_core.models import (
@@ -41,8 +40,6 @@ class BusSample:
 
 class HardwareBridge:
     """Bridge interface used by the executor and a fake test bridge."""
-
-    publishers: set[str]
 
     def send_step(self, joint_name: str, target_rad: float, duration_s: float) -> int:
         raise NotImplementedError
@@ -71,7 +68,6 @@ class HardwareExecutor:
         clock: Clock,
         safety: SafetySupervisor,
         authority: LeaseManager,
-        guard: PublisherGuard,
         evidence: EvidenceStore,
         bridge: HardwareBridge,
         tolerance_pulses: int = 8,
@@ -85,7 +81,6 @@ class HardwareExecutor:
         self.clock = clock
         self.safety = safety
         self.authority = authority
-        self.guard = guard
         self.evidence = evidence
         self.bridge = bridge
         # The bridge is only reachable through the single hardware authority.
@@ -95,7 +90,6 @@ class HardwareExecutor:
             safety=safety,
             clock=clock,
             bridge=bridge,
-            guard=guard,
             max_base_duty=float(profile.profiles.get("base", {}).get("max_abs_duty_normalized", 0.10)),
         )
         self.tolerance_pulses = int(tolerance_pulses)

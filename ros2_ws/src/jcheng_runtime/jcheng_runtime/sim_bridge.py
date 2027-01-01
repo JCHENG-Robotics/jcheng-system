@@ -35,7 +35,6 @@ class RosSimHardwareBridge:
         # the first /sim/joint_states message arrives.
         self.fresh = True
         self.stamp = float(clock.now())
-        self.publishers = {"jcheng_hardware"}
         self.bus_failed = False
         qos = QoSProfile(
             depth=1,
@@ -46,12 +45,6 @@ class RosSimHardwareBridge:
         self._state_sub = node.create_subscription(
             JointState, "/sim/joint_states", self._on_state, qos
         )
-
-    def add_publisher(self, name: str) -> None:
-        self.publishers.add(name)
-
-    def remove_publisher(self, name: str) -> None:
-        self.publishers.discard(name)
 
     def set_bus_failure(self, failed: bool = True) -> None:
         self.bus_failed = failed

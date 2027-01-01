@@ -11,7 +11,6 @@ import time
 from jcheng_system_core.authority import LeaseManager
 from jcheng_system_core.config import RobotProfile, load_contract
 from jcheng_system_core.evidence import EvidenceStore
-from jcheng_system_core.guard import PublisherGuard
 from jcheng_system_core.hardware_authority import HardwareAuthority
 from jcheng_system_core.models import MotionCommand, RobotState
 from jcheng_system_core.safety import SafetyLimits, SafetySupervisor
@@ -52,8 +51,6 @@ def _status(
 
 
 class FakePiperBridge:
-    publishers = {"jcheng_hardware"}
-
     def __init__(
         self,
         profile: RobotProfile,
@@ -210,7 +207,6 @@ def _setup(
         safety=safety,
         clock=clock,
         bridge=bridge,
-        guard=PublisherGuard(),
         max_base_duty=0.1,
     )
     executor = PiperTrajectoryExecutor(
@@ -574,6 +570,54 @@ def test_step_clamps_an_out_of_envelope_start() -> None:
     first = bridge.sent[0]
     assert first[1] == 0  # joint2 clamped from -0.4 deg to the 0 limit
     assert first[2] == 0  # joint3 clamped from +0.9 deg to the 0 limit
+
+
+def test_trajectory_points_are_clamped_to_the_joint_limits() -> None:
+    # joint2 has a lower limit of 0. Both an intermediate and the final point
+    # ask for less; no frame may leave the envelope and the arm ends on it.
+    profile, contract, executor, bridge, lease = _setup()
+    command = _command(profile, contract, lease, duration_s=0.4)
+    start = list(command.trajectory.points[0].positions)
+    index = profile.joint_order.index("joint2")
+    joint = profile.joint("joint2")
+    points = []
+    for step, time_from_start in enumerate((0.0, 0.2, 0.4)):
+        positions = list(start)
+        positions[index] = start[index] if step == 0 else joint.lower_rad - 0.02 * step
+        points.append({"positions": positions, "time_from_start": time_from_start})
+    command = MotionCommand.from_dict(
+        {
+            **command.to_dict(),
+            "trajectory": {"joint_names": list(profile.joint_names), "points": points},
+        }
+    )
+    result = executor.execute(command)
+    assert result.outcome == "COMPLETED", result
+    floor = math.degrees(joint.lower_rad) * 1000.0
+    assert min(frame[index] for frame in bridge.sent) == floor
+
+
+def test_trajectory_starts_from_the_clamped_measured_pose() -> None:
+    profile, contract, executor, bridge, lease = _setup(clamp_targets=True)
+    bridge.joints["joint2"] = -0.4
+    bridge.joints["joint3"] = 0.9
+    now = executor.clock.now()
+    executor.safety.update_state(executor._robot_state(bridge.read_state(0.2), now), now)
+    command = _command(profile, contract, lease)
+    measured = [math.radians(bridge.joints[name]) for name in profile.joint_names]
+    points = [
+        {"positions": measured, "time_from_start": 0.0},
+        {"positions": measured, "time_from_start": 0.2},
+    ]
+    command = MotionCommand.from_dict(
+        {
+            **command.to_dict(),
+            "trajectory": {"joint_names": list(profile.joint_names), "points": points},
+        }
+    )
+    result = executor.execute(command)
+    assert result.outcome == "COMPLETED", result
+    assert all(frame[1] == 0 and frame[2] == 0 for frame in bridge.sent)
 
 
 def test_validate_rejects_an_unsupported_kind() -> None:

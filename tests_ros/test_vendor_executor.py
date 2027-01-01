@@ -10,7 +10,6 @@ from jcheng_hardware.readonly import ReadOnlyMapping
 from jcheng_system_core.authority import LeaseManager
 from jcheng_system_core.config import RobotProfile, load_contract
 from jcheng_system_core.evidence import EvidenceStore
-from jcheng_system_core.guard import PublisherGuard
 from jcheng_system_core.models import MotionCommand, RobotState
 from jcheng_system_core.safety import SafetyLimits, SafetySupervisor
 from jcheng_system_core.timebase import Clock
@@ -18,8 +17,6 @@ from jcheng_vendor.executor import BusSample, HardwareExecutor
 
 
 class FakeBridge:
-    publishers = {"jcheng_hardware"}
-
     def __init__(self, mapping: ReadOnlyMapping) -> None:
         self.mapping = mapping
         self.pulses = {joint.name: 500 for joint in mapping.joints}
@@ -100,7 +97,6 @@ def _executor(root: Path):
         clock=clock,
         safety=safety,
         authority=authority,
-        guard=PublisherGuard(),
         evidence=evidence,
         bridge=bridge,
         settle_s=0.01,

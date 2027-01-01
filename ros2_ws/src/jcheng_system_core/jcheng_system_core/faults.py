@@ -2,7 +2,7 @@
 
 This module exercises the existing in-process ``MockStack`` only. It adds no
 motion origin, no backend and no device path; every command still goes through
-``ExecuteMotion`` -> lease -> safety -> guard -> mock hardware.
+``ExecuteMotion`` -> lease -> safety -> mock hardware.
 
 The harness returns structured results instead of raising on a scenario
 failure, so one broken case cannot hide the rest. It is an analysis/test tool,

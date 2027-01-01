@@ -399,8 +399,6 @@ class UnavailableBaseBridge:
     write raises ``HARDWARE_UNAVAILABLE`` instead of fabricating a duty frame.
     """
 
-    publishers = {"jcheng_base"}
-
     def publish_motor_speeds(self, duty: list[float], now: float | None = None) -> None:
         raise MotionRejected(
             ErrorCode.HARDWARE_UNAVAILABLE,

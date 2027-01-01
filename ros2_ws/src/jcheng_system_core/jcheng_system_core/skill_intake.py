@@ -4,7 +4,7 @@ This is the system-side boundary that consumes a bounded ``SkillIntent``
 proposal from a policy capability and turns it into the same lease-gated,
 measured-state, bounded ``JOINT_STEP`` path as teleoperation. It does not add a
 second motion origin: every step goes through the ``MotionArbiter`` lease,
-safety, guard and evidence path.
+safety and evidence path.
 
 The policy holds **no lease** (``capability-manifest.v1`` ``intent_source``).
 The intake resolves the active lease for the arm scope held by an authorized

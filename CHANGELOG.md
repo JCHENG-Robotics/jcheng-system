@@ -6,6 +6,15 @@ All notable changes to this project are documented here. Format based on
 
 ## [Unreleased]
 
+- **2027-01-01 — PiPER trajectory limits; PublisherGuard removed.** The PiPER
+  executor clamps every `JOINT_TRAJECTORY` point and the measured start to the
+  profile joint limits, as it already did for steps and servo targets (owner
+  policy 2026-12-02: the envelope is a clamp boundary, not a veto).
+  `PublisherGuard` is removed: it compared a constant that the bridge reported
+  about itself, so it could never fail on hardware. Scenario S9 is now an
+  explicit gap: foreign hardware publishers are not detected. Mock and offline
+  tests only; no hardware run.
+
 - **2027-01-01 — Remove over-defensive behaviour.** A full idempotency cache
   now evicts its oldest finished entry instead of refusing every new command
   until the executor restarts; the bound is 4096 entries, and only a table full

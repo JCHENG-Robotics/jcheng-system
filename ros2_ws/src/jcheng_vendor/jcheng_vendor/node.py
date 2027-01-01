@@ -48,7 +48,6 @@ from jcheng_system_core.authority import LeaseManager
 from jcheng_system_core.config import RobotProfile, find_repo_root, load_contract
 from jcheng_system_core.errors import ErrorCode, MotionRejected
 from jcheng_system_core.evidence import EvidenceStore
-from jcheng_system_core.guard import PublisherGuard
 from jcheng_system_core.hardware_authority import HardwareAuthority
 from jcheng_system_core.safety import SafetyLimits, SafetySupervisor
 from jcheng_system_core.timebase import Clock
@@ -115,7 +114,6 @@ class VendorRuntimeNode(Node):
             safety=self.safety,
             clock=self.clock,
             bridge=self.bridge,
-            guard=PublisherGuard(),
             max_base_duty=float(
                 self.profile.profiles.get("base", {}).get(
                     "max_abs_duty_normalized", 0.10
@@ -128,7 +126,6 @@ class VendorRuntimeNode(Node):
             clock=self.clock,
             safety=self.safety,
             authority=self.authority,
-            guard=PublisherGuard(),
             evidence=self.evidence,
             bridge=self.bridge,
             hardware_authority=self.hardware_authority,

@@ -12,7 +12,6 @@ import threading
 from jcheng_system_core.authority import LeaseManager
 from jcheng_system_core.config import RobotProfile, load_contract
 from jcheng_system_core.evidence import EvidenceStore
-from jcheng_system_core.guard import PublisherGuard
 from jcheng_system_core.models import MotionCommand, RobotState
 from jcheng_system_core.safety import SafetyLimits, SafetySupervisor
 from jcheng_system_core.timebase import Clock
@@ -23,8 +22,6 @@ TICK = 0.004188790204786391
 
 
 class FakeBridge:
-    publishers = {"jcheng_hardware"}
-
     def __init__(self, clock: Clock, profile: RobotProfile) -> None:
         self.clock = clock
         self.profile = profile
@@ -127,7 +124,6 @@ def _setup():
         clock=clock,
         safety=safety,
         authority=authority,
-        guard=PublisherGuard(),
         evidence=EvidenceStore(clock),
         bridge=bridge,
         settle_s=0.0,

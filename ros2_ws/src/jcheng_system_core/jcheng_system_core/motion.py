@@ -13,7 +13,6 @@ from .config import RobotProfile
 from .durable_ledger import DurableCommandLedger, LedgerUnavailable
 from .errors import BusReadFailed, ErrorCode, MotionRejected
 from .evidence import EvidenceStore
-from .guard import PublisherGuard
 from .idempotency import IdempotencyCache
 from .mock_hardware import MockHardwareBridge
 from .models import (
@@ -53,7 +52,6 @@ class MotionArbiter:
         safety: SafetySupervisor,
         authority: LeaseManager,
         hardware: MockHardwareBridge,
-        guard: PublisherGuard,
         evidence: EvidenceStore | None = None,
         max_commands_per_second: int = 20,
         ledger: "DurableCommandLedger | None" = None,
@@ -64,7 +62,6 @@ class MotionArbiter:
         self.safety = safety
         self.authority = authority
         self.hardware = hardware
-        self.guard = guard
         # RSH-06: optional durable ledger. When present, dispatch is refused if
         # the ledger cannot record it, and a prior OUTCOME_UNKNOWN entry blocks
         # a blind retry across restarts.
@@ -385,7 +382,6 @@ class MotionArbiter:
 
     def validate(self, command: MotionCommand, now: float | None = None) -> ValidationReport:
         now = self._now(now)
-        guard = self.guard.enforce(self.safety, self.hardware.publishers)
         lease = self.authority.check(
             command.lease_id,
             self.scope_for_kind(command.kind),
@@ -393,8 +389,6 @@ class MotionArbiter:
             holder=command.holder or None,
             touch=True,
         )
-        if not guard.ok:
-            return self.safety.validate(command, False, ErrorCode.SAFETY_FAULT.value, now)
         return self.safety.validate(command, lease.ok, lease.code, now)
 
     # ---- execution ----
