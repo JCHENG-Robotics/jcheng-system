@@ -70,7 +70,7 @@ case "$JOB" in
         source install/setup.bash
         source /opt/jcheng/venv/bin/activate
         python3 -m pytest -q
-        ros2 run jcheng_testkit jcheng_scenarios --root . --out e2e/reports/m3-mock.json
+        ros2 run jcheng_system_core jcheng_scenarios --root . --out e2e/reports/m3-mock.json
         python3 tools/verify_lock.py --root . $remote_flag --interfaces-root /interfaces --require-evidence
         ;;
     m4)
